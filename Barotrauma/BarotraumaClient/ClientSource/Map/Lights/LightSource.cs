@@ -756,9 +756,11 @@ namespace Barotrauma.Lights
                         lock (mutex)
                         {
                             hull.RefreshWorldPositions();
-                            hull.GetVisibleSegments(drawPos, visibleSegments);    
-                            foreach (var visibleSegment in visibleSegments)
+                            int firstNewSegment = visibleSegments.Count;
+                            hull.GetVisibleSegments(drawPos, visibleSegments);
+                            for (int i = firstNewSegment; i < visibleSegments.Count; i++)
                             {
+                                var visibleSegment = visibleSegments[i];
                                 if (visibleSegment.ConvexHull?.ParentEntity?.Submarine != null)
                                 {
                                     visibleSegment.SubmarineDrawPos = visibleSegment.ConvexHull.ParentEntity.Submarine.DrawPosition;
