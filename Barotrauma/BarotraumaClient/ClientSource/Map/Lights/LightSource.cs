@@ -756,14 +756,7 @@ namespace Barotrauma.Lights
                         lock (mutex)
                         {
                             hull.RefreshWorldPositions();
-                            hull.GetVisibleSegments(drawPos, visibleSegments);    
-                            foreach (var visibleSegment in visibleSegments)
-                            {
-                                if (visibleSegment.ConvexHull?.ParentEntity?.Submarine != null)
-                                {
-                                    visibleSegment.SubmarineDrawPos = visibleSegment.ConvexHull.ParentEntity.Submarine.DrawPosition;
-                                }
-                            }
+                            hull.GetVisibleSegments(drawPos, visibleSegments);
                         }
                     }
                 }
@@ -789,10 +782,12 @@ namespace Barotrauma.Lights
 
         const float MinPointDistance = 6;
 
-        public void RayCastTask(Vector2 drawPos, float rotation)
-        {
-            visibleConvexHulls.Clear();
+        private (Vector2 Offset, float Extent)? queuedRayCastBounds;
 
+        internal void CaptureRayCastBounds() => queuedRayCastBounds = GetRayCastBounds();
+
+        private (Vector2 Offset, float Extent) GetRayCastBounds()
+        {
             Vector2 drawOffset = Vector2.Zero;
             float boundsExtended = TextureRange;
             if (OverrideLightTexture != null)
@@ -817,6 +812,14 @@ namespace Barotrauma.Lights
                 drawOffset.X = -origin.X * cos - origin.Y * sin;
                 drawOffset.Y = origin.X * sin + origin.Y * cos;
             }
+            return (drawOffset, boundsExtended);
+        }
+
+        public void RayCastTask(Vector2 drawPos, float rotation)
+        {
+            visibleConvexHulls.Clear();
+            var (drawOffset, boundsExtended) = queuedRayCastBounds ?? GetRayCastBounds();
+            queuedRayCastBounds = null;
 
             //add a square-shaped boundary to make sure we've got something to construct the triangles from
             //even if there aren't enough hull segments around the light source
@@ -895,11 +898,13 @@ namespace Barotrauma.Lights
                             Segment seg1 = new Segment(start, mid, visibleSegments[i].ConvexHull)
                             {
                                 IsHorizontal = visibleSegments[i].IsHorizontal,
+                                SubmarineDrawPos = visibleSegments[i].SubmarineDrawPos
                             };
 
                             Segment seg2 = new Segment(mid, end, visibleSegments[i].ConvexHull)
                             {
-                                IsHorizontal = visibleSegments[i].IsHorizontal
+                                IsHorizontal = visibleSegments[i].IsHorizontal,
+                                SubmarineDrawPos = visibleSegments[i].SubmarineDrawPos
                             };
 
                             visibleSegments[i] = seg1;

@@ -10,6 +10,7 @@ namespace Barotrauma
     public class PathNode
     {
         public int state;
+        internal int SearchIndex;
 
         public PathNode Parent;
 
@@ -110,6 +111,9 @@ namespace Barotrauma
         public GetSingleNodePenaltyHandler GetSingleNodePenalty;
 
         private readonly List<PathNode> nodes;
+        private Vector2 searchOrigin;
+        private readonly PriorityQueue<int, (float Cost, int ReverseIndex)> openByCost = new();
+        private readonly List<int> openByIndex = new();
         private readonly List<PathNode> startNodeCandidates;
         private readonly bool isCharacter;
 
@@ -126,6 +130,7 @@ namespace Barotrauma
                     wayPoints.FindAll(w => w.Submarine == null || (w.CurrentHull == null && w.Submarine.SubBody is { Body.BodyType: BodyType.Static }));    
             
             nodes = PathNode.GenerateNodes(filtered, removeOrphans: true);
+            for (int i = 0; i < nodes.Count; i++) { nodes[i].SearchIndex = i; }
             foreach (WayPoint wp in wayPoints)
             {
                 wp.OnLinksChanged += WaypointLinksChanged;
@@ -161,7 +166,9 @@ namespace Barotrauma
                 PathNode matchingNode = nodes.Find(n => n.Waypoint == connectedWaypoint);
                 if (matchingNode == null)
                 {
-                    matchingNode = new PathNode(connectedWaypoint);
+                    // A cost callback can link a waypoint after the current search has already started.
+                    matchingNode = new PathNode(connectedWaypoint) { SearchIndex = nodes.Count };
+                    matchingNode.TempPosition = PositionInSearchFrame(matchingNode);
                     matchingNode.connections.Add(node);
                     nodes.Add(matchingNode);
                     connectedWaypoint.OnLinksChanged += WaypointLinksChanged;
@@ -177,6 +184,9 @@ namespace Barotrauma
         private readonly List<PathNode> sortedNodes;
 
         private readonly HashSet<PathNode> potentialNearbyStartNodes = [];
+
+        private Vector2 PositionInSearchFrame(PathNode node) =>
+            node.Position + ((node.Waypoint.Submarine?.SimPosition ?? Vector2.Zero) - searchOrigin);
 
         /// <param name="startHull">The hull the pathfinding starts from (e.g. the character's current hull). If given, the optimization that immediately chooses a nearby start node only accepts nodes in this hull.</param>
         public SteeringPath FindPath(Vector2 start, Vector2 end, Submarine hostSub = null, string errorMsgStr = null, float minGapSize = 0,
@@ -196,26 +206,11 @@ namespace Barotrauma
             bool IsInsideSubmarine(PathNode node) => node.Waypoint.Submarine != null && (!includeOutsideSubWaypoints || node.Waypoint.CurrentHull != null);
             bool IsInOtherSubmarine(PathNode node) => node.Waypoint.Submarine != hostSub && (!includeOutsideSubWaypoints || node.Waypoint.CurrentHull != null);
 
-            // First calculate the temp positions for all nodes.
+            // Capture all waypoint positions in the search's coordinate frame.
+            searchOrigin = hostSub?.SimPosition ?? Vector2.Zero;
             foreach (PathNode node in nodes)
             {
-                node.TempPosition = node.Position;
-                var wpSub = node.Waypoint.Submarine;
-                if (hostSub != null && wpSub == null)
-                {
-                    // inside and targeting outside
-                    node.TempPosition -= hostSub.SimPosition;
-                }
-                else if (wpSub != null && hostSub != null && wpSub != hostSub)
-                {
-                    // different subs
-                    node.TempPosition -= hostSub.SimPosition - wpSub.SimPosition;
-                }
-                else if (hostSub == null && wpSub != null)
-                {
-                    // Outside and targeting inside 
-                    node.TempPosition += wpSub.SimPosition;
-                }
+                node.TempPosition = node.Waypoint.Submarine == hostSub ? node.Position : PositionInSearchFrame(node);
             }
 
             //sort nodes roughly according to distance
@@ -364,8 +359,11 @@ namespace Barotrauma
             //sort nodes again, now based on distance from the end position
             sortedNodes.Clear();
             PathNode endNode = null;
-            foreach (PathNode node in nodes)
+            // A filter can append waypoints. Assess the candidates present when this scan started.
+            int endCandidateCount = nodes.Count;
+            for (int nodeIndex = 0; nodeIndex < endCandidateCount; nodeIndex++)
             {
+                PathNode node = nodes[nodeIndex];
                 node.TempDistance = Vector2.DistanceSquared(end, node.TempPosition);
                 if (InsideSubmarine)
                 {
@@ -500,23 +498,13 @@ namespace Barotrauma
                 node.H = 0.0f;
             }
 
-            start.state = 1;
+            openByCost.Clear();
+            openByIndex.Clear();
+            bool useIndexOrder = filter != null;
+            OpenNode(start, null, 0f);
             while (true)
             {
-                PathNode currNode = null;
-                float dist = float.MaxValue;
-                foreach (PathNode node in nodes)
-                {
-                    if (node.state != 1 || node.F > dist) { continue; }
-                    if (filter != null && !filter(node)) { continue; }
-                    if (node.Waypoint.ConnectedGap != null)
-                    {
-                        if (!node.Waypoint.ConnectedGap.CanFitThrough(minGapSize)) { continue; }
-                    }
-                    dist = node.F;
-                    currNode = node;
-                }
-
+                PathNode currNode = TakeNextNode();
                 if (currNode == null || currNode == end) { break; }
 
                 currNode.state = 2;
@@ -535,10 +523,7 @@ namespace Barotrauma
                             float cost = CalculateNodeCost();
                             if (cost < float.PositiveInfinity)
                             {
-                                nextNode.G = cost;
-                                nextNode.F = nextNode.G + nextNode.H;
-                                nextNode.Parent = currNode;
-                                nextNode.state = 1;
+                                OpenNode(nextNode, currNode, cost);
                             }
                             else
                             {
@@ -555,10 +540,7 @@ namespace Barotrauma
                             //route the node was a part of
                             if (tempG < nextNode.G)
                             {
-                                nextNode.G = tempG;
-                                nextNode.F = nextNode.G + nextNode.H;
-                                nextNode.Parent = currNode;
-                                nextNode.state = 1;
+                                OpenNode(nextNode, currNode, tempG);
                             }
                             break;
                         }
@@ -635,6 +617,65 @@ namespace Barotrauma
             System.Diagnostics.Debug.Assert(finalPath.Count == path.Nodes.Count);
 
             return path;
+
+            void OpenNode(PathNode node, PathNode parent, float cost)
+            {
+                node.G = cost;
+                node.F = cost + node.H;
+                node.Parent = parent;
+                if (useIndexOrder)
+                {
+                    if (node.state != 1)
+                    {
+                        int index = openByIndex.BinarySearch(node.SearchIndex);
+                        openByIndex.Insert(~index, node.SearchIndex);
+                    }
+                }
+                else
+                {
+                    // The original scan chose the last waypoint in list order on an equal cost.
+                    openByCost.Enqueue(node.SearchIndex, (node.F, -node.SearchIndex));
+                }
+                node.state = 1;
+            }
+
+            PathNode TakeNextNode()
+            {
+                if (!useIndexOrder)
+                {
+                    while (openByCost.TryDequeue(out int index, out var priority))
+                    {
+                        PathNode node = nodes[index];
+                        // An improved route leaves the previous priority in the queue.
+                        if (node.state != 1 || node.F != priority.Cost || node.F > float.MaxValue) { continue; }
+                        if (node.Waypoint.ConnectedGap?.CanFitThrough(minGapSize) != false) { return node; }
+
+                        // Keep rejected gaps eligible for the next expansion, like a custom filter.
+                        useIndexOrder = true;
+                        for (int i = 0; i < nodes.Count; i++)
+                        {
+                            if (nodes[i].state == 1) { openByIndex.Add(i); }
+                        }
+                        break;
+                    }
+                }
+
+                // Filters can observe search state. Visit open nodes in the original callback order.
+                int bestIndex = -1;
+                float bestCost = float.MaxValue;
+                for (int i = 0; i < openByIndex.Count; i++)
+                {
+                    PathNode node = nodes[openByIndex[i]];
+                    if (node.F > bestCost || filter?.Invoke(node) == false ||
+                        node.Waypoint.ConnectedGap?.CanFitThrough(minGapSize) == false) { continue; }
+                    bestCost = node.F;
+                    bestIndex = i;
+                }
+                if (bestIndex < 0) { return null; }
+                PathNode best = nodes[openByIndex[bestIndex]];
+                openByIndex.RemoveAt(bestIndex);
+                return best;
+            }
         }
     }
 }

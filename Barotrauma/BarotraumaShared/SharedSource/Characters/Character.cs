@@ -163,7 +163,24 @@ namespace Barotrauma
         /// <summary>
         /// Is the character controlled by another human player (should always be false in single player)
         /// </summary>
+#if SERVER
+        public bool IsRemotePlayer
+        {
+            get => isRemotePlayer;
+            set
+            {
+                if (value == isRemotePlayer) { return; }
+                isRemotePlayer = value;
+                // A plugin or a character update can transfer control during this pass.
+                useRemotePlayerList = false;
+            }
+        }
+        private bool isRemotePlayer;
+        private static readonly List<Character> remotePlayers = new();
+        private static bool useRemotePlayerList;
+#else
         public bool IsRemotePlayer { get; set; }
+#endif
 
         public bool IsLocalPlayer => Controlled == this;
         
@@ -3684,6 +3701,28 @@ namespace Barotrauma
 
         public static void UpdateAll(float deltaTime, Camera cam)
         {
+#if SERVER
+            try
+            {
+                foreach (Character character in CharacterList)
+                {
+                    if (character.IsRemotePlayer) { remotePlayers.Add(character); }
+                }
+                useRemotePlayerList = true;
+                UpdateCharacters(deltaTime, cam);
+            }
+            finally
+            {
+                useRemotePlayerList = false;
+                remotePlayers.Clear();
+            }
+#else
+            UpdateCharacters(deltaTime, cam);
+#endif
+        }
+
+        private static void UpdateCharacters(float deltaTime, Camera cam)
+        {
             if (GameMain.NetworkMember == null || !GameMain.NetworkMember.IsClient) // single player or server
             {
                 foreach (Character c in CharacterList)
@@ -4173,7 +4212,12 @@ namespace Barotrauma
         protected float GetDistanceSqrToClosestPlayer()
         {
             float distSqr = float.MaxValue;
-            foreach (Character otherCharacter in CharacterList)
+#if SERVER
+            var candidates = useRemotePlayerList ? remotePlayers : CharacterList;
+#else
+            var candidates = CharacterList;
+#endif
+            foreach (Character otherCharacter in candidates)
             {
                 if (otherCharacter == this || !otherCharacter.IsRemotePlayer) { continue; }
                 distSqr = Math.Min(distSqr, Vector2.DistanceSquared(otherCharacter.WorldPosition, WorldPosition));

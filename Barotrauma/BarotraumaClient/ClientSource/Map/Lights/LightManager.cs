@@ -208,7 +208,9 @@ namespace Barotrauma.Lights
         {
             lock (pendingRayCasts)
             {
-                if (!scheduledRayCasts.Add(lightSource)) { return; }
+                if (scheduledRayCasts.Contains(lightSource)) { return; }
+                lightSource.CaptureRayCastBounds();
+                scheduledRayCasts.Add(lightSource);
                 pendingRayCasts.Enqueue(new RayCastTask(lightSource, drawPos, rotation));
             }
         }

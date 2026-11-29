@@ -344,24 +344,29 @@ namespace Barotrauma.Networking
         /// </summary>
         public void Write(in SegmentTableWriter<ServerNetSegment> segmentTable, Client client, IWriteMessage msg, out List<NetEntityEvent> sentEvents)
         {
-            List<NetEntityEvent> eventsToSync = GetEventsToSync(client);
-
-            if (eventsToSync.Count == 0)
+            var eventList = client.NeedsMidRoundSync ? uniqueEvents : events;
+            var (start, count) = GetEventRangeToSync(client, eventList);
+            if (count == 0)
             {
-                sentEvents = eventsToSync;
+                sentEvents = new List<NetEntityEvent>();
                 return;
             }
 
+            // Serializers can create or prune events. Snapshot only what the packet's byte count can represent.
+            int packetCount = Math.Min(count, byte.MaxValue);
+            var eventsToSync = new List<NetEntityEvent>(packetCount);
+            for (int i = 0; i < packetCount; i++) { eventsToSync.Add(eventList[start + i]); }
+
             //too many events for one packet
             //(normal right after a round has just started, don't show a warning if it's been less than 30 seconds)
-            if (eventsToSync.Count > 200 && GameMain.GameSession != null && GameMain.GameSession.RoundDuration > 30.0)
+            if (count > 200 && GameMain.GameSession != null && GameMain.GameSession.RoundDuration > 30.0)
             {
-                if (eventsToSync.Count > 200 && !client.NeedsMidRoundSync && Timing.TotalTime > lastEventCountHighWarning + 2.0)
+                if (!client.NeedsMidRoundSync && Timing.TotalTime > lastEventCountHighWarning + 2.0)
                 {
-                    Color color = eventsToSync.Count > 500 ? Color.Red : Color.Orange;
-                    if (eventsToSync.Count < 300) { color = Color.Yellow; }
-                    string warningMsg = "WARNING: event count very high: " + eventsToSync.Count;
-                    warningMsg += "\n" + GetHighEventCountsWarning(eventsToSync, maxEventsToList: 3);
+                    Color color = count > 500 ? Color.Red : Color.Orange;
+                    if (count < 300) { color = Color.Yellow; }
+                    string warningMsg = "WARNING: event count very high: " + count;
+                    warningMsg += "\n" + GetHighEventCountsWarning(eventList.Skip(start).Take(count), maxEventsToList: 3);
                     if (GameSettings.CurrentConfig.VerboseLogging)
                     {
                         GameServer.Log(warningMsg, ServerLog.MessageType.Error);
@@ -419,16 +424,10 @@ namespace Barotrauma.Networking
         }
 
         /// <summary>
-        /// Returns a list of events that should be sent to the client from the eventList 
+        /// Returns the range of events eligible to be sent to this client.
         /// </summary>
-        private List<NetEntityEvent> GetEventsToSync(Client client)
+        private (int Start, int Count) GetEventRangeToSync(Client client, List<ServerEntityEvent> eventList)
         {
-            List<NetEntityEvent> eventsToSync = new List<NetEntityEvent>();
-
-            var eventList = client.NeedsMidRoundSync ? uniqueEvents : events;
-
-            if (eventList.Count == 0) { return eventsToSync; }
-
             //find the index of the first event the client hasn't received
             int startIndex = eventList.Count;
             while (startIndex > 0 &&
@@ -437,7 +436,8 @@ namespace Barotrauma.Networking
                 startIndex--;
             }
 
-            for (int i = startIndex; i < eventList.Count; i++)
+            int end = client.NeedsMidRoundSync ? Math.Min(client.UnreceivedEntityEventCount, eventList.Count) : eventList.Count;
+            for (int i = startIndex; i < end; i++)
             {
                 //find the first event that hasn't been sent in roundtriptime or at all
                 client.EntityEventLastSent.TryGetValue(eventList[i].ID, out double lastSent);
@@ -450,22 +450,10 @@ namespace Barotrauma.Networking
                     continue;
                 }
 
-                if (client.NeedsMidRoundSync)
-                {
-                    if (i <= client.UnreceivedEntityEventCount)
-                    {
-                        eventsToSync.AddRange(eventList.GetRange(i, client.UnreceivedEntityEventCount - i));
-                    }
-                }
-                else
-                {
-                    eventsToSync.AddRange(eventList.GetRange(i, eventList.Count - i));
-                }
-
-                break;
+                return (i, end - i);
             }
 
-            return eventsToSync;
+            return (0, 0);
         }
 
         public void InitClientMidRoundSync(Client client)

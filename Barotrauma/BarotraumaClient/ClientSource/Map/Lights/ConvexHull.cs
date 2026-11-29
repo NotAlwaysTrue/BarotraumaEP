@@ -21,7 +21,8 @@ namespace Barotrauma.Lights
         }
     }
 
-    class Segment
+    // A queued light owns a value copy of both endpoints even when another light refreshes the hull.
+    struct Segment
     {
         public SegmentPoint Start;
         public SegmentPoint End;
@@ -40,12 +41,11 @@ namespace Barotrauma.Lights
                 (end, start) = (start, end);
             }
 
+            start.ConvexHull = convexHull;
+            end.ConvexHull = convexHull;
             Start = start;
             End = end;
             ConvexHull = convexHull;
-
-            start.ConvexHull = convexHull;
-            end.ConvexHull = convexHull;
 
             IsHorizontal = Math.Abs(start.Pos.X - end.Pos.X) > Math.Abs(start.Pos.Y - end.Pos.Y);
             IsAxisAligned = Math.Abs(start.Pos.X - end.Pos.X) < 0.1f || Math.Abs(start.Pos.Y - end.Pos.Y) < 0.001f;
@@ -463,7 +463,9 @@ namespace Barotrauma.Lights
             {
                 if (IsSegmentFacing(vertices[i].WorldPos, vertices[(i + 1) % 4].WorldPos, viewPosition))
                 {
-                    visibleSegments.Add(segments[i]);
+                    var segment = segments[i];
+                    segment.SubmarineDrawPos = ParentEntity?.Submarine?.DrawPosition ?? Vector2.Zero;
+                    visibleSegments.Add(segment);
                 }
             }
         }
@@ -507,6 +509,9 @@ namespace Barotrauma.Lights
         internal readonly record struct LosSegment(ConvexHull Hull, Vector2 ViewPosition, Vector3 DrawOffset,
             Vector2 Start, Vector2 End, bool ReverseWinding)
         {
+            // Projecting an endpoint at the viewpoint would normalize a zero direction.
+            internal bool CanProject => ViewPosition != Start && ViewPosition != End && Vector2.DistanceSquared(Start, End) >= 1.0f;
+
             internal void CalculateVertices()
             {
                 Hull.CalculateShadowVertices(this);
@@ -530,12 +535,11 @@ namespace Barotrauma.Lights
             Vector2 lightSourcePos = segment.ViewPosition;
             Vector3 offset = segment.DrawOffset;
             ShadowVertexCount = 0;
+            if (!segment.CanProject) { return; }
             for (int i = 0; i < 2; i++)
             {
                 Vector3 vertexPos0 = new Vector3(i == 0 ? segment.Start : segment.End, 0.0f);
                 Vector3 vertexPos1 = new Vector3(i == 0 ? segment.End : segment.Start, 0.0f);
-
-                if (Vector3.DistanceSquared(vertexPos0, vertexPos1) < 1.0f) { continue; }
 
                 Vector3 L2P0 = vertexPos0 - new Vector3(lightSourcePos, 0);
                 L2P0.Normalize();
@@ -609,13 +613,12 @@ namespace Barotrauma.Lights
             Vector2 lightSourcePos = segment.ViewPosition;
             Vector3 offset = segment.DrawOffset;
             PenumbraVertexCount = 0;
+            if (!segment.CanProject) { return; }
             for (int i = 0; i < 2; i++)
             {
                 Vector2 vertexPos0 = i == 0 ? segment.Start : segment.End;
                 Vector2 vertexPos1 = i == 0 ? segment.End : segment.Start;
 
-                if (Vector2.DistanceSquared(vertexPos0, vertexPos1) < 1.0f) { continue; }
-                      
                 Vector3 penumbraStart = new Vector3(vertexPos0, 0.0f);
 
                 PenumbraVertices[PenumbraVertexCount] = new VertexPositionTexture

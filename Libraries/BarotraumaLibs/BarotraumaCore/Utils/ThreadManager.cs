@@ -16,7 +16,7 @@ public sealed class ThreadManager : IDisposable
     private readonly object gate = new object();
     private readonly Queue<Action> mainQueue = new Queue<Action>();
     private readonly HashSet<WorkScope> scopes = new HashSet<WorkScope>();
-    private readonly CoreWorkers workers;
+    private readonly CoreWorkers? workers;
     private bool stopping;
     private bool dispatchClosed;
 
@@ -29,7 +29,7 @@ public sealed class ThreadManager : IDisposable
         var (cores, automatic) = PhysicalCore.Select(args, out string? warning);
         StartupWarning = warning;
         if (warning != null) { Console.Error.WriteLine($"Warning: {warning}"); }
-        workers = new CoreWorkers(cores, automatic);
+        if (cores.Length > 0) { workers = new CoreWorkers(cores, automatic); }
         Process = CreateScope("Process");
     }
 
@@ -177,7 +177,7 @@ public sealed class ThreadManager : IDisposable
         {
             scope.FinishStop(pumpServices);
         }
-        workers.Dispose();
+        workers?.Dispose();
 
         while (true)
         {
@@ -256,7 +256,7 @@ public sealed class ThreadManager : IDisposable
                     Action? release = null;
                     try
                     {
-                        try { release = manager?.workers.EnterDedicated(); }
+                        try { release = manager?.workers?.EnterDedicated(); }
                         catch (Exception error) { ready.SetException(error); return; }
                         ready.SetResult();
                         action(Stopping);
@@ -323,13 +323,13 @@ public sealed class ThreadManager : IDisposable
             Schedule(name, () => completion.Task);
             try
             {
-                if (manager is null)
+                if (manager?.workers is not { } workers)
                 {
                     Parallel.For(start, end, new ParallelOptions { CancellationToken = Stopping }, action);
                 }
                 else
                 {
-                    manager.workers.Run(start, end, action, Stopping);
+                    workers.Run(start, end, action, Stopping);
                 }
             }
             finally

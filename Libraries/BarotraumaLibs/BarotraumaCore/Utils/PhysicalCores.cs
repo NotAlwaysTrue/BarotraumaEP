@@ -16,10 +16,21 @@ internal sealed record PhysicalCore(int Id, int Performance, int[] LogicalCpus)
         warning = null;
         int forced = Array.FindLastIndex(args, s => s.Equals("-forceusecore", StringComparison.OrdinalIgnoreCase));
         int counted = Array.FindLastIndex(args, s => s.Equals("-corecount", StringComparison.OrdinalIgnoreCase));
-        var available = OperatingSystem.IsWindows() ? WindowsCores.Discover() :
-            OperatingSystem.IsLinux() ? LinuxCores.Discover() : MacCores.Discover();
-        if (available.Length == 0) { throw new InvalidOperationException("No available physical CPU cores."); }
-        if (forced < 0 && counted < 0) { return (available, true); }
+        bool automatic = forced < 0 && counted < 0;
+        PhysicalCore[] available;
+        try
+        {
+            available = OperatingSystem.IsWindows() ? WindowsCores.Discover() :
+                OperatingSystem.IsLinux() ? LinuxCores.Discover(requireGlobalIds: forced >= 0) : MacCores.Discover();
+            if (available.Length == 0) { throw new InvalidOperationException("No available physical CPU cores."); }
+        }
+        catch (Exception error) when (automatic && (IsAffinityError(error) ||
+            error is IOException or UnauthorizedAccessException or FormatException or OverflowException or InvalidOperationException))
+        {
+            warning = $"CPU topology unavailable. Using the runtime scheduler without affinity: {error.Message}";
+            return (Array.Empty<PhysicalCore>(), true);
+        }
+        if (automatic) { return (available, true); }
 
         int option = forced >= 0 ? forced : counted;
         if (option + 1 >= args.Length) { throw new ArgumentException($"Missing value for {args[option]}."); }
@@ -52,6 +63,9 @@ internal sealed record PhysicalCore(int Id, int Performance, int[] LogicalCpus)
     private static int ParseNumber(string text, string option) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int number)
             ? number : throw new ArgumentException($"Invalid integer '{text}' for {option}.");
+
+    internal static bool IsAffinityError(Exception error) =>
+        error is Win32Exception or EntryPointNotFoundException or DllNotFoundException or PlatformNotSupportedException;
 
     internal static int CurrentNativeThreadId => OperatingSystem.IsWindows() ? WindowsCores.GetCurrentThreadId() :
         OperatingSystem.IsLinux() ? LinuxCores.gettid() : 0;
@@ -103,7 +117,7 @@ internal static class LinuxCores
         }
     }
 
-    internal static PhysicalCore[] Discover()
+    internal static PhysicalCore[] Discover(bool requireGlobalIds)
     {
         const string sys = "/sys/devices/system/cpu";
         byte[] mask = new byte[128];
@@ -117,12 +131,15 @@ internal static class LinuxCores
         var result = new List<PhysicalCore>();
         var seen = new HashSet<int>();
         int id = 0;
-        foreach (int cpu in CpuList(sys + "/online").Order())
+        bool IsAllowed(int n) => n / 8 < mask.Length && (mask[n / 8] & (1 << (n % 8))) != 0;
+        // Only explicit IDs need the numbering of physical cores outside the process's CPU mask.
+        var cpus = requireGlobalIds ? CpuList(sys + "/online").Order() : Enumerable.Range(0, mask.Length * 8).Where(IsAllowed);
+        foreach (int cpu in cpus)
         {
             string dir = $"{sys}/cpu{cpu}";
             int[] siblings = CpuList(dir + "/topology/thread_siblings_list").ToArray();
             if (!seen.Add(siblings.Min())) { continue; }
-            int[] allowed = siblings.Where(n => n / 8 < mask.Length && (mask[n / 8] & (1 << (n % 8))) != 0).ToArray();
+            int[] allowed = siblings.Where(IsAllowed).ToArray();
             if (allowed.Length > 0)
             {
                 int performance = 0;

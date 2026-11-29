@@ -35,6 +35,7 @@ namespace Barotrauma.Networking
         public bool SubmarineSwitchLoad = false;
 
         private readonly List<Client> connectedClients = new List<Client>();
+        private readonly List<Client> sendTickClients = new();
         private readonly PositionUpdateBatch positionUpdates = new();
 
         /// <summary>
@@ -730,17 +731,20 @@ namespace Barotrauma.Networking
                 {
                     try
                     {
+                        // A networking hook can synchronously disconnect a client during preparation or writing.
+                        sendTickClients.AddRange(connectedClients);
                         if (GameStarted)
                         {
-                            try { positionUpdates.Prepare(ConnectedClients); }
+                            try { positionUpdates.Prepare(sendTickClients); }
                             catch (Exception e)
                             {
-                                // Keep sending pending positions and other network messages if selection fails this tick.
+                                // Packet writing can still use captured targets and finish individual selections.
                                 DebugConsole.ThrowError("Failed to prepare position updates.", e);
                             }
                         }
-                        foreach (Client c in ConnectedClients)
+                        foreach (Client c in sendTickClients)
                         {
+                            if (c.Connection.Status != NetworkConnectionStatus.Connected) { continue; }
                             try
                             {
                                 ClientWrite(c);
@@ -765,6 +769,7 @@ namespace Barotrauma.Networking
                     }
                     finally
                     {
+                        sendTickClients.Clear();
                         positionUpdates.Clear();
                     }
 
@@ -2151,7 +2156,8 @@ namespace Barotrauma.Networking
             //characters or items spawned mid-round don't necessarily exist at the client's end yet
             if (!c.NeedsMidRoundSync)
             {
-                positionUpdates.EnqueueFor(c);
+                try { positionUpdates.EnqueueFor(c); }
+                catch (Exception e) { DebugConsole.ThrowError($"Failed to select position updates for {c.Name}.", e); }
             }
 
             IWriteMessage outmsg = new WriteOnlyMessage();
@@ -2195,19 +2201,29 @@ namespace Barotrauma.Networking
                 while (!c.NeedsMidRoundSync && c.PendingPositionUpdates.Count > 0)
                 {
                     var entity = c.PendingPositionUpdates.Peek();
-                    if (entity is not IServerPositionSync entityPositionSync ||
-                        entity.Removed ||
-                        (entity is Item item && float.IsInfinity(item.PositionUpdateInterval)) ||
-                        (clientSecondsBehindOnEvents > 0.0f && entity.SpawnTime > Timing.TotalTime - clientSecondsBehindOnEvents))
+                    ReadWriteMessage tempBuffer;
+                    try
                     {
+                        if (entity is not IServerPositionSync entityPositionSync ||
+                            entity.Removed ||
+                            (entity is Item item && float.IsInfinity(item.PositionUpdateInterval)) ||
+                            (clientSecondsBehindOnEvents > 0.0f && entity.SpawnTime > Timing.TotalTime - clientSecondsBehindOnEvents))
+                        {
+                            c.PendingPositionUpdates.Dequeue();
+                            continue;
+                        }
+
+                        tempBuffer = new ReadWriteMessage();
+                        tempBuffer.WriteNetSerializableStruct(EntityPositionHeader.FromEntity(entity));
+                        entityPositionSync.ServerWritePosition(tempBuffer, c);
+                    }
+                    catch (Exception e)
+                    {
+                        // A bad serializer must not keep this entry at the front of every subsequent packet.
                         c.PendingPositionUpdates.Dequeue();
+                        DebugConsole.ThrowErrorOnce($"ServerWritePosition.{entity.GetType().Name}", $"Failed to write the position of entity {entity.ID} for {c.Name}.", e);
                         continue;
                     }
-
-                    var tempBuffer = new ReadWriteMessage();
-                    var entityPositionHeader = EntityPositionHeader.FromEntity(entity);
-                    tempBuffer.WriteNetSerializableStruct(entityPositionHeader);
-                    entityPositionSync.ServerWritePosition(tempBuffer, c);
 
                     //no more room in this packet
                     if (outmsg.LengthBytes + tempBuffer.LengthBytes > MsgConstants.MTU - 100)

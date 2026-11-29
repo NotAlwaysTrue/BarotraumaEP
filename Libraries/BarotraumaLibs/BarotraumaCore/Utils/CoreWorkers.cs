@@ -19,18 +19,20 @@ internal sealed class CoreWorkers : IDisposable
         private Thread? thread;
 
         // Called under the allocator lock. Report an affinity failure before accepting a batch.
-        internal void Start()
+        internal void Start(CoreWorkers scheduler)
         {
             if (thread != null) { return; }
             var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var jobs = new BlockingCollection<Batch>();
             var worker = new Thread(() =>
             {
-                try { Core.Bind(); }
+                try { scheduler.BindCurrentThread(Core); }
                 catch (Exception error) { ready.SetException(error); return; }
                 onComputeWorker = true;
+                // UnsafeStart gives this worker a clean context for jobs submitted with flow suppressed.
+                var workerContext = ExecutionContext.Capture()!;
                 ready.SetResult();
-                foreach (Batch job in jobs.GetConsumingEnumerable()) { job.Execute(); }
+                foreach (Batch job in jobs.GetConsumingEnumerable()) { job.Execute(workerContext); }
             }) { IsBackground = true, Name = $"EP compute (core {Core.Id})" };
             try
             {
@@ -62,12 +64,11 @@ internal sealed class CoreWorkers : IDisposable
         private long next = start;
         private List<Exception>? failures;
 
-        internal void Execute()
+        internal void Execute(ExecutionContext workerContext)
         {
             try
             {
-                if (context == null) { Run(); }
-                else { ExecutionContext.Run(context, static b => ((Batch)b!).Run(), this); }
+                ExecutionContext.Run(context ?? workerContext, static b => ((Batch)b!).Run(), this);
             }
             catch (Exception error)
             {
@@ -107,6 +108,8 @@ internal sealed class CoreWorkers : IDisposable
     private readonly Lane[] lanes;
     private readonly Lane[] dedicatedLanes;
     private readonly bool hybrid;
+    private readonly bool automatic;
+    private int affinityDisabled;
     private Lane[] computeLanes;
     private sealed class DedicatedThread(int id, Lane lane)
     {
@@ -117,6 +120,7 @@ internal sealed class CoreWorkers : IDisposable
 
     internal CoreWorkers(PhysicalCore[] cores, bool automatic)
     {
+        this.automatic = automatic;
         lanes = cores.Select(c => new Lane(c)).ToArray();
         int fastest = cores.Max(c => c.Performance);
         hybrid = automatic && cores.Any(c => c.Performance < fastest);
@@ -126,14 +130,34 @@ internal sealed class CoreWorkers : IDisposable
             lanes.Length == 1 ? lanes : lanes.Skip(1).Reverse().ToArray();
     }
 
-    internal Action EnterDedicated()
+    // Only dedicated registrations need a native ID, for moving the thread to another core later.
+    private int? BindCurrentThread(PhysicalCore core, bool dedicated = false)
+    {
+        if (Volatile.Read(ref affinityDisabled) != 0) { return null; }
+        try
+        {
+            int id = dedicated ? PhysicalCore.CurrentNativeThreadId : 0;
+            core.Bind();
+            return id;
+        }
+        catch (Exception error) when (automatic && PhysicalCore.IsAffinityError(error))
+        {
+            if (Interlocked.Exchange(ref affinityDisabled, 1) == 0)
+            {
+                Console.Error.WriteLine($"CPU affinity unavailable. Starting subsequent EP threads without pinning: {error.Message}");
+            }
+            return null;
+        }
+    }
+
+    internal Action? EnterDedicated()
     {
         DedicatedThread registration;
         lock (gate)
         {
             var chosen = DedicatedLane(dedicated.Count);
-            chosen.Core.Bind();
-            registration = new DedicatedThread(PhysicalCore.CurrentNativeThreadId, chosen);
+            if (BindCurrentThread(chosen.Core, dedicated: true) is not { } id) { return null; }
+            registration = new DedicatedThread(id, chosen);
             dedicated.Add(registration);
             chosen.Dedicated++;
             RefreshComputeLanes();
@@ -150,7 +174,7 @@ internal sealed class CoreWorkers : IDisposable
                 dedicated.RemoveAt(dedicated.Count - 1);
                 registration.Lane.Dedicated--;
                 // Fill the vacated slot so two surviving dedicated threads still share one core.
-                if (slot < dedicated.Count && tail.Lane != DedicatedLane(slot))
+                if (Volatile.Read(ref affinityDisabled) == 0 && slot < dedicated.Count && tail.Lane != DedicatedLane(slot))
                 {
                     var destination = DedicatedLane(slot);
                     try
@@ -197,7 +221,7 @@ internal sealed class CoreWorkers : IDisposable
         lock (gate)
         {
             int count = (int)Math.Min((long)end - start, computeLanes.Length);
-            for (int i = 0; i < count; i++) { computeLanes[i].Start(); }
+            for (int i = 0; i < count; i++) { computeLanes[i].Start(this); }
             batch = new Batch(start, end, count, action, token);
             for (int i = 0; i < count; i++) { computeLanes[i].Enqueue(batch); }
         }
