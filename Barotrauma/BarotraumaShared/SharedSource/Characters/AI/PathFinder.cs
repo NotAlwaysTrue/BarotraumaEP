@@ -355,8 +355,11 @@ namespace Barotrauma
             //sort nodes again, now based on distance from the end position
             sortedNodes.Clear();
             PathNode endNode = null;
-            foreach (PathNode node in nodes)
+            // A filter can append waypoints. Assess the candidates present when this scan started.
+            int endCandidateCount = nodes.Count;
+            for (int nodeIndex = 0; nodeIndex < endCandidateCount; nodeIndex++)
             {
+                PathNode node = nodes[nodeIndex];
                 node.TempDistance = Vector2.DistanceSquared(end, node.TempPosition);
                 if (InsideSubmarine)
                 {
