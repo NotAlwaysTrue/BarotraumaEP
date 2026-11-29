@@ -2230,19 +2230,29 @@ namespace Barotrauma.Networking
                 while (!c.NeedsMidRoundSync && c.PendingPositionUpdates.Count > 0)
                 {
                     var entity = c.PendingPositionUpdates.Peek();
-                    if (entity is not IServerPositionSync entityPositionSync ||
-                        entity.Removed ||
-                        (entity is Item item && float.IsInfinity(item.PositionUpdateInterval)) ||
-                        (clientSecondsBehindOnEvents > 0.0f && entity.SpawnTime > Timing.TotalTime - clientSecondsBehindOnEvents))
+                    ReadWriteMessage tempBuffer;
+                    try
                     {
+                        if (entity is not IServerPositionSync entityPositionSync ||
+                            entity.Removed ||
+                            (entity is Item item && float.IsInfinity(item.PositionUpdateInterval)) ||
+                            (clientSecondsBehindOnEvents > 0.0f && entity.SpawnTime > Timing.TotalTime - clientSecondsBehindOnEvents))
+                        {
+                            c.PendingPositionUpdates.Dequeue();
+                            continue;
+                        }
+
+                        tempBuffer = new ReadWriteMessage();
+                        tempBuffer.WriteNetSerializableStruct(EntityPositionHeader.FromEntity(entity));
+                        entityPositionSync.ServerWritePosition(tempBuffer, c);
+                    }
+                    catch (Exception e)
+                    {
+                        // A bad serializer must not keep this entry at the front of every subsequent packet.
                         c.PendingPositionUpdates.Dequeue();
+                        DebugConsole.ThrowErrorOnce($"ServerWritePosition.{entity.GetType().Name}", $"Failed to write the position of entity {entity.ID} for {c.Name}.", e);
                         continue;
                     }
-
-                    var tempBuffer = new ReadWriteMessage();
-                    var entityPositionHeader = EntityPositionHeader.FromEntity(entity);
-                    tempBuffer.WriteNetSerializableStruct(entityPositionHeader);
-                    entityPositionSync.ServerWritePosition(tempBuffer, c);
 
                     //no more room in this packet
                     if (outmsg.LengthBytes + tempBuffer.LengthBytes > MsgConstants.MTU - 100)
