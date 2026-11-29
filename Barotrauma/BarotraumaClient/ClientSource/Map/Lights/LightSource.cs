@@ -756,16 +756,7 @@ namespace Barotrauma.Lights
                         lock (mutex)
                         {
                             hull.RefreshWorldPositions();
-                            int firstNewSegment = visibleSegments.Count;
                             hull.GetVisibleSegments(drawPos, visibleSegments);
-                            for (int i = firstNewSegment; i < visibleSegments.Count; i++)
-                            {
-                                var visibleSegment = visibleSegments[i];
-                                if (visibleSegment.ConvexHull?.ParentEntity?.Submarine != null)
-                                {
-                                    visibleSegment.SubmarineDrawPos = visibleSegment.ConvexHull.ParentEntity.Submarine.DrawPosition;
-                                }
-                            }
                         }
                     }
                 }
@@ -897,11 +888,13 @@ namespace Barotrauma.Lights
                             Segment seg1 = new Segment(start, mid, visibleSegments[i].ConvexHull)
                             {
                                 IsHorizontal = visibleSegments[i].IsHorizontal,
+                                SubmarineDrawPos = visibleSegments[i].SubmarineDrawPos
                             };
 
                             Segment seg2 = new Segment(mid, end, visibleSegments[i].ConvexHull)
                             {
-                                IsHorizontal = visibleSegments[i].IsHorizontal
+                                IsHorizontal = visibleSegments[i].IsHorizontal,
+                                SubmarineDrawPos = visibleSegments[i].SubmarineDrawPos
                             };
 
                             visibleSegments[i] = seg1;
