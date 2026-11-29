@@ -21,7 +21,8 @@ namespace Barotrauma.Lights
         }
     }
 
-    class Segment
+    // A queued light owns a value copy of both endpoints even when another light refreshes the hull.
+    struct Segment
     {
         public SegmentPoint Start;
         public SegmentPoint End;
@@ -40,12 +41,11 @@ namespace Barotrauma.Lights
                 (end, start) = (start, end);
             }
 
+            start.ConvexHull = convexHull;
+            end.ConvexHull = convexHull;
             Start = start;
             End = end;
             ConvexHull = convexHull;
-
-            start.ConvexHull = convexHull;
-            end.ConvexHull = convexHull;
 
             IsHorizontal = Math.Abs(start.Pos.X - end.Pos.X) > Math.Abs(start.Pos.Y - end.Pos.Y);
             IsAxisAligned = Math.Abs(start.Pos.X - end.Pos.X) < 0.1f || Math.Abs(start.Pos.Y - end.Pos.Y) < 0.001f;
@@ -463,7 +463,9 @@ namespace Barotrauma.Lights
             {
                 if (IsSegmentFacing(vertices[i].WorldPos, vertices[(i + 1) % 4].WorldPos, viewPosition))
                 {
-                    visibleSegments.Add(segments[i]);
+                    var segment = segments[i];
+                    segment.SubmarineDrawPos = ParentEntity?.Submarine?.DrawPosition ?? Vector2.Zero;
+                    visibleSegments.Add(segment);
                 }
             }
         }
