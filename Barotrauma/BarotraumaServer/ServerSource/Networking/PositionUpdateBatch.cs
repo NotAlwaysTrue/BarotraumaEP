@@ -111,17 +111,35 @@ internal sealed class PositionUpdateBatch
                 visibilityDistance = Math.Min(visibilityDistance, Vector2.DistanceSquared(from, to));
             }
             if (!(viewer.Spectating && viewer.Character == target.Entity) && visibilityDistance >= target.RangeSquared) { continue; }
-            float interval = useSnapshotIntervals
-                ? Character.CalculatePositionUpdateInterval(MathF.Sqrt(distanceSquared), target.SlowCorpse)
-                : target.Entity.GetPositionUpdateInterval(client);
+            float interval;
+            try
+            {
+                interval = useSnapshotIntervals
+                    ? Character.CalculatePositionUpdateInterval(MathF.Sqrt(distanceSquared), target.SlowCorpse)
+                    : target.Entity.GetPositionUpdateInterval(client);
+            }
+            catch (Exception e) when (!useSnapshotIntervals)
+            {
+                DebugConsole.ThrowErrorOnce("Character.GetPositionUpdateInterval", $"Failed to calculate the position update interval for character {target.Entity.ID} and client {client.Name}.", e);
+                continue;
+            }
             AddIfDue(target.Entity, interval);
         }
         foreach (var sub in submarines) { due.Add((sub, false)); }
         foreach (var item in items)
         {
-            float interval = useSnapshotIntervals
-                ? Item.CalculatePositionUpdateInterval(item.Interval, viewer.Spectating ? null : Vector2.DistanceSquared(viewer.Position, item.Position))
-                : item.Entity.GetPositionUpdateInterval(client);
+            float interval;
+            try
+            {
+                interval = useSnapshotIntervals
+                    ? Item.CalculatePositionUpdateInterval(item.Interval, viewer.Spectating ? null : Vector2.DistanceSquared(viewer.Position, item.Position))
+                    : item.Entity.GetPositionUpdateInterval(client);
+            }
+            catch (Exception e) when (!useSnapshotIntervals)
+            {
+                DebugConsole.ThrowErrorOnce("Item.GetPositionUpdateInterval", $"Failed to calculate the position update interval for item {item.Entity.ID} and client {client.Name}.", e);
+                continue;
+            }
             AddIfDue(item.Entity, interval);
         }
 
