@@ -1000,7 +1000,6 @@ namespace Barotrauma.Items.Components
             if (User != null && User.Removed) { User = null; return false; }
             if (IgnoredBodies != null && IgnoredBodies.Contains(target.Body)) { return false; }
             if (originalCollisionCategories == Category.None && originalCollisionTargets == Category.None) { return false; }
-            //ignore character colliders (the projectile only hits limbs)
             if (ShouldIgnoreCharacterFixture(target))
             {
                 return false;
@@ -1044,12 +1043,6 @@ namespace Barotrauma.Items.Components
                 return false;
             }
 
-            //ignore character colliders (the projectile only hits limbs)
-            if (ShouldIgnoreCharacterFixture(target))
-            {
-                return false;
-            }
-
             hits.Add(target.Body);
             impactQueue.Enqueue(new Impact(target, contact.Manifold.LocalNormal, item.body.LinearVelocity));
             IsActive = true;
@@ -1073,7 +1066,9 @@ namespace Barotrauma.Items.Components
         /// </summary>
         private bool ShouldIgnoreCharacterFixture(Fixture fixture)
         {
-            return fixture.CollisionCategories == Physics.CollisionCharacter && fixture.Body.UserData is Character { AnimController.SimplePhysicsEnabled: false };
+            if (fixture.Body.UserData is not Character character) { return false; }
+            if (fixture.CollisionCategories == Physics.CollisionCharacter && !character.AnimController.SimplePhysicsEnabled) { return true; }
+            return ShouldIgnoreCharacterCollision(character);
         }
 
         private bool ShouldIgnoreCharacterCollision(Character character)
@@ -1179,7 +1174,6 @@ namespace Barotrauma.Items.Components
         {
             if (User != null && User.Removed) { User = null; }
             if (IgnoredBodies != null && IgnoredBodies.Contains(target.Body)) { return false; }
-            //ignore character colliders (the projectile only hits limbs)
             if (ShouldIgnoreCharacterFixture(target))
             {
                 return false;
