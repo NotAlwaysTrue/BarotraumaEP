@@ -35,6 +35,7 @@ namespace Barotrauma.Networking
         public bool SubmarineSwitchLoad = false;
 
         private readonly List<Client> connectedClients = new List<Client>();
+        private readonly List<Client> sendTickClients = new();
         private readonly PositionUpdateBatch positionUpdates = new();
 
         /// <summary>
@@ -730,17 +731,20 @@ namespace Barotrauma.Networking
                 {
                     try
                     {
+                        // A networking hook can synchronously disconnect a client during preparation or writing.
+                        sendTickClients.AddRange(connectedClients);
                         if (GameStarted)
                         {
-                            try { positionUpdates.Prepare(ConnectedClients); }
+                            try { positionUpdates.Prepare(sendTickClients); }
                             catch (Exception e)
                             {
                                 // Keep sending pending positions and other network messages if selection fails this tick.
                                 DebugConsole.ThrowError("Failed to prepare position updates.", e);
                             }
                         }
-                        foreach (Client c in ConnectedClients)
+                        foreach (Client c in sendTickClients)
                         {
+                            if (c.Connection.Status != NetworkConnectionStatus.Connected) { continue; }
                             try
                             {
                                 ClientWrite(c);
@@ -765,6 +769,7 @@ namespace Barotrauma.Networking
                     }
                     finally
                     {
+                        sendTickClients.Clear();
                         positionUpdates.Clear();
                     }
 
