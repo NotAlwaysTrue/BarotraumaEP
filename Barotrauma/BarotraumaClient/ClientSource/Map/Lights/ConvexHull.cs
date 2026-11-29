@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
 using System.Collections.Generic;
@@ -508,6 +508,15 @@ namespace Barotrauma.Lights
 
         public void CalculateLosVertices(Vector2 lightSourcePos)
         {
+            Vector2 start = losVertices[0].Pos + losOffsets[0];
+            Vector2 end = losVertices[1].Pos + losOffsets[1];
+            if (lightSourcePos == start || lightSourcePos == end || !(Vector2.DistanceSquared(start, end) >= 1.0f))
+            {
+                ShadowVertexCount = 0;
+                PenumbraVertexCount = 0;
+                return;
+            }
+
             Vector3 offset = Vector3.Zero;
             if (ParentEntity != null && ParentEntity.Submarine != null)
             {
@@ -522,8 +531,6 @@ namespace Barotrauma.Lights
                 int nextIndex = (currentIndex + 1) % 2;
                 Vector3 vertexPos0 = new Vector3(losVertices[currentIndex].Pos + losOffsets[currentIndex], 0.0f);
                 Vector3 vertexPos1 = new Vector3(losVertices[nextIndex].Pos + losOffsets[nextIndex], 0.0f);
-
-                if (Vector3.DistanceSquared(vertexPos0, vertexPos1) < 1.0f) { continue; }
 
                 Vector3 L2P0 = vertexPos0 - new Vector3(lightSourcePos, 0);
                 L2P0.Normalize();
@@ -606,8 +613,6 @@ namespace Barotrauma.Lights
                 Vector2 vertexPos0 = losVertices[currentIndex].Pos + losOffsets[currentIndex];
                 Vector2 vertexPos1 = losVertices[nextIndex].Pos + losOffsets[nextIndex];
 
-                if (Vector2.DistanceSquared(vertexPos0, vertexPos1) < 1.0f) { continue; }
-                      
                 Vector3 penumbraStart = new Vector3(vertexPos0, 0.0f);
 
                 PenumbraVertices[PenumbraVertexCount] = new VertexPositionTexture
