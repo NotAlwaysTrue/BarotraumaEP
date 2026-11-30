@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using Barotrauma.Particles;
@@ -403,7 +403,7 @@ namespace Barotrauma
                 }
                 else if (Lights.LightManager.ViewTarget is Item item && item.Prefab.FocusOnSelected)
                 {
-                    cam.OffsetAmount = targetOffsetAmount = 
+                    cam.OffsetAmount = targetOffsetAmount =
                         item.Prefab.OffsetOnSelected * item.OffsetOnSelectedMultiplier * item.GetOffsetOnSelectedMultiplierFromComponents();
                 }
                 else if (HeldItems.SelectMany(static item => item.GetComponents<Holdable>())
@@ -563,7 +563,7 @@ namespace Barotrauma
                     Lights.LightManager.ViewTarget = null;
                 }
             }
-            
+
             foreach (var limb in AnimController.Limbs)
             {
                 limb.UpdateLights();

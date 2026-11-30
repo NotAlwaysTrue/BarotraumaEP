@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -58,7 +58,7 @@ namespace Barotrauma.Items.Components
         public Dictionary<ActionType, List<StatusEffect>> GetRawStatusEffectLists() => statusEffectLists;
 
         public bool HasAnyStatusEffects => statusEffectLists != null;
-        
+
         public bool HasStatusEffectsOfType(ActionType type) => statusEffectLists != null && statusEffectLists.ContainsKey(type);
 
         /// <summary>
@@ -252,7 +252,7 @@ namespace Barotrauma.Items.Components
             get { return characterUsable; }
             set { characterUsable = value; }
         }
-        
+
         [Serialize(true, IsPropertySaveable.Yes, description: "Should the component be activated when the item is used (or can it only be activated when directly targeting from status effects). ")]
         public bool AutoActivateOnUse
         {
@@ -301,7 +301,7 @@ namespace Barotrauma.Items.Components
         {
             get { return name; }
         }
-        
+
         [Serialize("", IsPropertySaveable.No, description: "An optional identifier for this specific component instance. Can be used by StatusEffects to target a specific component when an item has multiple components of the same type. If not set, StatusEffects will fall back to matching by component type name.")]
         public Identifier Identifier { get; private set; }
 
@@ -876,7 +876,7 @@ namespace Barotrauma.Items.Components
             //If there are no other types of requirements, we can assume the character has access to the item.
             if (RequiredItems.None(static r => r.Key is not (RelatedItem.RelationType.Contained or RelatedItem.RelationType.Container)))
             {
-                return true; 
+                return true;
             }
             if (character.Inventory != null && RequiredItems.TryGetValue(RelatedItem.RelationType.Picked, out List<RelatedItem> relatedItems))
             {
@@ -915,12 +915,12 @@ namespace Barotrauma.Items.Components
                 }
 
                 bool isDwellerOnPlayerOutpost =
-                    item.Submarine.TeamID == CharacterTeamType.Team1 && 
-                    item.Submarine.Info.IsOutpost && 
+                    item.Submarine.TeamID == CharacterTeamType.Team1 &&
+                    item.Submarine.Info.IsOutpost &&
                     idCard.TeamID == CharacterTeamType.FriendlyNPC;
 
                 //id cards don't work in subs belonging to a different team (except on items that only require the default "idcard" identifier or "identitycard" tag)
-                if (idCard.TeamID != CharacterTeamType.None && 
+                if (idCard.TeamID != CharacterTeamType.None &&
                     idCard.TeamID != item.Submarine.TeamID && !isDwellerOnPlayerOutpost &&
                     relatedItem.Identifiers.Any(id => id != "idcard" && id != Tags.IdCardTag))
                 {
@@ -1165,7 +1165,7 @@ namespace Barotrauma.Items.Components
                 {
                     if (errorMessages)
                     {
-                        DebugConsole.ThrowError($"Could not find the component \"{typeName}\" ({item.Prefab.Identifier}, {item.Prefab.ContentFile.Path})", 
+                        DebugConsole.ThrowError($"Could not find the component \"{typeName}\" ({item.Prefab.Identifier}, {item.Prefab.ContentFile.Path})",
                             contentPackage: element.ContentPackage);
                     }
                     return null;

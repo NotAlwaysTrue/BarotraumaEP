@@ -24,7 +24,7 @@ namespace Barotrauma
         }
 
         private object? queryRef = null;
-        
+
         protected override void RetrieveServersImpl(Action<ServerInfo> onServerDataReceived, Action onQueryCompleted)
         {
             if (!SteamManager.IsInitialized)

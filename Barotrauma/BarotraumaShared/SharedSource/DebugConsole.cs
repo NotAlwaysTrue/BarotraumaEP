@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.IO;
 using Barotrauma.Items.Components;
 using Barotrauma.MapCreatures.Behavior;
@@ -571,7 +571,7 @@ namespace Barotrauma
                     GameMain.NetworkMember.ConnectedClients.Select(c => c.Name).ToArray()
                 };
             }));
-                       
+
             commands.Add(new Command("banid", "banid [id] [duration] [reason]: Kick and ban the player with the specified client ID from the server. You can see the IDs of the clients using the command \"clientlist\". The duration and reason are optional, you will be prompted for them if they're not given.", (string[] args) =>
             {
                 if (GameMain.NetworkMember == null || args.Length == 0) return;
@@ -589,7 +589,7 @@ namespace Barotrauma
                     GameMain.NetworkMember.BanPlayer(client.Name, reason, banDuration);
                 });
             }));
-            
+
             commands.Add(new Command("banaddress|banip", "banaddress [endpoint] [duration] [reason]: Ban the IP address/SteamID from the server. The duration and reason are optional, you will be prompted for them if they're not given.", null));
             
             commands.Add(new Command("teleportcharacter|teleport", "teleport [character name] [location]: Teleport the specified character to a location , or the position of the cursor if location is omitted. If the name parameter is omitted, the controlled character will be teleported.", 
@@ -708,7 +708,7 @@ namespace Barotrauma
                 }
                 NewMessage("Invalid value.", Color.Red);
             }, isCheat: true));
-            
+
             commands.Add(new Command("growfaster", "growfaster: Sets a multiplier for plant growth speed. Values above 1 speed up, below 1 slow down. Set to 1 for normal growth rates.", (string[] args) =>
             {
                 if (args.Length > 0 && float.TryParse(args[0], out float value))
@@ -948,8 +948,8 @@ namespace Barotrauma
                     return;
                 }
 
-                var limbJoint = character.AnimController.LimbJoints.FirstOrDefault(j => 
-                    !j.IsSevered && 
+                var limbJoint = character.AnimController.LimbJoints.FirstOrDefault(j =>
+                    !j.IsSevered &&
                     ((j.LimbA == limb1 && j.LimbB == limb2) || (j.LimbB == limb1 && j.LimbA == limb2)));
                 if (limbJoint == null)
                 {
@@ -969,7 +969,7 @@ namespace Barotrauma
                     limbTypes
                 };
             }, isCheat: true));
-            
+
             commands.Add(new Command("makenugget", "makenugget [character name]: Severs arms and legs of given character at the prosthetic joints", (args) =>
             {
                 Character character = FindMatchingCharacter(args);
@@ -3687,7 +3687,7 @@ namespace Barotrauma
                     var submarine = Hull.FindHull(spawnPos.Value)?.Submarine;
                     if (Entity.Spawner == null || Entity.Spawner.Removed)
                     {
-                       var spawnedItem = new Item(itemPrefab, spawnPos.Value, submarine: submarine);
+                        var spawnedItem = new Item(itemPrefab, spawnPos.Value, submarine: submarine);
                     }
                     else
                     {

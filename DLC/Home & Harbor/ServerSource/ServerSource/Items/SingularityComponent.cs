@@ -1,4 +1,4 @@
-﻿using Barotrauma.Items.Components;
+using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 
 namespace HomeAndHarbor;
@@ -27,6 +27,6 @@ public partial class SingularityComponent : ItemComponent
         {
             item.CreateServerEvent(this);
             networkEventCooldown = NetworkEventInterval;
-        }        
+        }
     }
 }

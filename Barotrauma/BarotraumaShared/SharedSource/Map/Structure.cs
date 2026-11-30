@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Barotrauma.Extensions;
 using FarseerPhysics;
 using FarseerPhysics.Dynamics;
@@ -604,7 +604,7 @@ namespace Barotrauma
             }
 
             InsertToList();
-            
+
             foreach (MapEntity linkedEntity in linkedTo)
             {
                 HandleHidingLinkedEntity(linkedEntity);
@@ -1903,14 +1903,14 @@ namespace Barotrauma
                         new XAttribute("i", i),
                         new XAttribute("damage", Sections[i].damage));
 
-                if (Sections[i].OrderedToBeIgnored) 
-                { 
-                    sectionElement.Add(new XAttribute(nameof(WallSection.OrderedToBeIgnored), true)); 
+                if (Sections[i].OrderedToBeIgnored)
+                {
+                    sectionElement.Add(new XAttribute(nameof(WallSection.OrderedToBeIgnored), true));
                 }
 
                 element.Add(sectionElement);
             }
-            
+
             SaveLinkedEntities(element);
 
             SerializableProperty.SerializeProperties(this, element);

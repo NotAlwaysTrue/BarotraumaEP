@@ -95,7 +95,7 @@ namespace Barotrauma
         public override void ShowStartMessage()
         {
             foreach (Mission mission in Missions.OrderBy(m => m.Prefab.IsSideObjective).ToList())
-            {                
+            {
                 mission.ShowMissionStartMessageIfNeeded();
             }
         }
@@ -167,7 +167,7 @@ namespace Barotrauma
 
             SlideshowPlayer?.DrawManually(spriteBatch);
 
-            if (GUI.DisableHUD || GUI.DisableUpperHUD || ForceMapUI || 
+            if (GUI.DisableHUD || GUI.DisableUpperHUD || ForceMapUI ||
                 CoroutineManager.IsCoroutineRunning("LevelTransition") ||
                 GameMain.GameSession?.DisallowLeavingLocation == true)
             {
@@ -527,7 +527,7 @@ namespace Barotrauma
                 GUIMessageBox.MessageBoxes.RemoveAll(mb => mb.UserData is RoundSummary);
             }
 #if DEBUG
-            if (GUI.KeyboardDispatcher.Subscriber == null && 
+            if (GUI.KeyboardDispatcher.Subscriber == null &&
                 PlayerInput.KeyHit(Microsoft.Xna.Framework.Input.Keys.M) &&
                 PlayerInput.IsCtrlDown())
             {

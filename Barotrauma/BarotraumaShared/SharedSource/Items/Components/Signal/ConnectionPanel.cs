@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using System.Collections.Generic;
@@ -54,12 +54,12 @@ namespace Barotrauma.Items.Components
         /// </summary>
         public bool TemporarilyLocked
         {
-            get 
-            { 
-                return 
+            get
+            {
+                return
                     temporarilyLocked ||
                     TemporarilyLockedInNonPlayerOutpost ||
-                    (Level.IsLoadedOutpost && item.GetComponent<DockingPort>() is { Docked: true }); 
+                    (Level.IsLoadedOutpost && item.GetComponent<DockingPort>() is { Docked: true });
             }
             set
             {

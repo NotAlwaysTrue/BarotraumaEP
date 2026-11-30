@@ -1,4 +1,4 @@
-﻿#if DEBUG
+#if DEBUG
 using Barotrauma.IO;
 using System;
 using System.Collections.Generic;
@@ -96,7 +96,7 @@ namespace Barotrauma
                 foreach (Identifier identifier in NPCConversationCollection.Collections[GameSettings.CurrentConfig.Language].Keys)
                 {
                     var collection = NPCConversationCollection.Collections[GameSettings.CurrentConfig.Language][identifier];
-                    TryConvertConversationCSV($"DLCConversations_{collection.Identifier}.csv", languages, outputConversationsDirectory);                    
+                    TryConvertConversationCSV($"DLCConversations_{collection.Identifier}.csv", languages, outputConversationsDirectory);
                 }
 
                 string conversationFilePath = Path.Combine(infoTextPath, "DLCConversations.csv");
@@ -123,7 +123,7 @@ namespace Barotrauma
             if (!File.Exists(conversationFilePath))
             {
                 DebugConsole.AddWarning($"No NPC conversation file found in {conversationFilePath}, skipping...");
-                return false; 
+                return false;
             }
             var conversationLinesAll = File.ReadAllLines(conversationFilePath, Encoding.UTF8);
             foreach (string language in languages)

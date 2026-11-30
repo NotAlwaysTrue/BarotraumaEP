@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using Barotrauma.Networking;
 
@@ -166,7 +166,7 @@ namespace Barotrauma.Plugins
         ///         MyCustomData data = item.GetExtraField&lt;MyCustomData&gt;("CustomData");
         ///         msg.WriteInt32(data.Foo);
         ///     }
-        /// 
+        ///
         ///     public void ClientRead(Item item, IReadMessage msg, float sendingTime)
         ///     {
         ///         MyCustomData data = item.GetExtraField&lt;MyCustomData&gt;("CustomData");
@@ -183,7 +183,7 @@ namespace Barotrauma.Plugins
         ///         MyCustomData data = item.GetExtraField&lt;MyCustomData&gt;("CustomData");
         ///         msg.WriteInt32(data.Foo);
         ///     }
-        /// 
+        ///
         ///     public void ServerRead(Item item, IReadMessage msg, Client client)
         ///     {
         ///         MyCustomData data = item.GetExtraField&lt;MyCustomData&gt;("CustomData");
@@ -450,7 +450,7 @@ namespace Barotrauma.Plugins
         /// <code>
         /// [NetworkSerialize]
         /// public readonly record struct MyRequest(int Foo) : INetSerializableStruct;
-        /// 
+        ///
         /// [NetworkSerialize]
         /// public readonly record struct MyResponse(int Bar) : INetSerializableStruct;
         /// </code>

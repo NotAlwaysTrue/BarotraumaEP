@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using Barotrauma.Particles;
@@ -108,12 +108,12 @@ internal partial class LineDrawer : Powered, IDrawableComponent
         }
         hitSprite?.Draw(spriteBatch, lineEndPos, color, rotation);
     }
-    
+
     partial void UpdateProjSpecific(float deltaTime, Camera cam)
     {
         if (turretComponent?.User is Character user && user == Character.Controlled)
         {
-            if (Math.Abs(lastSentRange - currentRange) > SendRangeThreshold && 
+            if (Math.Abs(lastSentRange - currentRange) > SendRangeThreshold &&
                 Timing.TotalTimeUnpaused > lastSentRangeTime + SendRangeInterval)
             {
                 lastSentRange = currentRange;
@@ -139,12 +139,12 @@ internal partial class LineDrawer : Powered, IDrawableComponent
         //if the item has a turret component, play the sounds based on whether the player is using it
         if (turretComponent != null)
         {
-            if (turretComponent.User == null || 
+            if (turretComponent.User == null ||
                 Character.Controlled != turretComponent.User ||
                 Character.Controlled.ViewTarget != turretComponent.Item)
             {
                 soundChannel?.FadeOutAndDispose();
-                return; 
+                return;
             }
             soundSourceEntity = turretComponent.User.ViewTarget ?? turretComponent.User;
         }

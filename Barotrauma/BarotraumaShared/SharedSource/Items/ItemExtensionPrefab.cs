@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System.Collections.Generic;
 using System.Collections.Immutable;
 
@@ -38,17 +38,17 @@ namespace Barotrauma
 
             foreach (ItemExtensionPrefab prefab in Prefabs)
             {
-                if (!prefab.TargetItems.Contains(itemIdentifier)) 
-                { 
-                    continue; 
+                if (!prefab.TargetItems.Contains(itemIdentifier))
+                {
+                    continue;
                 }
 
                 appliedExtensions ??= new HashSet<ItemExtensionPrefab>();
                 appliedExtensions.Add(prefab);
 
-                foreach (ContentXElement element in prefab.AdditionalComponents) 
-                { 
-                    yield return element; 
+                foreach (ContentXElement element in prefab.AdditionalComponents)
+                {
+                    yield return element;
                 }
             }
 
@@ -56,22 +56,22 @@ namespace Barotrauma
             {
                 foreach (ItemExtensionPrefab prefab in Prefabs)
                 {
-                    if (!prefab.Tags.Contains(tag)) 
-                    { 
-                        continue; 
+                    if (!prefab.Tags.Contains(tag))
+                    {
+                        continue;
                     }
 
                     appliedExtensions ??= new HashSet<ItemExtensionPrefab>();
 
                     // Don't apply the same extension twice if the item matches it in multiple ways (identifier and tag, or multiple tags)
-                    if (!appliedExtensions.Add(prefab)) 
-                    { 
-                        continue; 
+                    if (!appliedExtensions.Add(prefab))
+                    {
+                        continue;
                     }
 
-                    foreach (ContentXElement element in prefab.AdditionalComponents) 
-                    { 
-                        yield return element; 
+                    foreach (ContentXElement element in prefab.AdditionalComponents)
+                    {
+                        yield return element;
                     }
                 }
             }

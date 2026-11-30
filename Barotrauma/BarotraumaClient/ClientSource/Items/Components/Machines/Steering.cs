@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
@@ -428,7 +428,7 @@ namespace Barotrauma.Items.Components
                         }
                         else
                         {
-                            bool readyToDockWithOutpost = 
+                            bool readyToDockWithOutpost =
                                 !Level.IsLoadedOutpost && DockingModeEnabled &&
                                 ActiveDockingSource is { Docked: false } &&
                                 IsValidOutpostToEnter() &&
@@ -1117,7 +1117,7 @@ namespace Barotrauma.Items.Components
             bool headingToStart             = false;
 
             if (dockingButtonClicked)
-            {                
+            {
                 item.SendSignal(new Signal("1", sender: Entity.FindEntityByID(userID) as Character), "toggle_docking");
             }
 

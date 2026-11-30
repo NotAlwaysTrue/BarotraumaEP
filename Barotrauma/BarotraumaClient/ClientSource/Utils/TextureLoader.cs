@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Graphics;
 using System;
 using Barotrauma.IO;
 using Lidgren.Network;
@@ -187,8 +187,8 @@ namespace Barotrauma
                     {
                         string errorMsg = $"Could not compress a texture because the dimensions aren't a multiple of 4 (path: {path ?? "null"}, size: {width}x{height})";
 
-                        bool isFromVanilla = contentPackage == null || 
-                            ContentPackageManager.VanillaCorePackage == contentPackage || 
+                        bool isFromVanilla = contentPackage == null ||
+                            ContentPackageManager.VanillaCorePackage == contentPackage ||
                             ContentPackageManager.DlcPackages.Contains(contentPackage);
 
                         if (isFromVanilla)

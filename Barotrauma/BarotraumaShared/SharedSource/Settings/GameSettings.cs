@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using System;
@@ -675,7 +675,7 @@ namespace Barotrauma
         public static void SaveCurrentConfig()
         {
             XDocument configDoc = new XDocument();
-            XElement root = new XElement("config", new XAttribute("version", GameMain.Version)); 
+            XElement root = new XElement("config", new XAttribute("version", GameMain.Version));
             configDoc.Add(root);
             currentConfig.SerializeElement(root);
 

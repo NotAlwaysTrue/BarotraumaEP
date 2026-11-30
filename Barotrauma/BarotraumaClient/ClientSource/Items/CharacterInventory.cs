@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
@@ -198,7 +198,7 @@ namespace Barotrauma
                 if (character != null && character.IsDead && slots[i].Empty()) { return true; }
 
                 // Hide health interface slot unless this character's health window is open
-                if (CharacterHealth.OpenHealthWindow == null || 
+                if (CharacterHealth.OpenHealthWindow == null ||
                     CharacterHealth.OpenHealthWindow != character?.CharacterHealth)
                 {
                     return true;
@@ -890,9 +890,9 @@ namespace Barotrauma
                         }
                     }
                     return QuickUseAction.PutToEquippedItem;
-                } 
+                }
                 //no other inventory is selected -> see if we can equip or unequip
-                else if (allowEquip && 
+                else if (allowEquip &&
                     //can only equip/unequip if the item is equippable somewhere else than the health interface (equipping on the health interface slots must be done via the health interface)
                     item.AllowedSlots.Any(slot => slot != InvSlotType.Any && !slot.HasAnyFlag(HealthInterfaceSlots)))
                 {
@@ -1021,9 +1021,9 @@ namespace Barotrauma
                             {
                                 if (SlotTypes[i] == InvSlotType.Any || !item.AllowedSlots.Any(a => a.HasFlag(SlotTypes[i]))) { continue; }
                                 // something else already equipped in a hand slot, attempt to unequip it so items aren't unnecessarily swapped to it
-                                if (slots[i].FirstOrDefault() is Item itemInSlot && 
+                                if (slots[i].FirstOrDefault() is Item itemInSlot &&
                                     itemInSlot.AllowedSlots.Contains(InvSlotType.Any) &&
-                                    !IsInHealthInterfaceSlot(itemInSlot) && 
+                                    !IsInHealthInterfaceSlot(itemInSlot) &&
                                     (SlotTypes[i] == InvSlotType.LeftHand || SlotTypes[i] == InvSlotType.RightHand))
                                 {
                                     TryPutItem(itemInSlot, Character.Controlled, new List<InvSlotType>() { InvSlotType.Any }, createNetworkEvent: true);
@@ -1132,7 +1132,7 @@ namespace Barotrauma
                     {
                         var targetCharacter = Character.Controlled.SelectedCharacter ?? Character.Controlled;
                         CharacterHealth.OpenHealthWindow = targetCharacter.CharacterHealth;
-                        targetCharacter.CharacterHealth.SetProsthesisInterfaceOpen(isOpen: true, flashTickBox: true);                        
+                        targetCharacter.CharacterHealth.SetProsthesisInterfaceOpen(isOpen: true, flashTickBox: true);
                     }
                     break;
             }

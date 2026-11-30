@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
 using System;
@@ -34,7 +34,7 @@ namespace Barotrauma.Items.Components
             Vector2 simPosition = new Vector2(msg.ReadSingle(), msg.ReadSingle());
             float newSpriteDepth = msg.ReadSingle();
             bool newHorizontalFlipState = msg.ReadBoolean();
-                
+
             if (!item.CanClientAccess(c) || !Attachable || attached || !MathUtils.IsValid(simPosition)) { return; }
 
             if (AllowInGameSpriteDepthEditing)
@@ -58,7 +58,7 @@ namespace Barotrauma.Items.Components
             //don't find the new hull in SetTransform, because that'd also potentially change the submarine (teleport the item outside if it's attached outside)
             //instead just find the hull, so the item is considered to be in the right hull
             item.CurrentHull = Hull.FindHull(item.WorldPosition, item.CurrentHull);
-            
+
             // AttachToWall may attach a different item than this one (eg. with catalog blueprints), and that's the one we need to sync the attach state for
             Item attachedItem = AttachToWall();
 

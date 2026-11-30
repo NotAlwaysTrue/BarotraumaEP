@@ -1,4 +1,4 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using System.Xml.Linq;
 using Barotrauma;
 using Barotrauma.Items.Components;
@@ -88,7 +88,7 @@ internal class FurnishedHullResource : ReadonlyResource
                 int requiredCount = requiredItems.Count(it => it == requiredItem);
                 if (hullItems.Count(it => it.HasIdentifierOrTag(requiredItem)) < requiredCount)
                 {
-                    allItemsFound = false; 
+                    allItemsFound = false;
                     break;
                 }
             }

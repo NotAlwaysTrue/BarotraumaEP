@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
@@ -98,7 +98,7 @@ namespace Barotrauma
             var repairTool = weldingTool?.GetComponent<RepairTool>();
             if (weldingTool == null)
             {
-                TryAddSubObjective(ref getWeldingTool, () => new AIObjectiveGetItem(character, "weldingequipment".ToIdentifier(), objectiveManager, equip: true, spawnItemIfNotFound: character.CanSpawnMissingItems), 
+                TryAddSubObjective(ref getWeldingTool, () => new AIObjectiveGetItem(character, "weldingequipment".ToIdentifier(), objectiveManager, equip: true, spawnItemIfNotFound: character.CanSpawnMissingItems),
                     onAbandon: () =>
                     {
                         if (character.IsOnPlayerTeam && objectiveManager.IsCurrentOrder<AIObjectiveFixLeaks>())
@@ -164,7 +164,7 @@ namespace Barotrauma
             if (subObjectives.Any()) { return; }
             Vector2 toLeak = Leak.WorldPosition - character.AnimController.AimSourceWorldPos;
             // TODO: use the collider size/reach?
-            if (character.AnimController is HumanoidAnimController { InWater: false } humanoidAnimController && 
+            if (character.AnimController is HumanoidAnimController { InWater: false } humanoidAnimController &&
                 Math.Abs(toLeak.X) < 100 && toLeak.Y < 0.0f && toLeak.Y > -150)
             {
                 humanoidAnimController.Crouch();
@@ -199,8 +199,8 @@ namespace Barotrauma
                     TargetName = Leak.FlowTargetHull?.DisplayName,
                     requiredCondition = () => 
                         Leak.Submarine == character.Submarine &&
-                        Leak.linkedTo.Any(e => 
-                            e is Hull h && 
+                        Leak.linkedTo.Any(e =>
+                            e is Hull h &&
                                 (character.CurrentHull == h || h.linkedTo.Contains(character.CurrentHull) || h.GetApproximateDistance(Leak.WorldPosition, character.WorldPosition, character.CurrentHull, maxDistance: reach) < reach)),
                     endNodeFilter = IsSuitableEndNode,
                     // The Go To objective can be abandoned if the leak is fixed (in which case we don't want to use the dialogue)

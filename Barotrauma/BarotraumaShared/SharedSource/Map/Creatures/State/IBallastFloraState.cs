@@ -1,10 +1,10 @@
-﻿#if CLIENT
+#if CLIENT
 using Microsoft.Xna.Framework.Graphics;
 #endif
 
 namespace Barotrauma.MapCreatures.Behavior
 {
-    public enum ExitState 
+    public enum ExitState
     {
         Running,    // State is running
         Terminate,  // State has exited

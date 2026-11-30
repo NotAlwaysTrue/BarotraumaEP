@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -654,7 +654,7 @@ namespace Barotrauma
             [Serialize(true, IsPropertySaveable.Yes, description: "Can this joint be severed while the creature is alive, regardless of the source of severing (direct damage, affliction, other scripting)? Note that if CanBeSevered is false, this property doesn't have any effect."), Editable]
             public bool CanBeSeveredAlive { get; set; }
 
-            [Serialize(0f, IsPropertySaveable.Yes, description:"Default 0 (Can't be severed by damage when the creature is alive). Modifies the severance probability (defined per item/attack) when the character is alive, but only applies to severing caused by direct damage, not by scripting etc. Also note that if CanBeSevered or CanBeSeveredAlive is false, this property doesn't have any effect."), Editable(MinValueFloat = 0, MaxValueFloat = 10, ValueStep = 0.1f, DecimalCount = 2)]
+            [Serialize(0f, IsPropertySaveable.Yes, description: "Default 0 (Can't be severed by damage when the creature is alive). Modifies the severance probability (defined per item/attack) when the character is alive, but only applies to severing caused by direct damage, not by scripting etc. Also note that if CanBeSevered or CanBeSeveredAlive is false, this property doesn't have any effect."), Editable(MinValueFloat = 0, MaxValueFloat = 10, ValueStep = 0.1f, DecimalCount = 2)]
             public float SeveranceProbabilityModifier { get; set; }
 
             [Serialize("gore", IsPropertySaveable.Yes), Editable]

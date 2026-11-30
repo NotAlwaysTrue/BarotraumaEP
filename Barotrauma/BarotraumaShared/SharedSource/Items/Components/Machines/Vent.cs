@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -54,7 +54,7 @@ namespace Barotrauma.Items.Components
         }
 
         /// <summary>
-        /// How much the vent is currently increasing the oxygen level in the current hull per second, also taking into account <see cref="oxygenFlowFromOtherVents">oxygen flow from other vents</see>. 
+        /// How much the vent is currently increasing the oxygen level in the current hull per second, also taking into account <see cref="oxygenFlowFromOtherVents">oxygen flow from other vents</see>.
         /// </summary>
         public float TotalOxygenFlow => OxygenFlowBlockedTime > 0f ? 0f : oxygenFlow + oxygenFlowFromOtherVents;
 
@@ -68,7 +68,7 @@ namespace Barotrauma.Items.Components
 
         private double LastOxygenFlowTime;
 
-        public Vent(Item item, ContentXElement element) : base(item, element)  
+        public Vent(Item item, ContentXElement element) : base(item, element)
         {
             IsActive = true;
         }
@@ -97,7 +97,7 @@ namespace Barotrauma.Items.Components
 
             HashSet<Identifier> tagsOrIdentifiers = LinkWithOtherVentsIdOrTag.ToIdentifiers().ToHashSet();
 
-            foreach (Item otherVent in 
+            foreach (Item otherVent in
                 Item.Submarine.GetItems(alsoFromConnectedSubs: true)
                 .Where(item => item.HasIdentifierOrTags(tagsOrIdentifiers)))
             {

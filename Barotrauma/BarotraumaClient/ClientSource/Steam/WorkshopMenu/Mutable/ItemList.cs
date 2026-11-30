@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -630,7 +630,7 @@ namespace Barotrauma.Steam
             bool reinstallAction(GUIButton button, object o)
             {
                 if (contentPackage != null &&
-                    !MutableWorkshopMenu.CheckIfCanSafelyUpdateFiles(contentPackage.ToEnumerable())) 
+                    !MutableWorkshopMenu.CheckIfCanSafelyUpdateFiles(contentPackage.ToEnumerable()))
                 {
                     return false;
                 }

@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using System;
@@ -148,9 +148,9 @@ namespace Barotrauma
         public CombatMode Mode { get; private set; }
 
         private bool IsOffensiveOrArrest => initialMode is CombatMode.Offensive or CombatMode.Arrest;
-        private bool TargetEliminated => 
-            IsEnemyDisabled || 
-            (Enemy.IsUnconscious && Enemy.Params.Health.ConstantHealthRegeneration <= 0.0f) || 
+        private bool TargetEliminated =>
+            IsEnemyDisabled ||
+            (Enemy.IsUnconscious && Enemy.Params.Health.ConstantHealthRegeneration <= 0.0f) ||
             (!character.IsInstigator && Enemy.IsHandcuffed && Enemy.IsKnockedDown) ||
             //enemy is e.g. inside a creature cage or some other container which immobilizes them
             (Enemy.IsKnockedDown && Enemy.IsAttachedToController());
@@ -347,7 +347,7 @@ namespace Barotrauma
             if (holdAimDelay > 0.0f)
             {
                 holdAimDelay -= deltaTime;
-                character.SetInput(InputType.Aim, hit: false, held: true);                
+                character.SetInput(InputType.Aim, hit: false, held: true);
             }
             else if (character.AnimController.IsHoldingToRope)
             {
@@ -433,7 +433,7 @@ namespace Barotrauma
                     case CombatMode.Defensive:
                         Retreat(deltaTime);
                         break;
-                    case CombatMode.Offensive when 
+                    case CombatMode.Offensive when
                         //back off from the enemy if there's a good ranged weapon available
                         //(and we're either currently either using it, or would prefer using it over the current melee weapon)
                         goodRangedWeapon != null && IsEnemyClose(CloseDistance) && !IsUsingBetterMeleeWeaponThanAvailableRangedWeapon():
@@ -566,7 +566,7 @@ namespace Barotrauma
                         // All good, the weapon is loaded
                         break;
                     }
-                    bool seekAmmo = 
+                    bool seekAmmo =
                         (isAllowedToSeekWeapons && seekAmmunitionObjective == null) ||
                         //if the character has infinite item spawns for the ammo, allow seeking for ammo
                         //(because "seeking" in that case is just a matter of spawning more)
@@ -1282,7 +1282,7 @@ namespace Barotrauma
                         }
                         arrestingRegistered = true;
                         followTargetObjective.Completed += OnArrestTargetReached;
-                        followTargetObjective.CloseEnough = ArrestTargetDistance;   
+                        followTargetObjective.CloseEnough = ArrestTargetDistance;
                     }
                     else
                     {
@@ -1359,7 +1359,7 @@ namespace Barotrauma
                     HumanAIController.HasItem(character, Tags.HandLockerItem, out matchingItems);
                 }
 
-                if (matchingItems.Any() && 
+                if (matchingItems.Any() &&
                     !Enemy.IsUnconscious && Enemy.IsKnockedDownOrRagdolled && character.CanInteractWith(Enemy) && !Enemy.BothHandsDisabled)
                 {
                     var handCuffs = matchingItems.First();
@@ -1665,7 +1665,7 @@ namespace Barotrauma
             }
             SetReloadTime(WeaponComponent);
         }
-                
+
         private float GetReloadTime(ItemComponent weaponComponent)
         {
             float reloadTime = 0;

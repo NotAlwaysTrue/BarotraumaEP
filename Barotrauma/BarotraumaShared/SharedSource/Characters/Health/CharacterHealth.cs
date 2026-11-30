@@ -1,4 +1,4 @@
-﻿using Barotrauma.Abilities;
+using Barotrauma.Abilities;
 using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
@@ -948,7 +948,7 @@ namespace Barotrauma
                             Character.AnimController.Limbs.LastOrDefault(l => l.HealthIndex == healthIndex && !l.IsSevered && !l.Hidden) ??
                             Character.AnimController.MainLimb;
                     }
-                    
+
                     affliction.Update(this, targetLimb, deltaTime);
                     CheckKarmaThreshold(affliction);
                     affliction.DamagePerSecondTimer += deltaTime;
@@ -1519,7 +1519,7 @@ namespace Barotrauma
                 }
             }
 
-            healthElement.Add(new XAttribute("severedjoints", 
+            healthElement.Add(new XAttribute("severedjoints",
                 string.Join(',', Character.AnimController.LimbJoints.Where(l => l.IsSevered || l.LimbA.HiddenByProsthesis || l.LimbB.HiddenByProsthesis).Select(l => Character.AnimController.LimbJoints.IndexOf(l)))));
 
         }

@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Barotrauma.Sounds;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -59,20 +59,20 @@ namespace Barotrauma.Items.Components
         private readonly bool[] hasSoundsOfType;
         private readonly Dictionary<ActionType, List<ItemSound>> sounds;
         private Dictionary<ActionType, SoundSelectionMode> soundSelectionModes;
-        
+
         /// <summary>
         /// Contains only the emitters that have an <see cref="ParticleEmitterProperties.ID"/> defined.
         /// </summary>
         protected Dictionary<Identifier, ParticleEmitter> particleEmittersById;
-        
+
         protected bool TryAddParticleEmitterByID(ParticleEmitter particleEmitter)
         {
             Identifier id = particleEmitter.Prefab.Properties.ID;
             if (id.IsEmpty) { return false; }
             particleEmittersById ??= new Dictionary<Identifier, ParticleEmitter>();
-            return particleEmittersById.TryAdd(id, particleEmitter);   
+            return particleEmittersById.TryAdd(id, particleEmitter);
         }
-        
+
         public bool TryGetParticleEmitter(Identifier id, out ParticleEmitter particleEmitter)
         {
             particleEmitter = null;
@@ -469,7 +469,7 @@ namespace Barotrauma.Items.Components
             StopLoopingSound();
         }
 
-        
+
         public bool ShouldDrawHUD(Character character)
         {
             if (Character.Controlled?.SelectedItem != null)

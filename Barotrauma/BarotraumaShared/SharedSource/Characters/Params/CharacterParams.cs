@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Xml.Linq;
@@ -141,15 +141,15 @@ namespace Barotrauma
         [Serialize(25000f, IsPropertySaveable.Yes, "If the character is farther than this (in pixels) from the sub and the players, it will be disabled."), Editable(MinValueFloat = 10000f, MaxValueFloat = 100000f)]
         public float DisableDistance { get; set; }
 
-        [Serialize(2000.0f, IsPropertySaveable.Yes, description: "If the character is indoors and farther than this (in pixels) from the players, it will go into \"simple physics mode\", disabling the ragdoll and only keeping the main collider active. Used as an optimization that reduces the performance hit of simulating the character's physics."), 
+        [Serialize(2000.0f, IsPropertySaveable.Yes, description: "If the character is indoors and farther than this (in pixels) from the players, it will go into \"simple physics mode\", disabling the ragdoll and only keeping the main collider active. Used as an optimization that reduces the performance hit of simulating the character's physics."),
             Editable(MinValueFloat = 10000f, MaxValueFloat = 100000f)]
         public float SimplePhysicsDistanceIndoors { get; set; }
 
-        [Serialize(Items.Components.Sonar.DefaultSonarRange, IsPropertySaveable.Yes, description: "If the character is outdoors and farther than this (in pixels) from the players, it will go into \"simple physics mode\", disabling the ragdoll and only keeping the main collider active. Used as an optimization that reduces the performance hit of simulating the character's physics."), 
+        [Serialize(Items.Components.Sonar.DefaultSonarRange, IsPropertySaveable.Yes, description: "If the character is outdoors and farther than this (in pixels) from the players, it will go into \"simple physics mode\", disabling the ragdoll and only keeping the main collider active. Used as an optimization that reduces the performance hit of simulating the character's physics."),
             Editable(MinValueFloat = 10000f, MaxValueFloat = 100000f)]
         public float SimplePhysicsDistanceOutdoors { get; set; }
 
-        [Serialize(-1.0f, IsPropertySaveable.Yes, description: $"If the character is at least this distance outside the camera view, it will go into \"simple physics mode\", disabling the ragdoll and only keeping the main collider active. This value takes precedence over {nameof(SimplePhysicsDistanceIndoors)} and {nameof(SimplePhysicsDistanceOutdoors)}, meaning an off-screen character can go into simple physics mode even if it's not far enough from characters."), 
+        [Serialize(-1.0f, IsPropertySaveable.Yes, description: $"If the character is at least this distance outside the camera view, it will go into \"simple physics mode\", disabling the ragdoll and only keeping the main collider active. This value takes precedence over {nameof(SimplePhysicsDistanceIndoors)} and {nameof(SimplePhysicsDistanceOutdoors)}, meaning an off-screen character can go into simple physics mode even if it's not far enough from characters."),
             Editable]
         public float SimplePhysicsDistanceOffscreen { get; set; }
 
@@ -1064,7 +1064,7 @@ namespace Barotrauma
                 if (IgnoreTargetInside && Tag == "room")
                 {
                     DebugConsole.AddWarning(
-                        $"Potential error in character config for {character.SpeciesName}: the character is configured to attack rooms, but {nameof(IgnoreTargetInside)} is set to true."+
+                        $"Potential error in character config for {character.SpeciesName}: the character is configured to attack rooms, but {nameof(IgnoreTargetInside)} is set to true." +
                         " Rooms are always considered to be inside, so these targeting parameters won't do anything.",
                         contentPackage: element.ContentPackage);
                 }

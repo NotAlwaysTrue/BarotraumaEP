@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
@@ -50,7 +50,7 @@ namespace Barotrauma
             }
         }
 
-        public GUIFrame CreateSummaryFrame(GameSession gameSession, string endMessage, 
+        public GUIFrame CreateSummaryFrame(GameSession gameSession, string endMessage,
             CampaignMode.TransitionType transitionType = CampaignMode.TransitionType.None, TraitorManager.TraitorResults? traitorResults = null)
         {
             bool singleplayer = GameMain.NetworkMember == null;
@@ -89,7 +89,7 @@ namespace Barotrauma
                 TextManager.Get("crew"), textAlignment: Alignment.TopLeft, font: GUIStyle.SubHeadingFont);
             crewHeader.RectTransform.MinSize = new Point(0, GUI.IntScale(crewHeader.Rect.Height * 2.0f));
 
-            var crewList = CreateCrewList(parent: crewContent, 
+            var crewList = CreateCrewList(parent: crewContent,
                 characterInfos: gameSession.CrewManager.GetCharacterInfos()
                 .Where(c => c.TeamID != CharacterTeamType.Team2)
                 .OrderBy(c => c.CrewListIndex),
@@ -187,7 +187,7 @@ namespace Barotrauma
                 };
                 worldStepCounter.RectTransform.MinSize = new Point(0, (int)(worldStepCounter.TextSize.Y * 2f));
                 new GUITextBlock(new RectTransform(new Vector2(1.0f, 1.0f), worldStepCounter.RectTransform),
-                    TextManager.GetWithVariable(elapsedWholeWorldSteps == 1 ? "timeonmission.valuesingular" : "timeonmission.valueplural", "[worldsteps]", elapsedWholeWorldSteps.ToString()), 
+                    TextManager.GetWithVariable(elapsedWholeWorldSteps == 1 ? "timeonmission.valuesingular" : "timeonmission.valueplural", "[worldsteps]", elapsedWholeWorldSteps.ToString()),
                     textAlignment: Alignment.CenterRight)
                 {
                     CanBeFocused = false
@@ -218,12 +218,12 @@ namespace Barotrauma
                 if (campaignMode?.Map.SelectedLocation is { } selectedLocation && selectedLocation != startLocation)
                 {
                     //if the mission isn't shown in menus, it cannot be selected by the player -> must be something that is supposed to be automatically selected
-                    foreach (var mission in selectedLocation.AvailableMissions.Where(m => 
+                    foreach (var mission in selectedLocation.AvailableMissions.Where(m =>
                                 m.Prefab.IsSideObjective && m.Locations.Contains(startLocation)))
                     {
                         if (missionsToDisplay.Contains(mission)) { continue; }
                         if (!mission.ShowInMenus && !shouldShowEndMessage(mission)) { continue; }
-                        missionsToDisplay.Add(mission);                        
+                        missionsToDisplay.Add(mission);
                     }
                 }
             }
@@ -352,7 +352,7 @@ namespace Barotrauma
                     TextManager.Get("nomission"), font: GUIStyle.LargeFont);
             }
 
-            gameSession?.EventManager?.EventLog?.CreateEventLogUI(missionList.Content, traitorResults, 
+            gameSession?.EventManager?.EventLog?.CreateEventLogUI(missionList.Content, traitorResults,
                 //Don't show persistent logs after every round.
                 //The player can find them in the mission tab, they don't need to be reminded about every ongoing event chain constantly.
                 //The logs may also overlap with logs about the missions (e.g. "completed this main story mission!" + event log says "you completed this part of the main story")
@@ -704,9 +704,9 @@ namespace Barotrauma
                     case CampaignMode.TransitionType.TeleportToLocation:
                         if (gameMode is CampaignMode campaign)
                         {
-                            locationName = 
-                                campaign.Map?.LocationToTeleportTo?.DisplayName ?? 
-                                //LocationToTeleportTo is used by clients to communicate to the server where to teleport, 
+                            locationName =
+                                campaign.Map?.LocationToTeleportTo?.DisplayName ??
+                                //LocationToTeleportTo is used by clients to communicate to the server where to teleport,
                                 //but not communicated from the server to other clients. However, at this point when the round is ended,
                                 //the current location has already been set by clients and we can use that.
                                 campaign?.CurrentLocation?.DisplayName;
@@ -747,10 +747,10 @@ namespace Barotrauma
                 subName = currentOrPending.DisplayName;
             }
 
-            return TextManager.GetWithVariables(textTag, 
-                ("[sub]", subName), 
+            return TextManager.GetWithVariables(textTag,
+                ("[sub]", subName),
                 ("[location]", locationName),
-                ("[worldsteps]", elapsedWorldSteps.ToString()));            
+                ("[worldsteps]", elapsedWorldSteps.ToString()));
         }
 
         private GUIListBox CreateCrewList(GUIComponent parent, IEnumerable<CharacterInfo> characterInfos, TraitorManager.TraitorResults? traitorResults)
@@ -994,7 +994,7 @@ namespace Barotrauma
             };
             sliderHolder.RectTransform.IsFixedSize = true;
             factionTextContent.Recalculate();
-            
+
             var reputationBar = new GUICustomComponent(new RectTransform(new Vector2(0.8f, 1.0f), sliderHolder.RectTransform),
                 onDraw: (sb, customComponent) => DrawReputationBar(sb, customComponent.Rect, reputation.NormalizedValue, reputation.MinReputation, reputation.MaxReputation));
 

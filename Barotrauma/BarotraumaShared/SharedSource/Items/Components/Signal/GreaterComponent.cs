@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 
 namespace Barotrauma.Items.Components
 {
@@ -79,7 +79,7 @@ namespace Barotrauma.Items.Components
         }
 
         public override void ReceiveSignal(Signal signal, Connection connection)
-        {           
+        {
             switch (connection.Name)
             {
                 case "signal_in1":
@@ -91,7 +91,7 @@ namespace Barotrauma.Items.Components
                     timeSinceReceived[1] = 0.0f;
                     break;
                 default:
-                    base.ReceiveSignal(signal, connection); 
+                    base.ReceiveSignal(signal, connection);
                     break;
             }
         }

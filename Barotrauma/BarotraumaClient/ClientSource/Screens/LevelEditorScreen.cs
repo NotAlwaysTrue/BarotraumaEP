@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Lights;
 using Barotrauma.RuinGeneration;
 using Microsoft.Xna.Framework;
@@ -482,7 +482,7 @@ namespace Barotrauma
                     if (sub.Type != subType) { continue; }
                     dropdown.AddItem(sub.DisplayName, userData: sub);
                 }
-                dropdown.SelectItem(prevSelected);                
+                dropdown.SelectItem(prevSelected);
             }
         }
 

@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
@@ -44,7 +44,7 @@ public partial class SingularityComponent : ItemComponent
         {
             lightComponent.Range = MathHelper.Lerp(100.0f, 2048.0f, NormalizedStrength);
             lightComponent.LightColor = new Color(lightComponent.LightColor, NormalizedStrength);
-        }        
+        }
     }
 
     public void ClientEventRead(IReadMessage msg, float sendingTime)

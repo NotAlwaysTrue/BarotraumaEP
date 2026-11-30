@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Microsoft.Xna.Framework;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -122,7 +122,7 @@ namespace Barotrauma
                         }
                     }
                 }
-                return [..textColors];
+                return [.. textColors];
             }
             return null;
         }

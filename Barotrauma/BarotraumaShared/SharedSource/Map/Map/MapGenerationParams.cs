@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -72,9 +72,9 @@ namespace Barotrauma
         public readonly ImmutableArray<int> GateCount;
 
         [Serialize(25.0f, IsPropertySaveable.Yes, description: "Minimum difficulty of a level before hunting grounds can appear."), Editable(0.0f, 100.0f, DecimalCount = 2)]
-        public float HuntingGroundsDifficultyThreshold { get; set; }= 25;
+        public float HuntingGroundsDifficultyThreshold { get; set; } = 25;
 
-        [Serialize(0.3f, IsPropertySaveable.Yes, description: "Maximum probability of hunting grounds appearing in a level (the probability is 0 in levels below HuntingGroundsDifficultyThreshold, linearly going up to this value as the difficulty increases towards 100%)"), 
+        [Serialize(0.3f, IsPropertySaveable.Yes, description: "Maximum probability of hunting grounds appearing in a level (the probability is 0 in levels below HuntingGroundsDifficultyThreshold, linearly going up to this value as the difficulty increases towards 100%)"),
             Editable(0.0f, 1.0f, DecimalCount = 2)]
         public float MaxHuntingGroundsProbability { get; set; }
 

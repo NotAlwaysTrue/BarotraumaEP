@@ -1,4 +1,4 @@
-﻿using Barotrauma.Items.Components;
+using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,9 +17,9 @@ namespace Barotrauma
 
             foreach (Item item in shipCommandManager.CommandedSubmarine.GetItems(true))
             {
-                if (!AIObjectiveRepairItems.ViableForRepair(item, shipCommandManager.Commander, shipCommandManager.Commander.AIController as HumanAIController)) 
-                { 
-                    continue; 
+                if (!AIObjectiveRepairItems.ViableForRepair(item, shipCommandManager.Commander, shipCommandManager.Commander.AIController as HumanAIController))
+                {
+                    continue;
                 }
                 if (AIObjectiveRepairItems.NearlyFullCondition(item)) { continue; }
                 itemsNeedingRepair.Add(item);

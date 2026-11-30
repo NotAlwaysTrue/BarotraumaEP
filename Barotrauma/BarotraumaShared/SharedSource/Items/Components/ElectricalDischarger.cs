@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
@@ -62,7 +62,7 @@ namespace Barotrauma.Items.Components
             get;
             set;
         }
-        
+
         [Serialize(0.0f, IsPropertySaveable.No, description: "How far the main lightning arc travels from the item."), Editable(MinValueFloat = 0.0f, MaxValueFloat = 5000.0f)]
         public float RaycastRange { get; set; }
 
@@ -79,21 +79,21 @@ namespace Barotrauma.Items.Components
             get;
             set;
         }
-        
+
         [Serialize(0.5f, IsPropertySaveable.No, description: "Controls how chaotic the main lightning arc is. A higher value creates jagged, spreading arcs with more random paths, while a lower value results in straighter, more predictable lines."), Editable(MinValueFloat = 0.0f, MaxValueFloat = 1.0f, ValueStep = 0.01f, DecimalCount = 2)]
         public float MainArcVariance
         {
             get;
             set;
         }
-        
+
         [Serialize(0.25f, IsPropertySaveable.No, description: "Controls how chaotic the child lightning arcs, traveling in air/water, are. A higher value creates jagged, spreading arcs with more random paths, while a lower value results in straighter, more predictable lines."), Editable(MinValueFloat = 0.0f, MaxValueFloat = 1.0f, ValueStep = 0.01f, DecimalCount = 2)]
         public float ChildArcVariance
         {
             get;
             set;
         }
-        
+
         [Serialize(0.05f, IsPropertySaveable.No, description: "Controls how chaotic the child lightning arcs, traveling via structures, are. A higher value creates jagged, spreading arcs with more random paths, while a lower value results in straighter, more predictable lines."), Editable(MinValueFloat = 0.0f, MaxValueFloat = 1.0f, ValueStep = 0.01f, DecimalCount = 2)]
         public float ChildArcVarianceAcrossStructures
         {
@@ -120,8 +120,8 @@ namespace Barotrauma.Items.Components
         {
             get { return nodes; }
         }
-        
-        
+
+
         private readonly Attack originalAttack;
         public Attack Attack
         {
@@ -162,11 +162,11 @@ namespace Barotrauma.Items.Components
                 switch (subElement.Name.ToString().ToLowerInvariant())
                 {
                     case "attack":
-                    Attack = new Attack(subElement, item.Name);
+                        Attack = new Attack(subElement, item.Name);
                     break;
                 }
             }
-            
+
             // Backward support. The name of the property got changed due to it conflicting with StatusEffect.Duration (hence couldn't change the property via status effects).
             DischargeDuration = element.GetAttributeFloat("Duration", DischargeDuration);
 
@@ -218,7 +218,7 @@ namespace Barotrauma.Items.Components
                 }
             }
         }
-        
+
         private bool CheckPower()
         {
             if (PowerConsumption > 0)
@@ -232,7 +232,7 @@ namespace Barotrauma.Items.Components
             }
             return true;
         }
-        
+
         private void TakePower()
         {
             var batteries = GetDirectlyConnectedBatteries().Where(static b => !b.OutputDisabled && b.Charge > 0.0001f && b.MaxOutPut > 0.0001f);
@@ -245,7 +245,7 @@ namespace Barotrauma.Items.Components
                 {
                     neededPower -= takePower;
                     battery.Charge -= takePower / 3600.0f;
-#if SERVER 
+#if SERVER
                     if (GameMain.Server != null) { battery.Item.CreateServerEvent(battery); }
 #endif
                 }
@@ -292,7 +292,7 @@ namespace Barotrauma.Items.Components
 
                     float voltageFactor = MathHelper.Clamp(Voltage, 1.0f, MaxOverVoltageFactor);
                     Limb targetLimb = character.AnimController.Limbs.MinBy(l => Vector2.DistanceSquared(l.WorldPosition, node.WorldPosition));
-                    character.ApplyAttack(user, node.WorldPosition, activeAttack, voltageFactor, 
+                    character.ApplyAttack(user, node.WorldPosition, activeAttack, voltageFactor,
                         impulseDirection: character.WorldPosition - node.WorldPosition, targetLimb: targetLimb);
                     activeAttack.ApplyStatusEffects(ActionType.OnSuccess, user, targetLimb, node.WorldPosition, voltageFactor);
                 }
@@ -385,7 +385,7 @@ namespace Barotrauma.Items.Components
 
 
             nodes.Clear();
-            if (CurrentRaycastRange > 0.0f) 
+            if (CurrentRaycastRange > 0.0f)
             {
                 Vector2 startPosition = item.WorldPosition;
                 if (item.GetComponent<Turret>() is Turret turret)
@@ -421,7 +421,7 @@ namespace Barotrauma.Items.Components
                     //if the distance from the initial raycast to the character is small (e.g. goes through the character), we know it must hit
                     if (distSqr < range * range * CurrentRangeMultiplierInWalls)
                     {
-                        if (!entitiesInRange.Contains(character)) { entitiesInRange.Add(character); }     
+                        if (!entitiesInRange.Contains(character)) { entitiesInRange.Add(character); }
                         if (FindClosestNode(character.WorldPosition, out _) is int closestNodeIndex and >= 0)
                         {
                             charactersInRange.Add((character, nodes[closestNodeIndex]));
@@ -494,7 +494,7 @@ namespace Barotrauma.Items.Components
                     {
                         continue;
                     }
-                }                
+                }
 
                 if (dist < closestDist)
                 {
@@ -510,7 +510,7 @@ namespace Barotrauma.Items.Components
                 int randomArcCount = Rand.Int(4);
                 //max 20 attempts to create nodes that aren't inside hulls
                 const int MaxAttempts = 20;
-                for (int i = 0; i< MaxAttempts; i++)
+                for (int i = 0; i < MaxAttempts; i++)
                 {
                     Vector2 targetPos = currPos + Rand.Vector(MaxNodeDistance * Rand.Range(0.5f, 1.5f));
                     if (OutdoorsOnly && Hull.FindHull(currPos, useWorldCoordinates: true) != null) { continue; }
@@ -548,7 +548,7 @@ namespace Barotrauma.Items.Components
                     nodes.Add(new Node(targetPos, parentNodeIndex));
                     int nodeIndex = nodes.Count - 1;
                     entitiesInRange.RemoveAt(closestIndex);
-                    
+
                     //continue the discharge to the left edge of the structure and extend from there
                     int leftNodeIndex = nodeIndex;
                     Vector2 leftPos = targetStructure.SectionPosition(0, world: true);
@@ -586,7 +586,7 @@ namespace Barotrauma.Items.Components
                     //continue the discharge to the top edge of the structure and extend from there
                     int topNodeIndex = nodeIndex;
                     Vector2 topPos = targetStructure.SectionPosition(0, world: true);
-                    topPos.X += targetStructure.BodyWidth / 2 * xDir; 
+                    topPos.X += targetStructure.BodyWidth / 2 * xDir;
                     AddMinorNodes(targetPos, topPos, ChildArcVarianceAcrossStructures, ref topNodeIndex);
 
                     //continue the discharge to the bottom edge of the structure and extend from there
@@ -595,7 +595,7 @@ namespace Barotrauma.Items.Components
                     bottomPos.X += targetStructure.BodyWidth / 2 * xDir;
                     AddMinorNodes(targetPos, bottomPos, ChildArcVarianceAcrossStructures, ref bottomNodeIndex);
                 }
-                
+
                 void AddMinorNodes(Vector2 position1, Vector2 position2, float variance, ref int index)
                 {
                     AddNodesBetweenPoints(position1, position2, variance, ref index);
@@ -658,7 +658,7 @@ namespace Barotrauma.Items.Components
                 FindNodes(entitiesInRange, targetPos, nodes.Count - 1, currentRange);
             }     
         }
-        
+
         private int FindClosestNode(Vector2 worldPosition, out float closestNodeDist)
         {
             closestNodeDist = float.MaxValue;

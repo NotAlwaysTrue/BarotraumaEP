@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using System.Linq;
@@ -133,7 +133,7 @@ namespace Barotrauma
             };
 
             content = new GUILayoutGroup(new RectTransform(new Point(background.Rect.Width - HUDLayoutSettings.Padding * 4, background.Rect.Height - HUDLayoutSettings.Padding * 4), background.RectTransform, Anchor.Center)) { AbsoluteSpacing = (int)(HUDLayoutSettings.Padding * 1.5f) };
-            GUITextBlock header = new GUITextBlock(new RectTransform(new Vector2(1f, 0.0f), content.RectTransform), 
+            GUITextBlock header = new GUITextBlock(new RectTransform(new Vector2(1f, 0.0f), content.RectTransform),
                 string.Empty, font: GUIStyle.LargeFont)
             {
                 TextGetter = () => { return transferService ? TextManager.Get("switchsubmarineheader") : TextManager.GetWithVariable("outpostshipyard", "[location]", GameMain.GameSession.Map.CurrentLocation.DisplayName); }
@@ -223,7 +223,7 @@ namespace Barotrauma
                     textAlignment: Alignment.Center, textColor: GUIStyle.Orange)
                 {
                     Visible = false
-                };                
+                };
                 submarineDisplayElement.MiddleTextBlock = new GUITextBlock(new RectTransform(new Vector2(0.8f, 1f), submarineDisplayElement.Background.RectTransform, Anchor.Center), string.Empty, textAlignment: Alignment.Center);
                 submarineDisplayElement.SubmarineName = new GUITextBlock(new RectTransform(new Vector2(0.95f, 0.1f), submarineDisplayElement.Background.RectTransform, Anchor.TopCenter) { AbsoluteOffset = new Point(0, HUDLayoutSettings.Padding) }, string.Empty, textAlignment: Alignment.Center, font: GUIStyle.SubHeadingFont);
                 submarineDisplayElement.SubmarineFee = new GUITextBlock(new RectTransform(new Vector2(1f, 0.1f), submarineDisplayElement.Background.RectTransform, Anchor.BottomCenter) { AbsoluteOffset = new Point(0, HUDLayoutSettings.Padding) }, string.Empty, textAlignment: Alignment.Center, font: GUIStyle.SubHeadingFont);
@@ -237,7 +237,7 @@ namespace Barotrauma
                 };
                 submarineDisplayElement.SubmarineClass = new GUITextBlock(new RectTransform(new Vector2(1f, 0.1f), submarineDisplayElement.Background.RectTransform, Anchor.TopCenter) { AbsoluteOffset = new Point(HUDLayoutSettings.Padding, HUDLayoutSettings.Padding + (int)GUIStyle.Font.MeasureString(submarineDisplayElement.SubmarineName.Text).Y) }, string.Empty, textAlignment: Alignment.Left);
                 submarineDisplayElement.SubmarineTier = new GUITextBlock(new RectTransform(new Vector2(0.5f, 0.1f), submarineDisplayElement.Background.RectTransform, Anchor.TopRight) { AbsoluteOffset = new Point(HUDLayoutSettings.Padding, HUDLayoutSettings.Padding + (int)GUIStyle.Font.MeasureString(submarineDisplayElement.SubmarineName.Text).Y) }, string.Empty, textAlignment: Alignment.Right);
-                
+
                 submarineDisplays[i] = submarineDisplayElement;
             }
 
@@ -399,9 +399,9 @@ namespace Barotrauma
                     };
 
                     display.SubmarineName.Text = ToolBox.LimitString(subToDisplay.DisplayName, display.SubmarineName.Font, (int)(display.SubmarineName.Rect.Width - display.SubmarineName.Padding.X - display.SubmarineName.Padding.Z));
-                    
+
                     display.SubmarineClass.Text = TextManager.GetWithVariable("submarineclass.classsuffixformat", "[type]", TextManager.Get($"submarineclass.{subToDisplay.SubmarineClass}"));
-                    display.SubmarineClass.ToolTip = TextManager.Get("submarineclass.description") + "\n\n" + TextManager.Get($"submarineclass.{subToDisplay.SubmarineClass}.description"); 
+                    display.SubmarineClass.ToolTip = TextManager.Get("submarineclass.description") + "\n\n" + TextManager.Get($"submarineclass.{subToDisplay.SubmarineClass}.description");
 
                     display.SubmarineTier.Text = TextManager.Get($"submarinetier.{subToDisplay.Tier}");
                     display.SubmarineTier.ToolTip = TextManager.Get("submarinetier.description");
@@ -418,10 +418,10 @@ namespace Barotrauma
                         {
                             textBlock.TextColor = sufficientRepToBuy ? GUIStyle.TextColorNormal : GUIStyle.TextColorDim;
                         }
-                        display.SubmarineImage.Color = sufficientRepToBuy ? Color.White : Color.Gray ;
+                        display.SubmarineImage.Color = sufficientRepToBuy ? Color.White : Color.Gray;
                         display.InsufficientRepWarning.Visible = !sufficientRepToBuy;
                         display.InsufficientRepWarning.TextColor = GUIStyle.Orange;
-                        display.InsufficientRepWarning.Text = 
+                        display.InsufficientRepWarning.Text =
                             TextManager.GetWithVariables("reputationrequirementforsubpurchase",
                                 ("[value]", subToDisplay.MinReputationToBuy.ToString()),
                                 ("[faction]", GameMain.GameSession.Campaign?.CurrentLocation?.Faction?.Prefab.Name ?? "null"));
@@ -430,7 +430,7 @@ namespace Barotrauma
                     {
                         if (subToDisplay.Name != CurrentOrPendingSubmarine().Name)
                         {
-                            display.SubmarineFee.Text = string.Empty;                            
+                            display.SubmarineFee.Text = string.Empty;
                         }
                         else
                         {
@@ -800,8 +800,8 @@ namespace Barotrauma
 
             if (!selectedSubmarine.SufficientReputationToBuyFrom(GameMain.GameSession.Campaign?.CurrentLocation))
             {
-                new GUIMessageBox(TextManager.Get("purchasesubmarineheader"), 
-                    TextManager.Get("notenoughreputationforsubpurchase") +'\n'+ TextManager.GetWithVariables("reputationrequirementforsubpurchase",
+                new GUIMessageBox(TextManager.Get("purchasesubmarineheader"),
+                    TextManager.Get("notenoughreputationforsubpurchase") + '\n' + TextManager.GetWithVariables("reputationrequirementforsubpurchase",
                         ("[value]", selectedSubmarine.MinReputationToBuy.ToString()),
                         ("[faction]", GameMain.GameSession.Campaign?.CurrentLocation?.Faction?.Prefab.Name ?? "null")));
                 return;

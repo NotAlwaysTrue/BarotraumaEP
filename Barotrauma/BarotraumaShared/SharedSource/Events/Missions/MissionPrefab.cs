@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using System;
 using System.Collections.Generic;
@@ -13,7 +13,7 @@ namespace Barotrauma
     public sealed partial class MissionPrefab : PrefabWithUintIdentifier, IImplementsVariants<MissionPrefab>
     {
         public static readonly PrefabCollection<MissionPrefab> Prefabs = [];
-                
+
         public enum CompletionCondition
         {
             Always,
@@ -98,7 +98,7 @@ namespace Barotrauma
         /// </summary>
         public LocalizedString FailureMessage { get; private set; }
         /// <summary>
-        /// Shown if the mission was neither <see cref="Mission.Completed">completed successfully</see> or <see cref="Mission.Failed">failed</see>. 
+        /// Shown if the mission was neither <see cref="Mission.Completed">completed successfully</see> or <see cref="Mission.Failed">failed</see>.
         /// If not defined, the <see cref="FailureMessage"/> is used if the mission was not completed.
         /// </summary>
         public LocalizedString NeutralResultMessage { get; private set; }
@@ -159,7 +159,7 @@ namespace Barotrauma
         public bool ShowSonarLabels { get; private set; }
 
         /// <summary>
-        /// Note: use <see cref="Mission.ShowInMenus"/> to get the state of the mission to be taken into account 
+        /// Note: use <see cref="Mission.ShowInMenus"/> to get the state of the mission to be taken into account
         /// for missions that are only shown after reaching a certain state.
         /// </summary>
         public bool ShowInMenus { get; private set; }
@@ -200,7 +200,7 @@ namespace Barotrauma
 
         /// <summary>
         /// Can there be multiple instances of this mission in the same level?
-        /// Use with caution, since most missions aren't designed to work like this. In the vanilla game, used to allow multiple submarines to transport things through the same level 
+        /// Use with caution, since most missions aren't designed to work like this. In the vanilla game, used to allow multiple submarines to transport things through the same level
         /// - however, only one of the missions in the level spawns a sub, see <see cref="SubmarineEncounterMission.DisallowSubSpawnWithMissionsOfSameType"/>
         /// </summary>
         public bool AllowMultipleInSameLevel { get; private set; }
@@ -211,7 +211,7 @@ namespace Barotrauma
         public CompletionCondition ContinuePathCondition;
 
         /// <summary>
-        /// Should the locations along the path be discovered as the mission progresses towards the destination? 
+        /// Should the locations along the path be discovered as the mission progresses towards the destination?
         /// Only relevant on multi-level missions (see <see cref="Mission.PathToDestination"/>)?
         /// </summary>
         public bool DiscoverPathAsProgressing { get; private set; }
@@ -355,7 +355,7 @@ namespace Barotrauma
         public Identifier ForceOutpostFactionInMissionMode { get; private set; }
 
         /// <summary>
-        /// When set, the outpost is set to belong to this team in the mission mode. One possible usage of the field is to make the outpost hostile to the players by setting the team to Team2, 
+        /// When set, the outpost is set to belong to this team in the mission mode. One possible usage of the field is to make the outpost hostile to the players by setting the team to Team2,
         /// or to make them consider your crew the same team by setting the team to Team1 (which will allow you to e.g. freely take items from the outpost).
         /// </summary>
         public CharacterTeamType? ForceOutpostTeamInMissionMode { get; private set; }
@@ -553,7 +553,7 @@ namespace Barotrauma
             }
             FailureMessage = FailureMessage.Fallback(TextManager.Get("missionfailed"));
 
-            string neutralResultMessageTag   = ConfigElement.GetAttributeString("neutralresultmessage", "");
+            string neutralResultMessageTag = ConfigElement.GetAttributeString("neutralresultmessage", "");
             NeutralResultMessage = TextManager.Get($"MissionResultNeutral.{TextIdentifier}");
             if (!string.IsNullOrEmpty(neutralResultMessageTag))
             {
@@ -631,7 +631,7 @@ namespace Barotrauma
                         }
                         break;
                     case "locationtypechange":
-                        LocationTypeChangeOnCompleted = 
+                        LocationTypeChangeOnCompleted =
                             new LocationTypeChange(subElement.GetAttributeIdentifier("from", ""), subElement, requireChangeMessages: false, parentDebugName: ToString(), defaultProbability: 1.0f);
                         break;
                     case "reputation":
@@ -703,13 +703,13 @@ namespace Barotrauma
                 DebugConsole.AddWarning(
                     $"Potential error in mission prefab \"{Identifier}\" - encounter mission not configured as {CampaignOnly}." +
                     " Encounter missions don't generally have a clear objective (the player is free to ignore the sub), so they might not make sense to be playable in the mission mode.");
-                
+
             }
             if (Type.Contains("OutpostDefense") && AllowedLocationTypes.Any() && !ForceDestructibleOutposts)
             {
                 DebugConsole.AddWarning(
                     $"Potential error in mission prefab \"{Identifier}\" - encounter mission appears in outpost levels, but does not force outposts to be damageable (see {ForceDestructibleOutposts})." +
-                    $" This means the outpost can be indestructible if the {nameof(ServerSettings.DestructibleOutposts)} setting is disabled.");                
+                    $" This means the outpost can be indestructible if the {nameof(ServerSettings.DestructibleOutposts)} setting is disabled.");
             }
 #endif
             if (!LoadSubmarines && MissionClass != typeof(CombatMission))
@@ -872,15 +872,15 @@ namespace Barotrauma
             foreach (var missionPrefab in Prefabs)
             {
                 if (missionPrefab.CampaignOnly) { continue; }
-                
+
                 if (missionPrefab.AllowedLocationTypes.Any())
                 {
                     if (allowedLocationTypes
                         .None(lt => missionPrefab.AllowedLocationTypes.Any(allowedLocationType => LocationTypeMatches(lt, allowedLocationType))))
                     {
                         DebugConsole.ThrowError(
-                            $"Error in mission {missionPrefab.Identifier}: the mission is not campaign-only, "+
-                            $"but is only allowed in locations taking place in campaign location types ({string.Join(", ", missionPrefab.AllowedLocationTypes.Select(lt => lt.Value))}). "+
+                            $"Error in mission {missionPrefab.Identifier}: the mission is not campaign-only, " +
+                            $"but is only allowed in locations taking place in campaign location types ({string.Join(", ", missionPrefab.AllowedLocationTypes.Select(lt => lt.Value))}). " +
                             $"The mission is probably missing CampaignOnly=\"true\".",
                             contentPackage: missionPrefab.ContentPackage);
                     }

@@ -1,4 +1,4 @@
-﻿using Barotrauma.Items.Components;
+using Barotrauma.Items.Components;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
 using System;
@@ -226,7 +226,7 @@ namespace Barotrauma
         public virtual float Scale { get; set; } = 1;
 
         /// <summary>
-        /// The entity will be invisible in-game. Note that this differs from <see cref="IsDisabled"/>: 
+        /// The entity will be invisible in-game. Note that this differs from <see cref="IsDisabled"/>:
         /// the entity is still updated, and e.g. items' effects will still be executed.
         /// </summary>
         [Editable, Serialize(false, IsPropertySaveable.Yes)]
@@ -235,7 +235,7 @@ namespace Barotrauma
             get;
             set;
         }
-        
+
         public bool IsHiddenByLinkedEntity;
 
         /// <summary>
@@ -1042,7 +1042,7 @@ namespace Barotrauma
             DebugConsole.ThrowError("Saving entity " + GetType() + " failed.");
             return null;
         }
-        
+
         protected XElement SaveLinkedEntities(XElement element)
         {
             if (linkedTo is { Count: > 0 })
@@ -1091,7 +1091,7 @@ namespace Barotrauma
                 }
             }
         }
-        
+
         public void HandleHidingLinkedEntity(MapEntity linkedEntity)
         {
             if (Prefab == null) { return; }

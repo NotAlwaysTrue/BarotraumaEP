@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using Microsoft.Xna.Framework;
 using System;
@@ -18,12 +18,12 @@ namespace Barotrauma.Plugins
     /// public class FooAction : IStatusEffectAction
     /// {
     ///     private readonly string _message;
-    /// 
+    ///
     ///     public FooAction(StatusEffect statusEffect, XElement element)
     ///     {
     ///         _message = element.GetAttributeString("message", "");
     ///     }
-    /// 
+    ///
     ///     public void Apply(StatusEffectParams effectParams)
     ///     {
     ///         if (!_message.IsNullOrEmpty())
@@ -82,7 +82,7 @@ namespace Barotrauma.Plugins
             _createFunc = createFunc;
         }
 
-        public bool SupportsElement(XElement element) 
+        public bool SupportsElement(XElement element)
             => element.Name.ToString().ToLowerInvariant() == ElementName.ToLowerInvariant();
 
         public IStatusEffectAction Create(StatusEffect statusEffect, XElement element)

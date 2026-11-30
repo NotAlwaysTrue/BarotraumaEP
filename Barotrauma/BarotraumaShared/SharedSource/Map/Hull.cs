@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using FarseerPhysics;
 using FarseerPhysics.Dynamics;
 using Microsoft.Xna.Framework;
@@ -229,7 +229,7 @@ namespace Barotrauma
         {
             get { return ambientLight; }
             set 
-            { 
+            {
                 ambientLight = value;
             }
         }
@@ -271,7 +271,7 @@ namespace Barotrauma
                 CreateBackgroundSections();
             }
         }
-        
+
         public override bool Linkable => true;
 
         public float LethalPressure
@@ -756,7 +756,7 @@ namespace Barotrauma
             }
         }
 
-        /// <param name="multiplyByPrefabScale">Should the scale be multiplied/randomized according to the scale defined in the prefab? 
+        /// <param name="multiplyByPrefabScale">Should the scale be multiplied/randomized according to the scale defined in the prefab?
         /// Should be set to false if we're e.g. loading a serialized decal with the prefab scale already applied.</param>
         /// <param name="spriteIndex">If not set, one of the decal prefab's sprites will be chosen randomly.</param>
         public Decal AddDecal(UInt32 decalId, Vector2 worldPosition, float scale, bool isNetworkEvent, bool multiplyByPrefabScale = true, int? spriteIndex = null)
@@ -776,7 +776,7 @@ namespace Barotrauma
             return AddDecal(decal.Identifier, worldPosition, scale, isNetworkEvent, multiplyByPrefabScale, spriteIndex);
         }
 
-        /// <param name="multiplyByPrefabScale">Should the scale be multiplied/randomized according to the scale defined in the prefab? 
+        /// <param name="multiplyByPrefabScale">Should the scale be multiplied/randomized according to the scale defined in the prefab?
         /// Should be set to false if we're e.g. loading a serialized decal with the prefab scale already applied.</param>
         /// <param name="spriteIndex">If not set, one of the decal prefab's sprites will be chosen randomly.</param>
         public Decal AddDecal(Identifier decalIdentifier, Vector2 worldPosition, float scale, bool isNetworkEvent, bool multiplyByPrefabScale = true, int? spriteIndex = null)

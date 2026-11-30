@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
 using System;
@@ -560,7 +560,7 @@ namespace Barotrauma
                             // If the target is not inside a friendly submarine, considerably reduce the hull safety.
                             if (!character.Submarine.IsEntityFoundOnThisSub(potentialHull, includingConnectedSubs: true,
                                     //allow different type (sub to outpost or vice versa) as long as the team is friendly (docked to your own outpost)
-                                    allowDifferentTeam: Character.IsOnFriendlyTeam(character.TeamID, potentialHull.Submarine.TeamID), 
+                                    allowDifferentTeam: Character.IsOnFriendlyTeam(character.TeamID, potentialHull.Submarine.TeamID),
                                     allowDifferentType: true))
                             {
                                 hullSafety /= 10;

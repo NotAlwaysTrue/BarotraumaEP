@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -831,7 +831,7 @@ namespace Barotrauma
             mapLocationTypeGenerator.AssignLocationTypesBasedOnCount(gateLocations, locations: locationsToAssign);
 
             foreach (LocationConnection connection in Connections) 
-            { 
+            {
                 connection.LevelData = new LevelData(connection, this);
             }
 
@@ -1041,7 +1041,7 @@ namespace Barotrauma
                 Location connectTo = null;
                 foreach (Location location in Locations)
                 {
-                    if (!location.Biome.IsEndBiome && location != previousToEndLocation && 
+                    if (!location.Biome.IsEndBiome && location != previousToEndLocation &&
                         (connectTo == null || location.MapPosition.X > connectTo.MapPosition.X))
                     {
                         connectTo = location;
@@ -1719,10 +1719,10 @@ namespace Barotrauma
             return int.MaxValue;
         }
 
-        /// <summary>  
+        /// <summary>
         /// Get the path from the start location to a destination location. Uses a simple flood fill algorithm.
-        /// </summary>  
-        /// <returns>The path as a list of locations, or an empty list if no path is found.</returns>  
+        /// </summary>
+        /// <returns>The path as a list of locations, or an empty list if no path is found.</returns>
         /// <param name="connectionFilter">Optional filter that determines whether a connection can be traversed.</param>
         public static List<Location> GetPathToLocation(Location startLocation, Location destination, int maxDistance, Func<LocationConnection, bool> connectionFilter = null)
         {
@@ -1980,12 +1980,12 @@ namespace Barotrauma
                         break;
                     case "radiation":
                         Radiation = new Radiation(this, generationParams.RadiationParams, subElement);
-                        
+
                         if (DetermineRadiationDisabledByPlugin())
                         {
                             Radiation.Enabled = false;
                         }
-                        
+
                         break;
                     case "discovered":
                         bool trackedVisitedEmptyLocations = subElement.GetAttributeBool("trackedvisitedemptylocations", false);

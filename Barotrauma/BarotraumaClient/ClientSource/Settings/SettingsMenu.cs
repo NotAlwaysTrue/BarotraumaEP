@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -287,7 +287,7 @@ namespace Barotrauma
             };
 
             GUIComponent dlcContent;
-            ImmutableArray<DlcInfo> dlcs = [..DlcInfo.RetrieveDLCsFromCatalog().Where(static d => d.HasContentPackage)];
+            ImmutableArray<DlcInfo> dlcs = [.. DlcInfo.RetrieveDLCsFromCatalog().Where(static d => d.HasContentPackage)];
 
             if (!SteamManager.IsInitialized)
             {
@@ -400,12 +400,12 @@ namespace Barotrauma
                                                                              }
                                                                              else
                                                                              {
-                                                                                if (xScaleAnimation < 1f)
-                                                                                {
-                                                                                    xScaleAnimation += increase;
-                                                                                }
+                                                                                 if (xScaleAnimation < 1f)
+                                                                                 {
+                                                                                     xScaleAnimation += increase;
+                                                                                 }
 
-                                                                                xScaleAnimation = Math.Min(xScaleAnimation, 1f);
+                                                                                 xScaleAnimation = Math.Min(xScaleAnimation, 1f);
                                                                              }
 
                                                                              if (component.GetChild<GUITextBlock>() is { } descriptionText)
@@ -1331,9 +1331,9 @@ namespace Barotrauma
                             if (setting.IsAllowedToSet(setting, GameMain.Client?.MyClient))
                             {
                                 setting.ResetToDefault();
-                                if (GameMain.NetworkMember != null) 
-                                { 
-                                    setting.IsDirty = true; 
+                                if (GameMain.NetworkMember != null)
+                                {
+                                    setting.IsDirty = true;
                                 }
                             }
                         }
@@ -1348,7 +1348,7 @@ namespace Barotrauma
             {
                 ShowModSettings((ContentPackage)guiComponent.UserData, configContent.Content);
                 resetButton.Visible = guiComponent != null;
-                return true;        
+                return true;
             };
 
             if (dontAddSettings) { return; }

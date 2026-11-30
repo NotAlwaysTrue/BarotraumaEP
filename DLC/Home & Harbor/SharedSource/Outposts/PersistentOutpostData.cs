@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Extensions;
 using Barotrauma.Plugins;
 using HomeAndHarbor.Resources;
@@ -17,7 +17,7 @@ internal partial class PersistentOutpostData : ISerializableEntity
     /// A property that's used to sync <see cref="IsPlayerOwned"/> over the network" (can't use it directly since setting the state should be handled using <see cref="SetPlayerOwned(bool)"/>
     /// </summary>
     [NetworkSerialize]
-    public bool IsPlayerOwnedNetworked 
+    public bool IsPlayerOwnedNetworked
     {
         get => IsPlayerOwned;
         set
@@ -82,7 +82,7 @@ internal partial class PersistentOutpostData : ISerializableEntity
             }
         }
     }
-#endregion
+    #endregion
 
     public readonly Location Location;
 
@@ -108,7 +108,7 @@ internal partial class PersistentOutpostData : ISerializableEntity
     private const string OutpostEntitiesElementName = "Outpost",
                          EventLogElementName = "Logs";
 
-    public bool AllowChangingOwnership => 
+    public bool AllowChangingOwnership =>
         !Location.IsGateBetweenBiomes &&
         !Location.LocationTypeChangesBlocked;
 
@@ -442,7 +442,7 @@ internal partial class PersistentOutpostData : ISerializableEntity
     {
         if (ShouldHaveResourceManager())
         {
-            ResourceManager = new ResourceManager(Location, this);            
+            ResourceManager = new ResourceManager(Location, this);
         }
         else
         {
@@ -542,7 +542,7 @@ internal partial class PersistentOutpostData : ISerializableEntity
         if (!force && !AllowChangingOwnership)
         {
             DebugConsole.ThrowError($"Attempted to set isPlayerOwned on a location that doesn't allow location type changes ({Location.DisplayName}).");
-            return; 
+            return;
         }
 
         IsPlayerOwned = isPlayerOwned;
@@ -561,7 +561,7 @@ internal partial class PersistentOutpostData : ISerializableEntity
             else
             {
                 campaign.SetExtraField(
-                    CampaignSaveLoadHooks.PlayerHasOwnedOutpost, 
+                    CampaignSaveLoadHooks.PlayerHasOwnedOutpost,
                     campaign.Map.Locations.Any(l => GetPersistentOutpostData(l).IsPlayerOwned));
             }
         }
@@ -638,8 +638,8 @@ internal partial class PersistentOutpostData : ISerializableEntity
             {
                 if (placedModule.Category.IsEmpty)
                 {
-                    placedModule.Category = 
-                        OutpostBuilder.FindModulePrefab(placedModule)?.Category ?? 
+                    placedModule.Category =
+                        OutpostBuilder.FindModulePrefab(placedModule)?.Category ??
                         Identifier.Empty;
                 }
             }
@@ -848,7 +848,7 @@ internal partial class PersistentOutpostData : ISerializableEntity
     {
         if (locationElement.GetChildElement(nameof(PersistentOutpostData)) is { } outpostDataElement)
         {
-            location.SetExtraField(nameof(PersistentOutpostData), 
+            location.SetExtraField(nameof(PersistentOutpostData),
                 new PersistentOutpostData(outpostDataElement, location));
         }
     }

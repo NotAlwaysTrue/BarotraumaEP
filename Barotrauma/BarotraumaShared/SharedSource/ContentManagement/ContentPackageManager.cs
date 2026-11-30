@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma.Extensions;
 using System;
 using System.Collections;
@@ -155,7 +155,7 @@ namespace Barotrauma
                 => SetRegularEnumerable(newRegular).Consume();
             
             public static IEnumerable<LoadProgress> SetRegularEnumerable(IReadOnlyList<RegularPackage> inNewRegular)
-            {                
+            {
                 if (ReferenceEquals(inNewRegular, regular)) { yield break; }
                 if (inNewRegular.SequenceEqual(regular)) { yield break; }
                 ThrowIfDuplicates(inNewRegular);
@@ -230,7 +230,7 @@ namespace Barotrauma
             }
 
             /// <summary>
-            /// Attempts to reorder the current mod list to match the order constraints set by each content package. 
+            /// Attempts to reorder the current mod list to match the order constraints set by each content package.
             /// Throws an error to the console if a cyclic dependency is detected.
             /// </summary>
             public static bool TryReOrderPackagesToMatchDependencies(List<RegularPackage> packages)
@@ -727,7 +727,7 @@ namespace Barotrauma
                 yield return p.Transform(loadingRange);
             }
 
-            if (GameSettings.CurrentConfig.AutoOrderModList) 
+            if (GameSettings.CurrentConfig.AutoOrderModList)
             {
                 EnabledPackages.TryReOrderPackagesToMatchDependencies(enabledRegularPackages);
             }

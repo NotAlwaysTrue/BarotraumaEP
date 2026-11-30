@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using System;
@@ -345,7 +345,7 @@ namespace Barotrauma
                 return _humanPrefab;
             }
         }
-        
+
         /// <summary>
         /// Reads the <see cref="HumanPrefabIds"/> stored in a saved character element. Also for callers that need the ids
         /// before the <see cref="CharacterInfo"/> has been constructed, eg. to pass them to the constructor.
@@ -423,7 +423,7 @@ namespace Barotrauma
                 // override shouldn't affect them, but the codebase has already been structured so that skills belongs to jobs.
                 // To solve this, let's just copy the character's actual skills to the override. They should also be copied
                 // back when removing the override, because the override will have received any skill changes.
-                
+
                 // If clearing an existing override, copy the up to date skills back to the actual job
                 if (jobOverride != null && value == null)
                 {

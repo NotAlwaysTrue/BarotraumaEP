@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -108,10 +108,10 @@ namespace Barotrauma.Items.Components
 
         public Vector2 DrawSize
         {
-            get 
-            { 
+            get
+            {
                 //just return zero - the visibility of wires is determined based on the nodes using Wire.IsVisible
-                return Vector2.Zero; 
+                return Vector2.Zero;
             }
         }
 

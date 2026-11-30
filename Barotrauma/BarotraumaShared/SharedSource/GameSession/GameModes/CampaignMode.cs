@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using FarseerPhysics;
@@ -54,7 +54,7 @@ namespace Barotrauma
         {
             return interactionType != InteractionType.None && interactionType != InteractionType.Cargo;
         }
-        
+
         public bool IsFactionHostile(Identifier faction) => GetFaction(faction) is Faction { IsFactionHostile: true };
 
         public readonly CargoManager CargoManager;
@@ -174,7 +174,7 @@ namespace Barotrauma
                         return Map.SelectedConnection;
                     }
                 }
-                return null;                
+                return null;
             }
         }
 
@@ -387,7 +387,7 @@ namespace Barotrauma
                     }
                 }
             }
-            return false;            
+            return false;
         }
 
         public override void Start()
@@ -673,7 +673,7 @@ namespace Barotrauma
                 return;
             }
 
-            var availableTransition = 
+            var availableTransition =
                 GetAvailableTransition(out LevelData nextLevel, out Submarine leavingSub);
 
             if (availableTransition == TransitionType.None)
@@ -999,7 +999,7 @@ namespace Barotrauma
             if (!CoroutineManager.IsCoroutineRunning("LevelTransition"))
             {
                 CoroutineManager.StartCoroutine(
-                    DoLevelTransition(TransitionType.SaveAndReturnToSameLocation, Level.Loaded.LevelData, Submarine.MainSub, Level.Loaded.Mirrored), 
+                    DoLevelTransition(TransitionType.SaveAndReturnToSameLocation, Level.Loaded.LevelData, Submarine.MainSub, Level.Loaded.Mirrored),
                     "LevelTransition");
             }
         }
@@ -1014,20 +1014,20 @@ namespace Barotrauma
                     if (character.Inventory == null) { continue; }
                     foreach (var item in character.Inventory.FindAllItems(recursive: true).ToList())
 
-                    //illegitimate (stolen) item held by a character, who's not in their own sub/outpost
-                    // = the character is holding stolen items while inside the outpost, don't allow them to be taken
-                    if (item.Illegitimate &&
-                        character.TeamID != item.Submarine.TeamID)
-                    {
-                        item.Drop(character);
+                        //illegitimate (stolen) item held by a character, who's not in their own sub/outpost
+                        // = the character is holding stolen items while inside the outpost, don't allow them to be taken
+                        if (item.Illegitimate &&
+                            character.TeamID != item.Submarine.TeamID)
+                        {
+                            item.Drop(character);
 
-                        DebugConsole.NewMessage($"Removed the item {item.Name} from character {character.Name} - stolen item that wasn't successfully taken to the sub.");
+                            DebugConsole.NewMessage($"Removed the item {item.Name} from character {character.Name} - stolen item that wasn't successfully taken to the sub.");
 #if SERVER
-                        GameServer.Log($"Removed the item {item.Name} from character {GameServer.CharacterLogName(character)} - stolen item that wasn't successfully taken to the sub.",
-                            ServerLog.MessageType.Inventory);
+                            GameServer.Log($"Removed the item {item.Name} from character {GameServer.CharacterLogName(character)} - stolen item that wasn't successfully taken to the sub.",
+                                ServerLog.MessageType.Inventory);
 #endif
-                        continue;
-                    }
+                            continue;
+                        }
                 }
 
                 foreach (Item item in Item.ItemList)
@@ -1459,7 +1459,7 @@ namespace Barotrauma
         }
 
         public Faction GetFaction(Identifier identifier) => factions.GetValueOrDefault(identifier);
-        
+
         /// <summary>
         /// Otherwise the same as <see cref="GetFaction"/>, but if factionIdentifier equals "location", returns the faction of the current location.
         /// </summary>
@@ -1467,11 +1467,11 @@ namespace Barotrauma
         {
             return factionIdentifier == "location" ? factions.Values.FirstOrDefault(f => f == Map?.CurrentLocation?.Faction) : GetFaction(factionIdentifier);
         }
-        
+
         public float GetReputation(Faction faction) => faction?.Reputation.Value ?? 0.0f;
-        
+
         public float GetReputation(Identifier factionIdentifier) => GetReputation(GetMatchingFaction(factionIdentifier));
-        
+
         public FactionAffiliation GetFactionAffiliation(Identifier factionIdentifier)
         {
             var faction = GetFaction(factionIdentifier);
@@ -1782,7 +1782,7 @@ namespace Barotrauma
                 bool isOwned = petBehavior != null && petBehavior.Owner is { IsOnPlayerTeam: true };
 
                 // creatures must be in a player sub or be outside and owned by someone to be persistent
-                if (character.Submarine is not { Info.IsPlayer: true } && 
+                if (character.Submarine is not { Info.IsPlayer: true } &&
                     (character.Submarine != null || !isOwned))
                 {
                     continue;
@@ -1840,7 +1840,7 @@ namespace Barotrauma
                         spawnPos = Submarine.MainSub.WorldPosition + savePosition;
                     }
 
-                    if (character.Params.ForceOffensiveCombatBehavior && 
+                    if (character.Params.ForceOffensiveCombatBehavior &&
                         character.AIController is HumanAIController humanAi)
                     {
                         var assaultOrder = OrderPrefab.Prefabs["assaultenemy"]

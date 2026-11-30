@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using System;
@@ -494,7 +494,7 @@ namespace Barotrauma
         /// <summary>
         /// If there is room, puts the item in the inventory and returns true, otherwise returns false. Also returns true if the item is already in the desired slots.
         /// </summary>
-        public override bool TryPutItem(Item item, Character user, IEnumerable<InvSlotType> allowedSlots = null, bool createNetworkEvent = true, bool ignoreCondition = false, bool triggerOnInsertedEffects = true, 
+        public override bool TryPutItem(Item item, Character user, IEnumerable<InvSlotType> allowedSlots = null, bool createNetworkEvent = true, bool ignoreCondition = false, bool triggerOnInsertedEffects = true,
             bool ignoreStuckInHand = false, bool allowReplacingIntactLimb = false)
         {
             if (allowedSlots == null || !allowedSlots.Any()) { return false; }
@@ -547,8 +547,8 @@ namespace Barotrauma
                 foreach (var flag in individualFlags)
                 {
                     if (flag == InvSlotType.None)
-                    { 
-                        continue; 
+                    {
+                        continue;
                     }
                     if (!IsInLimbSlot(item, flag))
                     {
@@ -579,30 +579,30 @@ namespace Barotrauma
             //order by whether the slot is empty, i.e. try putting in free slots first before trying to unequip items from occupied slots
             foreach (InvSlotType allowedSlot in allowedSlots.OrderBy(slotType => IsSlotEmpty(slotType) ? 0 : 1))
             {
-                if (allowedSlot.HasFlag(InvSlotType.RightHand) && character.AnimController.GetLimb(LimbType.RightHand) == null && 
+                if (allowedSlot.HasFlag(InvSlotType.RightHand) && character.AnimController.GetLimb(LimbType.RightHand) == null &&
                     //allow putting in a severed hand slot if this is a hand prosthetic
                     !allowedSlot.HasFlag(InvSlotType.RightHandProsthetic))
-                { 
-                    continue; 
+                {
+                    continue;
                 }
                 if (allowedSlot.HasFlag(InvSlotType.LeftHand) && character.AnimController.GetLimb(LimbType.LeftHand) == null &&
                     //allow putting in a severed hand slot if this is a hand prosthetic
-                    !allowedSlot.HasFlag(InvSlotType.LeftHandProsthetic)) 
-                { 
-                    continue; 
+                    !allowedSlot.HasFlag(InvSlotType.LeftHandProsthetic))
+                {
+                    continue;
                 }
 
                 //check if all the required slots are free
                 bool free = true;
                 for (int i = 0; i < capacity; i++)
                 {
-                    if (allowedSlot.HasFlag(SlotTypes[i]) && item.AllowedSlots.Any(s => s.HasFlag(SlotTypes[i])) && 
+                    if (allowedSlot.HasFlag(SlotTypes[i]) && item.AllowedSlots.Any(s => s.HasFlag(SlotTypes[i])) &&
                         slots[i].Items.Any(it => it != item))
                     {
                         //something in the slot, try taking it out (except if it's in a health interface slot, those must be removed through the health interface)
                         var itemInSlot = slots[i].First();
                         if (IsInHealthInterfaceSlot(itemInSlot) ||
-                            !itemInSlot.AllowedSlots.Contains(InvSlotType.Any) || 
+                            !itemInSlot.AllowedSlots.Contains(InvSlotType.Any) ||
                             !TryPutItem(itemInSlot, character, AnySlot, true, ignoreCondition))
                         {
                             free = false;
@@ -686,7 +686,7 @@ namespace Barotrauma
             return -1;
         }
 
-        public override bool TryPutItem(Item item, int index, bool allowSwapping, bool allowCombine, Character user, bool createNetworkEvent = true, bool ignoreCondition = false, bool triggerOnInsertedEffects = true, 
+        public override bool TryPutItem(Item item, int index, bool allowSwapping, bool allowCombine, Character user, bool createNetworkEvent = true, bool ignoreCondition = false, bool triggerOnInsertedEffects = true,
             bool ignoreStuckInHand = false, bool allowReplacingIntactLimb = false)
         {
             if (index < 0 || index >= slots.Length)

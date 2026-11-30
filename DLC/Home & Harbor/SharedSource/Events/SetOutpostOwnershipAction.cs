@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 
 namespace HomeAndHarbor;
 
@@ -32,8 +32,8 @@ class SetOutpostOwnershipAction : EventAction
     [Serialize(Target.CurrentLocation, IsPropertySaveable.Yes)]
     public Target TargetLocation { get; set; }
 
-    public SetOutpostOwnershipAction(ScriptedEvent parentEvent, ContentXElement element) : base(parentEvent, element) 
-    { 
+    public SetOutpostOwnershipAction(ScriptedEvent parentEvent, ContentXElement element) : base(parentEvent, element)
+    {
     }
 
     private bool isFinished = false;

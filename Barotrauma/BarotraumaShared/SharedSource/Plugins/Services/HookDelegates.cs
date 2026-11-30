@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using Barotrauma.Networking;
 using System.Collections.Generic;
@@ -66,7 +66,7 @@ namespace Barotrauma
     public delegate bool PluginShouldDisableJovianRadiation(out RichString disabledTooltip);
 
     /// <summary>
-    /// Called when adding game mode specific GUI elements to the update list. 
+    /// Called when adding game mode specific GUI elements to the update list.
     /// Can be used to add custom GUI elements to the list.
     /// </summary>
     /// <param name="mode">The campaign mode instance.</param>
@@ -286,12 +286,12 @@ namespace Barotrauma
     /// <param name="itemsInSlot">The items that are in the slot.</param>
     /// <param name="character">The currently controlled character.</param>
     public delegate void PluginItemSlotGetTooltipDelegate(ref LocalizedString existingTooltip, Item item, IEnumerable<Item> itemsInSlot, Character character);
-    
+
     /// <summary>
     /// Called when the client starts receiving midround synchronization data from the server.
     /// </summary>
     public delegate void PluginMidRoundSyncReceiveStartedDelegate();
-    
+
     /// <summary>
     /// Called when the client has completed receiving midround synchronization data from the server.
     /// </summary>

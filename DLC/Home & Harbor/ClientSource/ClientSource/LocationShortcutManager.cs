@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using Barotrauma;
 using Barotrauma.Extensions;
@@ -14,18 +14,18 @@ public partial class LocationShortcutManager
 
     private static readonly GUIComponentStyle? ShortcutIconVisitedStyle;
     private static readonly GUIComponentStyle? ShortcutIconUnvisitedStyle;
-    
+
     // How many multiples of the location icon size should the shortcut icon's distance from the location icon be
     private const float ShortcutIconDistanceMultiplier = 0.75f;
     private static readonly float ShortcutIconScale = 0.875f;
     private static readonly float ShortcutIconCurrentHighlight = 1.66f;
-    
+
     private static readonly Color HighlightSpriteColor = Color.LightBlue * 0.5f;
     private static readonly float HighlightSizeMultiplier = 1.7f; // 1.7 is used in Map for the normal location indicator
     private static readonly float HighlightFlashDuration = 0.23f;
     private static readonly Vector2 LocationNameOffset = new Vector2(0, 45);
     private static readonly float OffscreenIndicatorMargin = 60f;
-    
+
     private static float highlightPhase = 0;
     private static Location? highlightedShortcutLocation;
 
@@ -36,7 +36,7 @@ public partial class LocationShortcutManager
         GUIStyle.ComponentStyles.TryGet("ShortcutIndicatorUnvisited", out ShortcutIconUnvisitedStyle);
         GUIStyle.ComponentStyles.TryGet("ShortcutIndicatorVisited", out ShortcutIconVisitedStyle);
     }
-    
+
     public static void OnRoundStarted(GameSession _)
     {
         highlightedShortcutLocation = null;
@@ -60,14 +60,14 @@ public partial class LocationShortcutManager
 
     public static void OnAfterDrawMap(CampaignMode campaign, Map map, SpriteBatch spriteBatch, GUICustomComponent mapContainer, float zoom, MapGenerationParams generationParams)
     {
-        if (highlightedShortcutLocation != null && locationShortcutsPanel is { Visible: true } )
+        if (highlightedShortcutLocation != null && locationShortcutsPanel is { Visible: true })
         {
             Rectangle mapRect = mapContainer.Rect; // Map bounds in screen space
             Vector2 mapCenter = new Vector2(mapRect.Center.X, mapRect.Center.Y); // Center of map in screen space
             Vector2 viewOffset = map.DrawOffset; // Current view offset (without the offset noise, but it shouldn't matter)
             Vector2 locationScreenPos = mapCenter + (highlightedShortcutLocation.MapPosition + viewOffset) * zoom;
             Vector2 mapIconPos = mapCenter + (highlightedShortcutLocation.MapPosition + viewOffset) * zoom;
-            
+
             if (!mapRect.Contains(locationScreenPos)) // show direction indicator at edge of screen
             {
                 if (MathUtils.GetLineRectangleIntersection(mapCenter, locationScreenPos, mapRect, out Vector2 indicatorPos))
@@ -141,8 +141,8 @@ public partial class LocationShortcutManager
                 shortcutIconPos,
                 color: isCurrentLocation ? iconColor * ShortcutIconCurrentHighlight : iconColor,
                 scale: currIconScale);
-        
-            if (locationShortcutsPanel is { Visible: true } )
+
+            if (locationShortcutsPanel is { Visible: true })
             {
                 Vector2 nameOffset = LocationNameOffset;
                 //make sure the name is not on the same side as the shortcut icon so they don't overlap
@@ -151,7 +151,7 @@ public partial class LocationShortcutManager
                     nameOffset.Y = -nameOffset.Y;
                 }
                 // Draw location name for locations with shortcut, so it's easier to match them with the named list
-                DrawLocationName(spriteBatch, location, mapIconPosition, textColor: outpostData.IsPlayerOwned ? location.Type.SpriteColor : Color.White,  offset: nameOffset);
+                DrawLocationName(spriteBatch, location, mapIconPosition, textColor: outpostData.IsPlayerOwned ? location.Type.SpriteColor : Color.White, offset: nameOffset);
             }
 
             // Handle mouse over icon
@@ -159,11 +159,11 @@ public partial class LocationShortcutManager
             {
                 shortcutIconHighlightedOnLocation = location;
                 GUIComponent.DrawToolTip(spriteBatch,
-                    TextManager.Get(location.Visited? "locationshortcut.mapicon.tooltip" : "locationshortcut.mapicon.undiscovered.tooltip"),
+                    TextManager.Get(location.Visited ? "locationshortcut.mapicon.tooltip" : "locationshortcut.mapicon.undiscovered.tooltip"),
                     new Rectangle(shortcutIconPos.ToPoint(), new Point((int)iconRadius)), // will get resized based on content
                     Anchor.Center);
             }
-        }        
+        }
     }
 
     public static void OnUpdateMap(CampaignMode campaign, Map map, float deltaTime)
@@ -190,7 +190,7 @@ public partial class LocationShortcutManager
                 {
                     DrawLocationShortcutMenu(map.CurrentLocation, campaign, preselectedDestination: shortcutIconHighlightedOnLocation);
                 }
-            }            
+            }
         }
     }
 
@@ -209,13 +209,13 @@ public partial class LocationShortcutManager
         shortcutIconHighlightedOnLocation = null;
         highlightPhase = 0;
     }
-    
+
     public static void OnDrawCampaignUI(CampaignMode campaign, CampaignUI campaignUI)
     {
         // Initialize RectTransform correctly
         DrawLocationShortcutMenu(campaign.Map?.HighlightedLocation, campaign, parent: campaignUI.GetTabContainer(CampaignMode.InteractionType.Map).RectTransform);
     }
-    
+
     public static void OnCampaignSelectTab(CampaignUI campaignUI, CampaignMode.InteractionType selectedTab)
     {
         // Make sure the shortcut panel is hidden when the map is opened
@@ -244,9 +244,9 @@ public partial class LocationShortcutManager
                 shortcutPanelRectTransform = panelParent;
             }
         }
-        
+
         if (currentLocation == null) { return; }
-        
+
         // Use the location info panel's position, because it's been designed to not overlap with selected locations
         campaign.CampaignUI.HideLocationInfoPanel();
         campaign.Map.ClearAllSelections();
@@ -254,22 +254,22 @@ public partial class LocationShortcutManager
         if (locationShortcutsPanel == null)
         {
             locationShortcutsPanel = new GUIFrame(
-                new RectTransform(new Vector2(0.25f, 0.55f), shortcutPanelRectTransform, Anchor.CenterRight) { RelativeOffset = new Vector2(0.02f, 0.02f) }, 
+                new RectTransform(new Vector2(0.25f, 0.55f), shortcutPanelRectTransform, Anchor.CenterRight) { RelativeOffset = new Vector2(0.02f, 0.02f) },
                 color: Color.Black)
             {
                 Visible = false
             };
         }
-        
+
         if (!IsShortcutAvailable(currentLocation))
         {
             locationShortcutsPanel.Visible = false;
             return;
         }
-        
+
         locationShortcutsPanel.Visible = true;
         locationShortcutsPanel.ClearChildren();
-        
+
         List<(Location Location, float Distance)> discoveredShortcuts = campaign.Map.Locations
             .Where(l => l.Visited && IsShortcutAvailable(l))
             .Select(location => (
@@ -283,7 +283,7 @@ public partial class LocationShortcutManager
             Stretch = true,
             RelativeSpacing = 0.02f,
         };
-        
+
         new GUITextBlock(new RectTransform(new Vector2(1.0f, 0.0f), content.RectTransform),
             currentLocation.DisplayName, font: GUIStyle.LargeFont, textAlignment: Alignment.Center)
         {
@@ -294,13 +294,13 @@ public partial class LocationShortcutManager
         foreach ((Location location, float _) in discoveredShortcuts)
         {
             var outpostData = PersistentOutpostData.GetPersistentOutpostData(location);
-            if (outpostData is { IsPlayerOwned: true})
+            if (outpostData is { IsPlayerOwned: true })
             {
                 discoveredPlayerOwnedShortcuts.Add(location);
             }
         }
 
-        discoveredShortcuts.Sort((location1, location2) => 
+        discoveredShortcuts.Sort((location1, location2) =>
         {
             bool location1PlayerOwned = discoveredPlayerOwnedShortcuts.Contains(location1.Location);
             bool location2PlayerOwned = discoveredPlayerOwnedShortcuts.Contains(location2.Location);
@@ -317,7 +317,7 @@ public partial class LocationShortcutManager
                 TextAlignment = Alignment.TopCenter,
                 Wrap = true
             };
-            
+
             new GUIButton(new RectTransform(new Vector2(1.0f, 0.05f), content.RectTransform, Anchor.Center),
                 TextManager.Get("ok"))
             {
@@ -327,7 +327,7 @@ public partial class LocationShortcutManager
                     return true;
                 }
             };
-            
+
             return;
         }
 
@@ -361,10 +361,10 @@ public partial class LocationShortcutManager
             };
             var rowContent = new GUILayoutGroup(new RectTransform(Vector2.One, row.RectTransform), isHorizontal: true)
             {
-                Stretch = true, 
+                Stretch = true,
                 RelativeSpacing = 0.02f
             };
-    
+
             Color iconColor = Color.White;
             if (locationWithShortcut.Faction?.Prefab is FactionPrefab factionPrefab)
             {
@@ -399,7 +399,7 @@ public partial class LocationShortcutManager
             new GUITextBlock(new RectTransform(new Vector2(0.2f, 1.0f), rowContent.RectTransform),
                 $"({TextManager.GetWithVariable("kilometerformatted", "[value]", MathF.Round(distance / MapGenerationParams.Instance.MapPixelsPerKilometer, 1).ToString("F1"))})", textColor: Color.LightGray, textAlignment: Alignment.Right);
         }
-        
+
         new GUIButton(new RectTransform(new Vector2(1.0f, 0.05f), content.RectTransform),
             TextManager.Get("cancel"))
         {
@@ -410,7 +410,7 @@ public partial class LocationShortcutManager
                 return true;
             }
         };
-        
+
         var takeShortcutButton = new GUIButton(new RectTransform(new Vector2(1.0f, 0.05f), content.RectTransform),
             TextManager.Get("locationshortcuts.takeshortcut"))
         {
@@ -431,7 +431,7 @@ public partial class LocationShortcutManager
             },
             Enabled = false // need to select a destination on the list first
         };
-        
+
         shortcutList.OnSelected = (GUIComponent selected, object userdata) =>
         {
             if (userdata is Location targetLocation && CampaignMode.AllowedToManageCampaign(Barotrauma.Networking.ClientPermissions.ManageMap))
@@ -467,7 +467,7 @@ public partial class LocationShortcutManager
             RemoveLocationHighlight();
             return true;
         };
-        
+
         // When shortcut menu was opened from the map by clicking on a location's shortcut icon (not the current one)
         if (preselectedDestination != null)
         {
@@ -487,7 +487,7 @@ public partial class LocationShortcutManager
             distanceFromCenter * MathF.Cos(leastCrowdedDirection),
             distanceFromCenter * MathF.Sin(leastCrowdedDirection)));
     }
-    
+
     private static void DrawDirectionIndicator(SpriteBatch spriteBatch, Vector2 position, Vector2 direction, Location targetLocation)
     {
         Color factionColor = targetLocation.Faction?.Prefab.IconColor ?? Color.White;

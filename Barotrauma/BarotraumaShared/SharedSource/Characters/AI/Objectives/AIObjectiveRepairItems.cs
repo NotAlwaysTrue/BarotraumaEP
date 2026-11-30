@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Barotrauma.Items.Components;
@@ -65,7 +65,8 @@ namespace Barotrauma
 
         protected override bool IsValidTarget(Item item)
         {
-            if (!ViableForRepair(item, character, HumanAIController, AllowInAnySub, AllowInFriendlySubs)) { return false; };
+            if (!ViableForRepair(item, character, HumanAIController, AllowInAnySub, AllowInFriendlySubs)) { return false; }
+            ;
             if (!Objectives.ContainsKey(item))
             {
                 if (item != character.SelectedItem)

@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -213,7 +213,7 @@ namespace Barotrauma
                 }
                 else
                 {
-                    DebugConsole.AddWarning($"Failed to find a suitable location to unlock the mission \"{missionDebugId}\" "+
+                    DebugConsole.AddWarning($"Failed to find a suitable location to unlock the mission \"{missionDebugId}\" " +
                         $"(LocationType: {string.Join(", ", LocationTypes)}, MinLocationDistance: {MinLocationDistance}, MaxLocationDistance: {MaxLocationDistance}, UnlockFurtherOnMap: {UnlockFurtherOnMap}, MinLevelDifficulty: {MinLevelDifficulty}, MaxLevelDifficulty: {MaxLevelDifficulty}, MinMapPosition: {MinMapPosition}, MaxMapPosition: {MaxMapPosition})",
                         ParentEvent.Prefab.ContentPackage);
                 }
@@ -372,7 +372,7 @@ namespace Barotrauma
                 foreach (var location in currentLocations)
                 {
                     checkedLocations.Add(location);
-                    if (IsLocationValid(currentLocation, location, unlockFurtherOnMap, distance, minDistance, locationTypes, mustAllowLocationTypeChanges, requireCorrectFaction, disallowBiomeGates)) 
+                    if (IsLocationValid(currentLocation, location, unlockFurtherOnMap, distance, minDistance, locationTypes, mustAllowLocationTypeChanges, requireCorrectFaction, disallowBiomeGates))
                     {
                         return location;
                     }

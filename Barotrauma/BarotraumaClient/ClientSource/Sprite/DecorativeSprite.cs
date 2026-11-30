@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
 using System.Collections.Generic;
@@ -69,7 +69,7 @@ namespace Barotrauma
         {
             get
             {
-                SpriteEffects spriteEffects = SpriteEffects.None; 
+                SpriteEffects spriteEffects = SpriteEffects.None;
                 if (FlipHorizontally) { spriteEffects |= SpriteEffects.FlipHorizontally; }
                 if (FlipVertically) { spriteEffects |= SpriteEffects.FlipVertically; }
                 return spriteEffects;

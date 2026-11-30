@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading.Tasks;
@@ -105,14 +105,14 @@ namespace Barotrauma.Networking
                 {
                     if (initializationStep != ConnectionInitialization.AuthInfoAndVersion) { return; }
 
-                    {
+                        {
                         if (!IsActive)
                         {
                             //client has become inactive (cancelled/disconnected while waiting for initialization)
                             return;
                         }
 
-                        var headers = new PeerPacketHeaders
+                            var headers = new PeerPacketHeaders
                         {
                             DeliveryMethod = DeliveryMethod.Reliable,
                             PacketHeader = PacketHeader.IsConnectionInitializationStep,
@@ -123,14 +123,14 @@ namespace Barotrauma.Networking
                         {
                             Name = GameMain.Client?.Name ?? "Unknown",
                             OwnerKey = ownerKey,
-                            AccountId = GetAccountId(),
+                                AccountId = GetAccountId(),
                             AuthTicket = authTicket,
                             GameVersion = GameMain.Version.ToString(),
                             Language = GameSettings.CurrentConfig.Language.Value
                         };
 
                         SendMsgInternal(headers, body);
-                    }
+                        }
                     break;
                 }
                 case ConnectionInitialization.ContentPackageOrder:

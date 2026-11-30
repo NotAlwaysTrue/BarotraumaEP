@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using System;
@@ -429,7 +429,7 @@ namespace Barotrauma.Networking
 
             //the spawnpoints where the characters will spawn
             var selectedSpawnPoints =
-                Level.Loaded != null && Level.Loaded.ShouldSpawnCrewInsideOutpost(teamID, isInitialSpawn: false) ? 
+                Level.Loaded != null && Level.Loaded.ShouldSpawnCrewInsideOutpost(teamID, isInitialSpawn: false) ?
                 WayPoint.SelectOutpostSpawnPoints(characterInfos, teamID) :
                 WayPoint.SelectCrewSpawnPoints(characterInfos, respawnSub);
 

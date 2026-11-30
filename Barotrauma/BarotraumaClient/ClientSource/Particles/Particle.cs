@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using FarseerPhysics;
 using FarseerPhysics.Common;
 using Microsoft.Xna.Framework;
@@ -103,7 +103,7 @@ namespace Barotrauma.Particles
         }
 
         /// <summary>
-        /// Sets both <see cref="lifeTime"/> and <see cref="totalLifeTime"/> to the same value. 
+        /// Sets both <see cref="lifeTime"/> and <see cref="totalLifeTime"/> to the same value.
         /// </summary>
         public void SetLifeTime(float newLifeTime)
         {
@@ -251,7 +251,7 @@ namespace Barotrauma.Particles
             else
             {
                 if (ParentEntity.Removed) { return UpdateResult.Delete; }
-                position = ParentEntity.WorldPosition;                
+                position = ParentEntity.WorldPosition;
             }
 
             if (prefab.RotateToDirection)

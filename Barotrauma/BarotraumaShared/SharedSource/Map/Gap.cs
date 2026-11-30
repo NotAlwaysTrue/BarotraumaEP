@@ -363,9 +363,9 @@ namespace Barotrauma
                 linkedTo.Add(hulls[i]);
                 //if the gap is disabled, we don't want the hull to know about the gap
                 //(we should instead act as if the gap didn't even exist)
-                if (!hulls[i].ConnectedGaps.Contains(this) && !IsDisabled) 
+                if (!hulls[i].ConnectedGaps.Contains(this) && !IsDisabled)
                 {
-                    hulls[i].ConnectedGaps.Add(this); 
+                    hulls[i].ConnectedGaps.Add(this);
                 }
                 foreach (var gap in hulls[i].ConnectedGaps)
                 {
@@ -1134,7 +1134,7 @@ namespace Barotrauma
 
             return element;
         }
-        
+
         public bool CanFitThrough(float width) => Size > width;
     }
 }

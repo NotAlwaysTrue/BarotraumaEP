@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
@@ -31,7 +31,7 @@ namespace Barotrauma.Items.Components
             "planter.plant.phase.fullygrown",
             "planter.plant.phase.decayed"
         };
-        
+
         private static readonly string[] PlantHealthKeys = new string[]
         {
             "planter.plant.health.excellent.improving",
@@ -45,7 +45,7 @@ namespace Barotrauma.Items.Components
             "planter.plant.health.dying.improving",
             "planter.plant.health.dying.deteriorating"
         };
-        
+
         private int currentHealthIndex = -1;
         private bool isEvaluatingHealth = false;
         private float healthEvaluationTimer = 0f;
@@ -59,12 +59,12 @@ namespace Barotrauma.Items.Components
         {
             CreateGUI();
         }
-        
+
         protected override void CreateGUI()
         {
             if (GuiFrame == null) { return; }
             GuiFrame.ClearChildren();
-            
+
             TryCreateDragHandle(); // Need to be recreated because this depends on CanBeSelected, which in the case of planters is determined dynamically
 
             var paddedFrame = new GUIFrame(new RectTransform(new Vector2(0.85f, 0.825f), GuiFrame.RectTransform, Anchor.Center)
@@ -190,7 +190,7 @@ namespace Barotrauma.Items.Components
                 {
                     return "";
                 }
-                
+
                 // If the health status has recently changed, temporarily show "evaluating..." instead of status, to make it feel more natural without instant jumps
                 if (isEvaluatingHealth)
                 {
@@ -257,7 +257,7 @@ namespace Barotrauma.Items.Components
                 HoverColor = Color.Lerp(GUIStyle.Red, Color.White, 0.5f),
                 ToolTip = TextManager.Get("planter.uproot.forbidden")
             };
-            
+
             emptyButton = new GUIButton(new RectTransform(new Vector2(0.6f, 0.5f), buttonsContainer.RectTransform),
                 TextManager.Get("planter.makeempty"),
                 style: "GUIButtonSmall")
@@ -274,7 +274,7 @@ namespace Barotrauma.Items.Components
                 {
                     if (Character.Controlled == null) { return false; }
                     Character.Controlled.SelectedItem = null; // Close panel by deselecting the item
-                    
+
                     // No need for confirmation, the emptying action has a progress bar so the player can still move away to cancel
                     StartEmptying(Character.Controlled);
 
@@ -373,7 +373,7 @@ namespace Barotrauma.Items.Components
             {
                 Color = Color.DarkGray
             };
-            
+
             var progressBar = new GUIProgressBar(new RectTransform(Vector2.One, meterBackground.RectTransform),
                 0.0f, Color.White);
 
@@ -506,7 +506,7 @@ namespace Barotrauma.Items.Components
                 currentHealthIndex = -1;
                 isEvaluatingHealth = false;
                 healthEvaluationTimer = 0f;
-                
+
                 return;
             }
 
@@ -595,7 +595,7 @@ namespace Barotrauma.Items.Components
             }
 #endif
         }
-        
+
         public override void ClientEventRead(IReadMessage msg, float sendingTime)
         {
             int msgStartPos = msg.BitPosition;
@@ -644,7 +644,7 @@ namespace Barotrauma.Items.Components
         private void UpdatePlantHealthEvaluation(Growable growable, float deltaTime)
         {
             int newHealthIndex = GetCurrentPlantHealthIndex(growable);
-            
+
             // Check if health status has changed
             if (newHealthIndex != currentHealthIndex)
             {
@@ -654,7 +654,7 @@ namespace Barotrauma.Items.Components
                     healthEvaluationTimer = 0f;
                 }
             }
-            
+
             if (isEvaluatingHealth)
             {
                 healthEvaluationTimer += deltaTime;
@@ -751,35 +751,35 @@ namespace Barotrauma.Items.Components
             switch (planter.PlantSlots.Count)
             {
                 case 1:
-                {
-                    childSize = new Vector2(0.33f, 1f);
-                    slotParent = new GUILayoutGroup(new RectTransform(slotSize, content.RectTransform), childAnchor: Anchor.Center);
-                    break;
-                }
-                case 2:
-                {
-                    childSize = new Vector2(0.5f, 1f);
-                    GUILayoutGroup container = new GUILayoutGroup(new RectTransform(slotSize, content.RectTransform), childAnchor: Anchor.Center);
-                    slotParent = new GUILayoutGroup(new RectTransform(new Vector2(0.5f, 1f), container.RectTransform), isHorizontal: true);
-                    break;
-                }
-                case 3:
-                {
-                    childSize = new Vector2(0.33f, 1f);
-                    slotParent = new GUILayoutGroup(new RectTransform(slotSize, content.RectTransform), isHorizontal: true);
-                    break;
-                }
-                default:
-                {
-                    childSize = new Vector2(0.33f, 1f);
-                    GUIListBox container = new GUIListBox(new RectTransform(slotSize, content.RectTransform), isHorizontal: true)
                     {
-                        ScrollBarVisible = true,
-                        AutoHideScrollBar = false
-                    };
-                    slotParent = container.Content;
-                    break;
-                }
+                        childSize = new Vector2(0.33f, 1f);
+                        slotParent = new GUILayoutGroup(new RectTransform(slotSize, content.RectTransform), childAnchor: Anchor.Center);
+                        break;
+                    }
+                case 2:
+                    {
+                        childSize = new Vector2(0.5f, 1f);
+                        GUILayoutGroup container = new GUILayoutGroup(new RectTransform(slotSize, content.RectTransform), childAnchor: Anchor.Center);
+                        slotParent = new GUILayoutGroup(new RectTransform(new Vector2(0.5f, 1f), container.RectTransform), isHorizontal: true);
+                        break;
+                    }
+                case 3:
+                    {
+                        childSize = new Vector2(0.33f, 1f);
+                        slotParent = new GUILayoutGroup(new RectTransform(slotSize, content.RectTransform), isHorizontal: true);
+                        break;
+                    }
+                default:
+                    {
+                        childSize = new Vector2(0.33f, 1f);
+                        GUIListBox container = new GUIListBox(new RectTransform(slotSize, content.RectTransform), isHorizontal: true)
+                        {
+                            ScrollBarVisible = true,
+                            AutoHideScrollBar = false
+                        };
+                        slotParent = container.Content;
+                        break;
+                    }
             }
 
             foreach (int index in planter.PlantSlots.Keys)

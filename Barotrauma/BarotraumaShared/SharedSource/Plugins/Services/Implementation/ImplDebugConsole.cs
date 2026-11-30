@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Linq;
@@ -49,8 +49,8 @@ namespace Barotrauma.Plugins
             DebugConsole.Commands.Add(newCommand);
         }
 #else
-        public void RegisterCommand(string command, string helpMessage, CommandFlags flags, 
-            IDebugConsole.OnCommandExecutedDelegate onCommandExecuted, 
+        public void RegisterCommand(string command, string helpMessage, CommandFlags flags,
+            IDebugConsole.OnCommandExecutedDelegate onCommandExecuted,
             IDebugConsole.OnCommandExecutedByClientDelegate? onCommandExecutedByClient = null,
             Func<string[][]>? getValidArgs = null)
         {

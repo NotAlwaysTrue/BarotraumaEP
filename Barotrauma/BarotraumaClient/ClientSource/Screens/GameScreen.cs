@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Lights;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -77,12 +77,12 @@ namespace Barotrauma
         /// Creates a "positional distortion effect" (like a black hole sucking things in). Note that this must be called each frame for the effect to persist.
         /// </summary>
         public void AddPositionalDistortion(Vector2 origin, float strength, float radius)
-        {            
+        {
             float margin = radius / GameMain.GraphicsWidth * 10; //magic number found by experimentation
             if (origin.X + margin < 0 || origin.X - margin > 1) { return; }
             if (origin.Y + margin < 0 || origin.Y - margin > 1) { return; }
 
-            //if we've reached the maximum number of positional distortions, 
+            //if we've reached the maximum number of positional distortions,
             //make this distortion replace the least noticeable (smallest/least strong) distortion
             //or if the new one is the least noticeable, don't add it
             if (positionalDistortions.Count >= MaxPositionalDistortions)
@@ -225,9 +225,9 @@ namespace Barotrauma
             {
                 if (sub == null) { continue; }
                 if (Level.Loaded != null && sub.WorldPosition.Y < Level.MaxEntityDepth) { continue; }
-                
+
                 Vector2 position = sub.SubBody != null ? sub.WorldPosition : sub.HiddenSubPosition;
-                
+
                 Color indicatorColor = sub == Submarine.MainSub ? Color.LightBlue * 0.5f : GUIStyle.Red * 0.5f;
                 Sprite displaySprite = sub.Info.HasTag(SubmarineTag.Shuttle) ? shuttleSprite : subLocationSprite;
                 if (displaySprite != null)
@@ -477,8 +477,8 @@ namespace Barotrauma
                 //backwards order to render the most recently spawned characters in front (characters spawned later have a larger sprite depth)
                 for (int i = Character.CharacterList.Count - 1; i >= 0; i--)
                 {
-                    Character c = Character.CharacterList[i];           
-                    if (!c.IsVisible) { continue; }                    
+                    Character c = Character.CharacterList[i];
+                    if (!c.IsVisible) { continue; }
                     if (c.Params.DrawLast == firstPass) { continue; }
                     if (deformed)
                     {
@@ -709,7 +709,7 @@ namespace Barotrauma
 
                     //draw this distortion into renderTarget
                     GraphicsQuad.Render();
-                   
+
                     //draw rendertarget (now with the distortion rendered on it) back in renderTargetFinal
                     graphics.SetRenderTarget(renderTargetFinal);
                     GraphicsQuad.UseBasicEffect(renderTarget);

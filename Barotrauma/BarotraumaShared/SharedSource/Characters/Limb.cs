@@ -1,4 +1,4 @@
-﻿using Barotrauma.Abilities;
+using Barotrauma.Abilities;
 using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using FarseerPhysics;
@@ -44,7 +44,7 @@ namespace Barotrauma
                 }
             }
         }
-        
+
         /// <summary>
         /// Is this limb generally of a type that can be severed? Will always return true for such limbs, even if the particular limb might already be severed, or other conditions prevent severing.
         /// </summary>
@@ -410,7 +410,7 @@ namespace Barotrauma
                 };
             }
         }
-        
+
         /// <summary>
         /// Is this limb missing, and not replaced with a prosthetic?
         /// </summary>
@@ -1186,12 +1186,12 @@ namespace Barotrauma
 
                             // Note: some special items can have the structure collision category, resulting in them being a blocking body
                             blockingBody = Submarine.CheckVisibility(rayStart, rayEnd);
-                            
+
                             if (damageTarget is Item damageItem && (
                                 (
                                     // If the attack is aimed to an item and hits the item, it's successful.
-                                    blockingBody != null && 
-                                    blockingBody.UserData is Item blockingItem && 
+                                    blockingBody != null &&
+                                    blockingBody.UserData is Item blockingItem &&
                                     blockingItem == damageItem
                                 ) ||
                                 // Ignore blocking checks on doors, because it causes cases where a Mudraptor cannot hit the hatch, for example.
@@ -1199,7 +1199,7 @@ namespace Barotrauma
                             {
                                 wasHit = true;
                             }
-                            else if (damageTarget is Structure wall && blockingBody != null && 
+                            else if (damageTarget is Structure wall && blockingBody != null &&
                                 (blockingBody.UserData is Structure || (blockingBody.UserData is Submarine sub && sub == wall.Submarine)))
                             {
                                 // If the attack is aimed to a structure (wall) and hits a structure or the sub, it's successful
@@ -1635,7 +1635,7 @@ namespace Barotrauma
         }
 
         partial void LoadParamsProjSpecific();
-        
+
         public override string ToString() => $"{nameof(Limb)} ({type})";
     }
 

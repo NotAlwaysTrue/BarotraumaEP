@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using OpenAL;
 using System;
 using System.Threading;
@@ -678,7 +678,7 @@ namespace Barotrauma.Sounds
                         {
                             throw new Exception("Failed to reset buffer for streamed source: " + debugName + ", " + Al.GetErrorString(alError));
                         }
-                        
+
                         for (int i = 0; i < StreamBufferCount; i++)
                         {
                             Al.DeleteBuffer(streamBuffers[i]);

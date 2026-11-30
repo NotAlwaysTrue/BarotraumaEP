@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using System;
 using System.Collections.Generic;
@@ -54,10 +54,10 @@ namespace Barotrauma
             {
                 FindTargetContainers();
             }
-            TargetCondition = 
-                option == "turretammo" || option == "refuelableitem" || containerTags.Contains("refuelableitem".ToIdentifier()) ? 
+            TargetCondition =
+                option == "turretammo" || option == "refuelableitem" || containerTags.Contains("refuelableitem".ToIdentifier()) ?
                 //empty turret ammo and oxygen tanks in a dispenser should be taken out and replaced with non-empty
-                ItemCondition.Empty : 
+                ItemCondition.Empty :
                 //full batteries/tanks in a charger should be taken out and replaced with non-full
                 ItemCondition.Full;
         }

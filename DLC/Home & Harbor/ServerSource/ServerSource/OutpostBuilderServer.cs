@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma;
 using Barotrauma.Extensions;
 using Barotrauma.Networking;
@@ -128,7 +128,7 @@ internal static partial class OutpostBuilder
 
         string prevName = location.DisplayName.Value;
 
-        if (!IsClientAllowedToModifyOutpost(client, outpostData, throwErrorMessage: true) || 
+        if (!IsClientAllowedToModifyOutpost(client, outpostData, throwErrorMessage: true) ||
             !location.TryForceRawName(data.Name))
         {
             //send to client to correct the value at their end
@@ -137,9 +137,9 @@ internal static partial class OutpostBuilder
         }
 
         //send new name to everyone
-        GameMain.Server?.LogAndSendToChat(TextManager.GetWithVariables("outpostbuilderui.outpostrenamedbyclient", 
-            ("[oldname]", prevName), 
-            ("[newname]", location.DisplayName), 
+        GameMain.Server?.LogAndSendToChat(TextManager.GetWithVariables("outpostbuilderui.outpostrenamedbyclient",
+            ("[oldname]", prevName),
+            ("[newname]", location.DisplayName),
             ("[client]", NetworkMember.ClientLogName(client)))
             .Value);
         //send new name to everyone
@@ -375,7 +375,7 @@ internal static partial class OutpostBuilder
         {
             //sync anyway to correct the data client-side
             ServerWriteOutpostModuleChanges();
-        }        
+        }
     }
 
     /// <summary>
@@ -436,17 +436,17 @@ internal static partial class OutpostBuilder
             GameMain.GameSession?.Campaign != null)
         {
             ServerWriteOutpostModuleChanges(client.ToEnumerable());
-            
+
             // Send complete outpost state to the newly joined client
             if (GameMain.GameSession?.StartLocation is { } location)
             {
                 var outpostData = PersistentOutpostData.GetPersistentOutpostData(location);
                 outpostData.ServerWriteState(client);
-                SendOutpostDwellerData(client, location, outpostData);                
+                SendOutpostDwellerData(client, location, outpostData);
             }
         }
     }
-    
+
     private static void SendOutpostDwellerData(Client client, Location location, PersistentOutpostData outpostData)
     {
         foreach (var dwellerInfo in outpostData.DwellerManager.DwellerInfos)
@@ -457,9 +457,9 @@ internal static partial class OutpostBuilder
             {
                 // Send dweller data
                 GameNetwork.SendToClient(client,
-                    Plugin.NetworkHeaders.AddDweller, 
+                    Plugin.NetworkHeaders.AddDweller,
                     new OutpostDwellerManager.OutpostDwellerData(character));
-                
+
                 // Sent for every dweller, not just the unavailable ones, so unavailability having ended gets synced too and before any assignments
                 GameNetwork.SendToClient(client,
                     Plugin.NetworkHeaders.SetDwellerWorkAvailability,
@@ -474,6 +474,5 @@ internal static partial class OutpostBuilder
                 }
             }
         }
-    }    
+    }
 }
-

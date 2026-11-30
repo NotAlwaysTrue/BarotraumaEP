@@ -133,13 +133,13 @@ namespace Barotrauma.Plugins
 
         internal static IEnumerable<UnloadedPlugin> UnloadedPlugins => unloadedPlugins;
         private static readonly List<UnloadedPlugin> unloadedPlugins = [];
-        
+
         private static readonly Dictionary<LoadedPlugin, List<ITransientService>> TransientServices = [];
 
         /// <summary>
         /// Tries to find an already existing service in the specified assembly.
         /// </summary>
-        internal static bool FindAlreadyExistingService<T>(Assembly assembly, [NotNullWhen(true)] out T? existingService) where T: IPluginService
+        internal static bool FindAlreadyExistingService<T>(Assembly assembly, [NotNullWhen(true)] out T? existingService) where T : IPluginService
         {
             foreach (var (plugin, services) in TransientServices)
             {
@@ -309,7 +309,7 @@ namespace Barotrauma.Plugins
         }
 
         private static void ReconstructPluginDataList()
-            => PluginData.LoadedPluginData = [..loadedPlugins.Select(static lp => lp.Data)];
+            => PluginData.LoadedPluginData = [.. loadedPlugins.Select(static lp => lp.Data)];
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static PluginLoadResult TryLoadPlugin(PluginInfoFile pluginInfoFile)

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
@@ -198,13 +198,13 @@ namespace Barotrauma.PerkBehaviors
             static int GetPreferredPrimaryContainerIndex(ItemPrefab itemToPlace, ItemContainer selectedContainer)
             {
                 return itemToPlace.PreferredContainers
-                    .IndexOf(pc => 
+                    .IndexOf(pc =>
                         pc.Primary.Any(selectedContainer.Item.GetTags().Contains));
             }
             static int GetPreferredSecondaryContainerIndex(ItemPrefab itemToPlace, ItemContainer selectedContainer)
             {
                 return itemToPlace.PreferredContainers
-                    .IndexOf(pc => 
+                    .IndexOf(pc =>
                         pc.Secondary.Any(selectedContainer.Item.GetTags().Contains));
             }
 

@@ -1,11 +1,11 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Extensions;
 
 namespace HomeAndHarbor;
 
 /// <summary>
 /// Triggers a mission between the current location and one of the locations nearby, e.g. a transport sub bringing food to the current outpost.
-/// The element is configured the same way as a MissionTrigger in the resource definitions, 
+/// The element is configured the same way as a MissionTrigger in the resource definitions,
 /// allowing to check resource-based conditions and modify resources when the mission is unlocked.
 /// The Success branch is executed if the mission was unlocked, the Failure branch if no suitable location was found.
 /// </summary>
@@ -24,9 +24,9 @@ internal class TryTriggerResourceMissionAction : BinaryOptionAction
         FromCurrentLocation
     }
 
-    [Serialize(MissionDirection.ToCurrentLocation, IsPropertySaveable.Yes, 
-        description: 
-            $"{nameof(MissionDirection.ToCurrentLocation)} = a nearby location sends a mission to the current location."+
+    [Serialize(MissionDirection.ToCurrentLocation, IsPropertySaveable.Yes,
+        description:
+            $"{nameof(MissionDirection.ToCurrentLocation)} = a nearby location sends a mission to the current location." +
             $" {nameof(MissionDirection.FromCurrentLocation)} = the current location sends a mission to a nearby location.")]
     public MissionDirection Direction { get; set; }
 

@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System.Collections.Generic;
 using System.Linq;
 using System;
@@ -13,7 +13,7 @@ namespace Barotrauma
         {
             public readonly List<(CharacterPrefab character, Point amountRange)> MonsterPrefabs;
             /// <summary>
-            /// A delay after spawning the previous wave after which this wave if forced to spawn, regardless if the previous wave has been killed or not. 
+            /// A delay after spawning the previous wave after which this wave if forced to spawn, regardless if the previous wave has been killed or not.
             /// If 0, the wave is not forced to spawn, but will spawn after the previous wave has been killed and the <see cref="DelayAfterPreviousWave"/> has passed.
             /// </summary>
             public readonly float ForceSpawnAfter;
@@ -115,7 +115,7 @@ namespace Barotrauma
             startDelay = prefab.ConfigElement.GetAttributeFloat(nameof(startDelay), 0.0f);
             maxSonarMarkerDistance = prefab.ConfigElement.GetAttributeFloat("maxsonarmarkerdistance", 10000.0f);
 
-            minDistFromSubs = prefab.ConfigElement.GetAttributeNullableFloat(nameof(minDistFromSubs));            
+            minDistFromSubs = prefab.ConfigElement.GetAttributeNullableFloat(nameof(minDistFromSubs));
 
             var spawnPosTypeStr = prefab.ConfigElement.GetAttributeString("spawntype", "");
             if (string.IsNullOrWhiteSpace(spawnPosTypeStr) ||
@@ -198,7 +198,7 @@ namespace Barotrauma
                 throw new Exception($"monsters.Count > 0 ({allMonsters.Count})");
 #else
                 DebugConsole.AddWarning("Monster list was not empty at the start of a monster mission. The mission instance may not have been ended correctly on previous rounds.");
-                allMonsters.Clear();            
+                allMonsters.Clear();
 #endif
             }
 
@@ -303,7 +303,7 @@ namespace Barotrauma
         private static void EnableWave(MonsterWave monsterWave)
         {
             //a bit of delay between spawning the monsters to further spread them out
-            float delayBetweenMonsters = Math.Min(0.5f, 
+            float delayBetweenMonsters = Math.Min(0.5f,
                 //ensure we spawn all monsters within 2 seconds no matter how many there are
                 2.0f / monsterWave.Monsters.Count);
             float delay = 0.0f;
@@ -337,7 +337,7 @@ namespace Barotrauma
             bool failureConditionMet = false;
             if (FailureCondition != MissionResultCondition.Never)
             {
-                if (CheckMissionResultCondition(FailureCondition, level.StartOutpost ?? Submarine.MainSub, 
+                if (CheckMissionResultCondition(FailureCondition, level.StartOutpost ?? Submarine.MainSub,
                     characters: GameSession.GetSessionCrewCharacters(CharacterType.Both), out OutpostDestroyedState outpostDestroyedReason))
                 {
                     OutpostDestroyedReason = outpostDestroyedReason;
@@ -424,7 +424,7 @@ namespace Barotrauma
                                 (allMonstersKilled && nextWave.TimerAfterPreviousWave > nextWave.DelayAfterPreviousWave))
                             {
                                 currentWaveIndex = nextWaveIndex;
-                                EnableWave(nextWave);                                
+                                EnableWave(nextWave);
                             }
                         }
                     }
@@ -432,7 +432,7 @@ namespace Barotrauma
                 case CompletedState:
 #if SERVER
                     if (!failureConditionMet &&
-                        Level.Loaded is { Type: LevelData.LevelType.Outpost } && 
+                        Level.Loaded is { Type: LevelData.LevelType.Outpost } &&
                         GameMain.GameSession.GameMode is not CampaignMode)
                     {
                         endTimer += deltaTime;

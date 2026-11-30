@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
@@ -74,7 +74,7 @@ namespace Barotrauma
                 Item spawnedItem;
                 if (Inventory?.Owner != null)
                 {
-                    if (!SpawnIfInventoryFull && 
+                    if (!SpawnIfInventoryFull &&
                         (!Inventory.CanProbablyBePut(Prefab) || Inventory.Owner.Removed))
                     {
                         return null;

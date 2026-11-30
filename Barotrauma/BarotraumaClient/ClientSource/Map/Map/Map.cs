@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
 using System.Collections.Generic;
@@ -73,7 +73,7 @@ namespace Barotrauma
         private const float LocationHighlightRadiusMultiplier = 1.1f;
 
         private float locationInfoOverlayTimer;
-        
+
         public bool IsLocationInfoPanelVisible => HighlightedLocation != null && locationInfoOverlayTimer > LocationInfoOverlayDelay;
 
         /// <summary>
@@ -352,7 +352,7 @@ namespace Barotrauma
                 .Replace("[name]", $"‖color:gui.yellow‖{location.DisplayName}‖end‖");
             location.LastTypeChangeMessage = msg;
 
-            AddMapNotification(msg, location);           
+            AddMapNotification(msg, location);
         }
 
         public void AddMapNotification(LocalizedString message, Location relatedLocation)
@@ -453,8 +453,9 @@ namespace Barotrauma
 
             if (location.IsBelowInsufficientPopulationThreshold && !location.LocationTypeChangesBlocked)
             {
-                new GUITextBlock(new RectTransform(new Vector2(1.0f, 0.0f), content.RectTransform), TextManager.Get("location.insufficientpopulation"), 
-                    textColor: GUIStyle.Orange, wrap: true) { Padding = Vector4.Zero };
+                new GUITextBlock(new RectTransform(new Vector2(1.0f, 0.0f), content.RectTransform), TextManager.Get("location.insufficientpopulation"),
+                    textColor: GUIStyle.Orange, wrap: true)
+                { Padding = Vector4.Zero };
             }
 
             CreateSpacing(10);
@@ -560,7 +561,7 @@ namespace Barotrauma
 
             int minWidth = GUI.IntScale(450);
             float childWidth = Math.Max(
-                locationInfoOverlay.Rect.Width, 
+                locationInfoOverlay.Rect.Width,
                 content.Children.Max(c => c is GUITextBlock textBlock ? textBlock.TextSize.X + textBlock.Padding.X + textBlock.Padding.Z : c.RectTransform.MinSize.X));
             childWidth = Math.Max(minWidth, childWidth);
 
@@ -650,7 +651,7 @@ namespace Barotrauma
                         missionIcon.PositionBetweenLocations = Math.Min(missionIcon.PositionBetweenLocations + deltaTime * MovementSpeed, missionIcon.TargetPositionBetweenLocations);
                     }
                 }
-                connection.MissionIcons.RemoveAll(icon => 
+                connection.MissionIcons.RemoveAll(icon =>
                     (icon.Mission.Completed || icon.Mission.Failed || !connection.AvailableMissions.Contains(icon.Mission)) && (!icon.ShouldAnimateIcon || icon.AnimationDone));
             }
 
@@ -697,8 +698,8 @@ namespace Barotrauma
                 }
                 if (locationInfoOverlay.Rect.Right > mapRect.Right)
                 {
-                    locationInfoRt.Pivot = 
-                        locationInfoRt.Pivot == Pivot.TopLeft ? 
+                    locationInfoRt.Pivot =
+                        locationInfoRt.Pivot == Pivot.TopLeft ?
                         Pivot.TopRight :
                          locationInfoRt.Rect.Height > locationInfoRt.ScreenSpaceOffset.Y ?
                             Pivot.CenterRight :
@@ -727,8 +728,8 @@ namespace Barotrauma
                 Rectangle locationInfoOverlayRect = Rectangle.Union(locationInfoOverlay.Rect, locationRect);
                 mouseOnLocationInfoOverlay = (isMouseOn || locationInfoOverlayRect.Contains(PlayerInput.MousePosition));
 
-                if (!isMouseOn && 
-                    HighlightedLocation != null && 
+                if (!isMouseOn &&
+                    HighlightedLocation != null &&
                     HighlightedLocation != locationDisplayedInOverlay)
                 {
                     mouseOnLocationInfoOverlay = false;
@@ -1051,9 +1052,9 @@ namespace Barotrauma
                 foreach (LocationConnection connection in Connections)
                 {
                     if (!connection.Locations[0].Discovered && IsInFogOfWar(connection.Locations[0]) &&
-                        !connection.Locations[1].Discovered && IsInFogOfWar(connection.Locations[1])) 
-                    { 
-                        continue; 
+                        !connection.Locations[1].Discovered && IsInFogOfWar(connection.Locations[1]))
+                    {
+                        continue;
                     }
                     DrawConnection(spriteBatch, connection, mapRect, viewOffset, currentDisplayLocation);
                 }
@@ -1112,7 +1113,7 @@ namespace Barotrauma
                             color = Color.Green;
                         }
 
-                        GUI.DrawString(spriteBatch, iconPos + Vector2.One * 20, "Time since visited: " +location.WorldStepsSinceVisited, Color.Yellow);
+                        GUI.DrawString(spriteBatch, iconPos + Vector2.One * 20, "Time since visited: " + location.WorldStepsSinceVisited, Color.Yellow);
                     }
 #endif
 
@@ -1133,7 +1134,7 @@ namespace Barotrauma
                         if (SelectedLocation != null)
                         {
                             Vector2 dir = Vector2.Normalize(SelectedLocation.MapPosition - currLocationIndicatorPos);                                
-                            GUI.Arrow.Draw(spriteBatch, 
+                            GUI.Arrow.Draw(spriteBatch,
                                 mapCenter + (currLocationIndicatorPos + viewOffset) * zoom + dir * generationParams.LocationIconSize * 0.6f * zoom,
                                 generationParams.IndicatorColor,
                                 GUI.Arrow.Origin,
@@ -1179,18 +1180,18 @@ namespace Barotrauma
                             GUI.DrawString(spriteBatch, dPos, $"Biome: {location.LevelData.Biome.DisplayName} ({location.LevelData.GenerationParams.Identifier})", Color.White, Color.Black, font: GUIStyle.SmallFont);
                         }
                     }
-                    
+
                     foreach (var hook in PluginData.GetHooks<PluginCampaignMapDrawLocationDelegate>())
                     {
                         hook(location, campaign, this, mapContainer, spriteBatch, iconPos, zoom, generationParams);
                     }
                 }
-            
+
                 //draw the mission icons after the location icons so they all render in front
                 foreach (Location location in Locations)
                 {
                     if (!location.Discovered && IsInFogOfWar(location)) { continue; }
-                    Vector2 iconPos = mapCenter + (location.MapPosition + viewOffset) * zoom;                    
+                    Vector2 iconPos = mapCenter + (location.MapPosition + viewOffset) * zoom;
                     if (location.Type.ShowOffScreenIndicator)
                     {
                         float iconScale = 42.0f / location.Type.Sprite.SourceRect.Width;
@@ -1222,7 +1223,7 @@ namespace Barotrauma
             {
                 Radiation?.DrawFront(spriteBatch);
             }
-            
+
             foreach (var hook in PluginData.GetHooks<PluginCampaignMapAfterDrawDelegate>())
             {
                 hook(campaign, this, spriteBatch, mapContainer, zoom, generationParams);
@@ -1257,7 +1258,7 @@ namespace Barotrauma
 
             bool outsideRightBound = iconPos.X > rightBound;
             bool outsideLeftBound = iconPos.X < leftBound;
-            if (outsideRightBound || outsideLeftBound)                
+            if (outsideRightBound || outsideLeftBound)
             {
                 Vector2 offScreenMissionIconPos = new Vector2(
                     outsideRightBound ? rightBound - GUI.IntScale(60) : leftBound + GUI.IntScale(60),
@@ -1282,12 +1283,12 @@ namespace Barotrauma
 
             noiseOverlay.DrawTiled(spriteBatch, rect.Location.ToVector2(), rect.Size.ToVector2(), 
                 startOffset: new Vector2(Rand.Range(0.0f, noiseOverlay.SourceRect.Width), Rand.Range(0.0f, noiseOverlay.SourceRect.Height)),
-                color : Color.White * strength * 0.05f,
+                color: Color.White * strength * 0.05f,
                 textureScale: Vector2.One * rawNoiseScale);
 
             noiseOverlay.DrawTiled(spriteBatch, rect.Location.ToVector2(), rect.Size.ToVector2(),
                 startOffset: new Vector2(Rand.Range(0.0f, noiseOverlay.SourceRect.Width), Rand.Range(0.0f, noiseOverlay.SourceRect.Height)),
-                color: new Color(20,20,20,25),
+                color: new Color(20, 20, 20, 25),
                 textureScale: Vector2.One * rawNoiseScale * 2);
 
             noiseOverlay.DrawTiled(spriteBatch, Vector2.Zero, new Vector2(GameMain.GraphicsWidth, GameMain.GraphicsHeight),
@@ -1664,7 +1665,7 @@ namespace Barotrauma
         private void DrawNotificationIcons(SpriteBatch spriteBatch, Location location, Location currentDisplayLocation, Vector2 iconPos, float iconScale,
             float pulseAmount)
         {
-            bool drawTypeChangeIcon = 
+            bool drawTypeChangeIcon =
                 location.TimeSinceLastTypeChange < 3 && !
                 string.IsNullOrEmpty(location.LastTypeChangeMessage) && generationParams.TypeChangeIcon != null;
             bool drawMissionIcon = false;
@@ -1746,7 +1747,7 @@ namespace Barotrauma
                     generationParams.IndicatorColor;
 
                 Vector2 missionIconPos = iconCount == 1 ? firstIconPos : secondIconPos;
-                if (!IsCustomElementBlocking && 
+                if (!IsCustomElementBlocking &&
                     Vector2.Distance(PlayerInput.MousePosition, missionIconPos) < desiredIconHeight / 2 && IsPreferredTooltip(missionIconPos))
                 {
                     iconColor = Color.Lerp(Color.White, iconColor, 0.5f);
@@ -1759,7 +1760,7 @@ namespace Barotrauma
                     {
                         return GameMain.DebugDraw ? $"- {mission.Name} ({mission.Prefab.Identifier})" : $"- {mission.NameWithContentPackage.Replace("\n", " ")}";
                     }
-                }                
+                }
                 generationParams.MissionIcon.Draw(spriteBatch, missionIconPos, iconColor, scale: desiredIconHeight / generationParams.MissionIcon.SourceRect.Height);
             }
         }
@@ -1797,14 +1798,14 @@ namespace Barotrauma
 
             Vector2 progressBarSize = new Vector2(GUI.IntScale(300), GUI.IntScale(10));
             Vector2 topCenter = new Vector2(rect.Center.X, rect.Y + GUI.IntScale(10));
-            GUI.DrawRectangle(spriteBatch, topCenter - progressBarSize /2, progressBarSize, Color.Black * 0.8f, isFilled: true);
+            GUI.DrawRectangle(spriteBatch, topCenter - progressBarSize / 2, progressBarSize, Color.Black * 0.8f, isFilled: true);
             GUI.DrawRectangle(spriteBatch, topCenter - progressBarSize / 2, progressBarSize, decorationColor, isFilled: false);
 
             float scrollAmount = 1.0f - MathUtils.InverseLerp(GetMinDrawOffset(rect).X, GetMaxDrawOffset(rect).X, DrawOffset.X);
 
-            GUI.DrawRectangle(spriteBatch, 
-                topCenter - progressBarSize / 2 + Vector2.UnitX * scrollAmount * progressBarSize.X, 
-                new Vector2(GUI.IntScale(5), progressBarSize.Y), 
+            GUI.DrawRectangle(spriteBatch,
+                topCenter - progressBarSize / 2 + Vector2.UnitX * scrollAmount * progressBarSize.X,
+                new Vector2(GUI.IntScale(5), progressBarSize.Y),
                 decorationColor,
                 isFilled: true);
         }

@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Lights;
 using Microsoft.Xna.Framework;
@@ -14,7 +14,7 @@ namespace Barotrauma
     abstract partial class MapEntity : Entity
     {
         public static bool ShowLinks = true;
-        
+
         protected static Vector2 selectionPos = Vector2.Zero;
         protected static Vector2 selectionSize = Vector2.Zero;
 
@@ -1215,7 +1215,7 @@ namespace Barotrauma
                 GUI.DrawLine(spriteBatch, from, to, lineColor * 0.25f, width: 3);
                 GUI.DrawLine(spriteBatch, from, to, lineColor, width: 1);
                 //GUI.DrawString(spriteBatch, from, $"Linked to {e.Name}", lineColor, Color.Black * 0.5f);
-            }  
+            }
         }
 
         private Vector2 GetEditingHandlePos(int x, int y, Camera cam)

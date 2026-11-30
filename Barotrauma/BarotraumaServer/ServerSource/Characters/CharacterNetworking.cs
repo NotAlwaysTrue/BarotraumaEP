@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -745,7 +745,7 @@ namespace Barotrauma
                         msg.WriteByte((byte)limbIndex);
                     }
                 }
-            }            
+            }
         }
 
         public void WriteSpawnData(IWriteMessage msg, UInt16 entityId, bool restrictMessageSize)

@@ -1,4 +1,4 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Xml.Linq;
 using Barotrauma;
@@ -84,7 +84,7 @@ namespace HomeAndHarbor.Resources
         {
             return resourceIdentifiers.Any(r => r.Identifier == resource.Identifier);
         }
-        
+
         protected override float GetAmountResourceSpecific()
         {
             float totalAmount = 0f;
@@ -125,7 +125,7 @@ namespace HomeAndHarbor.Resources
                 Modify(remainingAmountToAdd);
                 remainingAmountToAdd = amount - GetAmount();
             }
-            
+
 
             if (Math.Abs(remainingAmountToAdd) > 0.01f)
             {

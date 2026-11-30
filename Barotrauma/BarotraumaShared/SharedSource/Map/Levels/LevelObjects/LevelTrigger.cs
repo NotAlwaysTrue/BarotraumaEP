@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using FarseerPhysics;
 using FarseerPhysics.Dynamics;
@@ -502,10 +502,10 @@ namespace Barotrauma
         {
             if (fixture.Body == null || fixture.Body.UserData == null) { return null; }
             if (fixture.Body.UserData is Entity entity) { return entity; }
-            if (fixture.Body.UserData is Limb limb) 
+            if (fixture.Body.UserData is Limb limb)
             {
                 if (limb.IsSevered) { return null; }
-                return limb.character; 
+                return limb.character;
             }
             if (fixture.Body.UserData is SubmarineBody subBody) { return subBody.Submarine; }
             return null;

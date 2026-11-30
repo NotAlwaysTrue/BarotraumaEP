@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.IO;
 using Barotrauma.Lights;
 using Barotrauma.Particles;
@@ -715,13 +715,13 @@ namespace Barotrauma
             UpdateSpriteStates(deltaTime);
             RefreshDeformations();
         }
-        
+
         public void DisableLights()
         {
             lightSourcesDisabled = true;
             UpdateLights();
         }
-        
+
         public void EnableLights(bool setToInitialColorAndAlpha = false)
         {
             lightSourcesDisabled = false;
@@ -735,7 +735,7 @@ namespace Barotrauma
             }
             UpdateLights();
         }
-        
+
         public void UpdateLights()
         {
             foreach (LimbLight limbLight in LimbLights)
@@ -743,7 +743,7 @@ namespace Barotrauma
                 UpdateLightSource(limbLight.LightSource);
             }
         }
-        
+
         private bool lightSourcesDisabled;
         private void UpdateLightSource(LightSource lightSource)
         {
@@ -1046,7 +1046,7 @@ namespace Barotrauma
                     var sa = (float)Math.Sin(-body.Rotation);
                     Vector2 transformedOffset = new Vector2(ca * offset.X + sa * offset.Y, -sa * offset.X + ca * offset.Y);
                     decorativeSprite.Sprite.Draw(spriteBatch, new Vector2(body.DrawPosition.X + transformedOffset.X, -(body.DrawPosition.Y + transformedOffset.Y)), c, decorativeSprite.Sprite.Origin,
-                        -body.Rotation + rotation, decorativeSprite.GetScale(ref spriteAnimState[decorativeSprite].ScaleState, spriteAnimState[decorativeSprite].RandomScaleFactor) * Scale, 
+                        -body.Rotation + rotation, decorativeSprite.GetScale(ref spriteAnimState[decorativeSprite].ScaleState, spriteAnimState[decorativeSprite].RandomScaleFactor) * Scale,
                         spriteEffect ^ decorativeSprite.SpriteEffects,
                         depth: activeSprite.Depth - depthStep);
                     depthStep += step;
@@ -1457,7 +1457,7 @@ namespace Barotrauma
 
             ConditionalSprites.ForEach(s => s.Remove());
             ConditionalSprites.Clear();
-            
+
             limbLights.ForEach(l => l.LightSource.Remove());
             limbLights.Clear();
 

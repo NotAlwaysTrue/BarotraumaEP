@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma.Items.Components;
 using Barotrauma.Sounds;
 using Microsoft.Xna.Framework;
@@ -135,8 +135,8 @@ namespace Barotrauma
             {
 #if DEBUG
                 DebugConsole.ThrowError(
-                    $"[DEBUG-ONLY error added in #7929] Failed to find the property {VolumeProperty} in entity {targetEntity?.ToString() ?? "null"} for determining the volume of a sound."+
-                    " This may either be a sign that the PR caused issues, or that there are some incorrectly configured sounds or sounds that try to fetch the volume from something that sometimes exists, sometimes not."+
+                    $"[DEBUG-ONLY error added in #7929] Failed to find the property {VolumeProperty} in entity {targetEntity?.ToString() ?? "null"} for determining the volume of a sound." +
+                    " This may either be a sign that the PR caused issues, or that there are some incorrectly configured sounds or sounds that try to fetch the volume from something that sometimes exists, sometimes not." +
                     " If you see this error, please show it to Joonas so we can investigate.");
                 //if you're stumbing on this code in 2027 or later and you've never seen or heard of the error above popping up, feel free to remove it
 #endif

@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using FarseerPhysics;
@@ -60,7 +60,7 @@ public partial class SingularityComponent : ItemComponent, IServerSerializable
     public float MaxWallAvoidanceStrength { get; set; }
 
     private bool isContained = false;
-    public bool IsContained 
+    public bool IsContained
     {
         get { return isContained; }
         set
@@ -76,9 +76,9 @@ public partial class SingularityComponent : ItemComponent, IServerSerializable
     }
 
     [Serialize(defaultValue: 0.7f, IsPropertySaveable.Yes)]
-    public float SpriteDepthWhenContained 
-    { 
-        get; 
+    public float SpriteDepthWhenContained
+    {
+        get;
         set;
     }
 

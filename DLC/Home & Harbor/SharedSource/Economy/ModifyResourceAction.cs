@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using HomeAndHarbor.Resources;
 
 namespace HomeAndHarbor;
@@ -84,8 +84,8 @@ class ModifyResourceAction : EventAction
             DebugConsole.AddWarning($"{nameof(ModifyResourceAction)} does not have source or log text tag specified, this action will not show up in the resource log.");
         }
 
-        if (!LogTextTag.IsEmpty && 
-            !TextManager.ContainsTag(LogTextTag) && 
+        if (!LogTextTag.IsEmpty &&
+            !TextManager.ContainsTag(LogTextTag) &&
             !TextManager.ContainsTag(LogTextTag, TextManager.DefaultLanguage))
         {
             DebugConsole.ThrowError($"{nameof(ModifyResourceAction)} uses the text tag {LogTextTag}, but a matching text was not found in the text files.");

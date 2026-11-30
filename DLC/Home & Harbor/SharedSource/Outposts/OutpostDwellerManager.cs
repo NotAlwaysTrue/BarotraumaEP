@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using HomeAndHarbor.Resources;
@@ -128,7 +128,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
             spawnedCharacters.Count(c => !c.Removed && !c.IsDead) :
             dwellerInfos.Count;
 
-    public bool IsCurrentLevel => 
+    public bool IsCurrentLevel =>
         Level.Loaded is { Type: LevelData.LevelType.Outpost } &&
         Level.Loaded.StartLocation == location &&
         Level.Loaded.StartOutpost != null;
@@ -194,7 +194,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
     public void SetLocationPlayerOwned(bool isPlayerOwned)
     {
         DebugConsole.NewMessage($"OutpostDwellerManager.SetLocationPlayerOwned({isPlayerOwned}) called for location {location.DisplayName}");
-        
+
         if (!isPlayerOwned)
         {
             DebugConsole.NewMessage($"Location {location.DisplayName} is no longer player-owned, clearing dweller data");
@@ -235,7 +235,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
                 //we need to find and initialize them at this point
                 if (outpostData.DwellerManager.spawnedCharacters.None())
                 {
-                    if (Level.Loaded.StartOutpost?.Info is { }  outpostInfo)
+                    if (Level.Loaded.StartOutpost?.Info is { } outpostInfo)
                     {
                         outpostData.DwellerManager.spawnedCharacters.AddRange(outpostInfo.OutpostNPCs.SelectMany(kvp => kvp.Value).Distinct());
                         outpostData.DwellerManager.InitSpawnedNPCs();
@@ -411,13 +411,13 @@ internal partial class OutpostDwellerManager : ISerializableEntity
     private void ConvertCurrentOutpostNPCsToPersistent(Submarine outpost)
     {
         DebugConsole.NewMessage($"ConvertCurrentOutpostNPCsToPersistent called for outpost {outpost.Info.Name}");
-        
+
         if (convertedThisRound)
         {
             DebugConsole.ThrowError("ConvertCurrentOutpostNPCsToPersistent called multiple times in the same round! This could lead to duplicated NPCs.");
             return;
         }
-        
+
         NPCSpawnStatus = NPCSpawnStatusType.UseCurrentOutpostNPCs;
 
         foreach (Character character in charactersSubscribedToOnKilled)
@@ -428,7 +428,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
         // Clear existing lists before converting, to avoid duplicates
         spawnedCharacters.Clear();
         dwellerInfos.Clear();
-        
+
         int convertedCount = 0;
         foreach (Character character in outpost.Info.OutpostNPCs.SelectMany(kvp => kvp.Value).Distinct())
         {
@@ -544,7 +544,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
             DebugConsole.NewMessage($"Converted character {character.DisplayName} to dweller, but they seem to be lacking a CharacterInfo?");
             return;
         }
-        
+
         Job originalJob = character.Info.Job;
 
         // Just to be sure, clear any existing job override first
@@ -552,7 +552,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
 
         // Clear any special title the NPC might have (like Outpost Manager etc)
         character.Info.Title = string.Empty;
-        
+
         // Clear the HumanPrefab reference so converted dwellers don't retain their original NPC job definition
         character.Info.HumanPrefabIds = default;
 
@@ -670,7 +670,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
         }
         spawnedCharacters.Add(character);
         dwellerInfos.Add(new OutpostDwellerInfo(character));
-        
+
         if (fireUIEvents)
         {
             OnDwellerAdded.Invoke(character);
@@ -690,7 +690,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
         dwellerInfos.RemoveAll(dwellerInfo => dwellerInfo.CharacterInfo == character.Info);
 
         character.GrantsFriendlyAccess = false;
-        
+
         if (fireUIEvents)
         {
             OnDwellerRemoved.Invoke(character);
@@ -708,8 +708,8 @@ internal partial class OutpostDwellerManager : ISerializableEntity
         if (NPCSpawnStatus == NPCSpawnStatusType.GenerateNPCs)
         {
             OutpostGenerator.SpawnNPCs(GameMain.GameSession.StartLocation, outpost,
-                /*spawn the initial NPCs even if the playeroutpost type normally doesn't spawn any NPCs and uses the persistent NPCs instead - 
-                 we don't have those persistent NPCs yet, we need to spawn something first*/                
+                /*spawn the initial NPCs even if the playeroutpost type normally doesn't spawn any NPCs and uses the persistent NPCs instead -
+                 we don't have those persistent NPCs yet, we need to spawn something first*/
                 spawnNPCsEvenIfDisallowedByOutpostGenerationParameters: true);
             ConvertCurrentOutpostNPCsToPersistent(outpost);
         }
@@ -719,12 +719,12 @@ internal partial class OutpostDwellerManager : ISerializableEntity
             for (int i = 0; i < dwellerInfos.Count; i++)
             {
                 CharacterInfo characterInfo = dwellerInfos[i].CharacterInfo;
-                WayPoint? spawnPoint = SpawnAction.GetSpawnPos(SpawnAction.SpawnLocationType.Outpost, 
+                WayPoint? spawnPoint = SpawnAction.GetSpawnPos(SpawnAction.SpawnLocationType.Outpost,
                     SpawnType.Human,
                     characterInfo.HumanPrefab?.GetModuleFlags(),
                     characterInfo.HumanPrefab?.GetSpawnPointTags());
-                ISpatialEntity? spawnPos = 
-                    spawnPoint as ISpatialEntity ?? 
+                ISpatialEntity? spawnPos =
+                    spawnPoint as ISpatialEntity ??
                     outpost.GetHulls(true).GetRandom(Rand.RandSync.Unsynced);
                 if (spawnPos == null)
                 {
@@ -948,7 +948,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
             }
         }
     }
-    
+
     public void AssignCharacterToWorkstation(Character character, int newWorkstationId, bool createNetworkEvent = true, Client? client = null)
     {
 #if CLIENT
@@ -1010,10 +1010,10 @@ internal partial class OutpostDwellerManager : ISerializableEntity
             // Displace/replace/oust an existing worker if workstation capacity would be exceeded
             if (newWorkstation.AssignedNPCCount >= newWorkstation.MaxAssignedNPCs)
             {
-                var dwellerToDisplace = dwellerInfos.FirstOrDefault(displaced => 
+                var dwellerToDisplace = dwellerInfos.FirstOrDefault(displaced =>
                     displaced.AssignedWorkstationId == newWorkstationId);
 
-                if (dwellerToDisplace != null && 
+                if (dwellerToDisplace != null &&
                     spawnedCharacters.FirstOrDefault(c =>
                         c.Info == dwellerToDisplace.CharacterInfo) is Character displacedCharacter)
                 {
@@ -1135,7 +1135,8 @@ internal partial class OutpostDwellerManager : ISerializableEntity
     /// </summary>
     private static void AssignCrewJobBasedOnSkills(Character character)
     {
-        if (character.Info?.Job == null) {
+        if (character.Info?.Job == null)
+        {
             DebugConsole.ThrowError($"Character {character.DisplayName} is missing a Job!");
             return;
         }
@@ -1151,7 +1152,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
         }
         else
         {
-            // Find all skills tied for the highest level (round using truncation the same way as when displaying the skills, so it's clear for the player which one gets used) 
+            // Find all skills tied for the highest level (round using truncation the same way as when displaying the skills, so it's clear for the player which one gets used)
             int highestLevel = (int)skills.Max(s => s.Level);
             var tiedSkills = skills.Where(s => (int)s.Level == highestLevel);
 

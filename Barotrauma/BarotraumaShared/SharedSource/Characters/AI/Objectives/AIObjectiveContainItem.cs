@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using System;
 using System.Collections.Generic;
@@ -8,7 +8,7 @@ using Microsoft.Xna.Framework;
 
 namespace Barotrauma
 {
-    public class AIObjectiveContainItem: AIObjective
+    public class AIObjectiveContainItem : AIObjective
     {
         public override Identifier Identifier { get; set; } = "contain item".ToIdentifier();
         protected override bool RequireOneHandAvailable => true;

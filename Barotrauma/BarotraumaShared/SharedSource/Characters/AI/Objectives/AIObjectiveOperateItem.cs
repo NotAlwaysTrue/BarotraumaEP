@@ -1,4 +1,4 @@
-﻿using Barotrauma.Items.Components;
+using Barotrauma.Items.Components;
 using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using System;
@@ -55,9 +55,9 @@ namespace Barotrauma
         /// <summary>
         /// Outpost NPCs can spawn more ammo when needed (with an optional cooldown)
         /// </summary>
-        public bool SpawnAmmoIfNotFound => 
-            !character.IsOnPlayerTeam && 
-            Level.IsLoadedOutpost && 
+        public bool SpawnAmmoIfNotFound =>
+            !character.IsOnPlayerTeam &&
+            Level.IsLoadedOutpost &&
             character.TeamID == Level.Loaded.StartOutpost.TeamID;
 
         public double DisableAmmoSpawnsUntil;
@@ -278,14 +278,14 @@ namespace Barotrauma
                 {
                     // If we have an operateTarget, go to that instead of the tool itself
                     Entity goToTarget = operateTarget ?? target.Item;
-                    
+
                     float closeEnoughDistance = 50; // magic number that we also use elsewhere for this purpose
                     if (operateTarget != null && component is RepairTool repairTool)
                     {
                         // For RepairTools with operateTargets, we can calculate the tool's reach
                         closeEnoughDistance = repairTool.CalculateReach(character) * 0.8f;
                     }
-                    
+
                     TryAddSubObjective(ref goToObjective, () => new AIObjectiveGoTo(goToTarget, character, objectiveManager,
                             minimumCloseEnoughDistance: closeEnoughDistance)
                     {

@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.IO;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
@@ -531,7 +531,7 @@ namespace Barotrauma
             Identifier secondaryFaction = location.SecondaryFaction?.Prefab.Identifier ?? Identifier.Empty;
             // Also accept the original owner to allow faction-specific items to be installed in outposts claimed by a player
             Identifier originalFaction = location.OriginalFaction?.Prefab.Identifier ?? Identifier.Empty;
-            return RequiredFactions.Contains(primaryFaction) || RequiredFactions.Contains(secondaryFaction) || RequiredFactions.Contains(originalFaction) || 
+            return RequiredFactions.Contains(primaryFaction) || RequiredFactions.Contains(secondaryFaction) || RequiredFactions.Contains(originalFaction) ||
                     (location.Faction == null && RequiredFactions.Contains("None".ToIdentifier()));
         }
 
@@ -832,7 +832,7 @@ namespace Barotrauma
                     isIslandSpecific: element.GetAttributeBool(nameof(IsIslandSpecific), false),
                     allowAtStart: element.GetAttributeBool(nameof(AllowAtStart), true),
                     allowAtEnd: element.GetAttributeBool(nameof(AllowAtEnd), true))
-            {                
+            {
             }
 
         }
@@ -1463,7 +1463,7 @@ namespace Barotrauma
                         break;
                 }
             }
-            
+
             Size = ConfigElement.GetAttributeVector2(nameof(Size), Size);
 
 #if CLIENT

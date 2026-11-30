@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using HomeAndHarbor.Resources;
@@ -212,7 +212,7 @@ internal class OutpostBuilderUI : IDisposable
             }
             if (outpost.OutpostModules.None())
             {
-                new GUITextBlock(new RectTransform(new Vector2(0.4f, 0.2f), miniMapContainer.RectTransform, Anchor.Center), 
+                new GUITextBlock(new RectTransform(new Vector2(0.4f, 0.2f), miniMapContainer.RectTransform, Anchor.Center),
                    TextManager.Get("outpostbuilderui.cantaddmodules"), textAlignment: Alignment.Center, wrap: true, textColor: GUIStyle.Red);
             }
         }
@@ -361,7 +361,7 @@ internal class OutpostBuilderUI : IDisposable
             if (blueprintSprites.ContainsKey(moduleInfo)) { return; }
             int textureSize = MathHelper.Clamp((int)Math.Max(moduleInfo.Dimensions.X, moduleInfo.Dimensions.Y) / 5, 256, 1024);
 
-            SubmarinePreview.GenerateTexture(moduleInfo, doNotDrawPredicate: DoNotDrawPredicate, new Point(textureSize),onFinished: (SubmarinePreview.SubmarineTexture texture) =>
+            SubmarinePreview.GenerateTexture(moduleInfo, doNotDrawPredicate: DoNotDrawPredicate, new Point(textureSize), onFinished: (SubmarinePreview.SubmarineTexture texture) =>
                                              {
                                                  blueprintSprites[moduleInfo] = texture;
                                              },
@@ -433,7 +433,7 @@ internal class OutpostBuilderUI : IDisposable
         };
 
         minimapScale = Math.Min(
-            parent.Rect.Width / (float)outpost.Borders.Width, 
+            parent.Rect.Width / (float)outpost.Borders.Width,
             parent.Rect.Height / (float)outpost.Borders.Height);
 
         foreach (var module in outpost.OutpostModules)
@@ -446,8 +446,8 @@ internal class OutpostBuilderUI : IDisposable
             Color hullColor = GetHullElementColor(module);
 
             var matchingPurchaseableModule = OutpostBuilder.FindModulePrefab(module);
-            GUIButton hullFrame = new GUIButton(new RectTransform(bounds.Size.Multiply(minimapScale), miniMap.RectTransform) 
-                { RelativeOffset = WorldPosToUI(modulePos) }, style: "ScanLines", color: hullColor)
+            GUIButton hullFrame = new GUIButton(new RectTransform(bounds.Size.Multiply(minimapScale), miniMap.RectTransform)
+            { RelativeOffset = WorldPosToUI(modulePos) }, style: "ScanLines", color: hullColor)
             {
                 OutlineColor = hullColor,
                 HoverColor = Color.Lerp(hullColor, Color.White, 0.5f),
@@ -478,8 +478,8 @@ internal class OutpostBuilderUI : IDisposable
                 {
                     bool removalPending = outpostData.IsRemovalPending(module);
                     component.Color = component.HoverColor = component.SelectedColor = component.PressedColor = component.DisabledColor =
-                        removalPending && selectedModule != module ? 
-                        PendingRemovalHullColor : 
+                        removalPending && selectedModule != module ?
+                        PendingRemovalHullColor :
                         Color.Transparent;
                     component.CanBeFocused = removalPending;
                 }
@@ -491,12 +491,12 @@ internal class OutpostBuilderUI : IDisposable
 
             foreach (var gapInfo in module.AllGaps)
             {
-                bool availableForModulePlacement = 
-                    gapInfo.Gap is { IsDisabled: true } && 
+                bool availableForModulePlacement =
+                    gapInfo.Gap is { IsDisabled: true } &&
                     OutpostBuilder.IsValidGapForModulePlacement(gapInfo.Gap);
 
-                bool inUse = 
-                    gapInfo.Gap == module.ThisGap || 
+                bool inUse =
+                    gapInfo.Gap == module.ThisGap ||
                     gapInfo.Gap == module.PreviousGap ||
                     outpost.OutpostModules.Any(m => m.PreviousGap == gapInfo.Gap) ||
                     outpostData.PendingOutpostModules.Any(m => m.Gap == gapInfo.Gap);
@@ -537,7 +537,7 @@ internal class OutpostBuilderUI : IDisposable
                 }
 
                 // filter out items that don't have any replacements
-                if (OutpostItemSwapUI.GetSwappableItems(it.Prefab).Length == 0)  { continue; }
+                if (OutpostItemSwapUI.GetSwappableItems(it.Prefab).Length == 0) { continue; }
 
                 Vector2 itemWorldPosition = it.WorldRect.Location.ToVector2();
                 Vector2 submarinePosition = outpost.WorldPosition;
@@ -550,7 +550,7 @@ internal class OutpostBuilderUI : IDisposable
                 Point size = new Point(Math.Max(it.Rect.Width, it.Rect.Height));
 
                 GUIFrame poiFrame = new GUIFrame(new RectTransform(size.Multiply(minimapScale), hullFrame.RectTransform, Anchor.Center)
-                                                     { RelativeOffset = Vector2.Divide(itemPos, bounds.Size.ToVector2()) }, style: null)
+                { RelativeOffset = Vector2.Divide(itemPos, bounds.Size.ToVector2()) }, style: null)
                 {
                     Enabled = true,
                     UserData = entity,
@@ -604,7 +604,7 @@ internal class OutpostBuilderUI : IDisposable
                 {
                     DebugConsole.ThrowError(
                         $"Error when creating a preview image of the item {it.Name} on the outpost building UI."
-                        +$" The item was marked as belonging to multiple modules: {module.Name} and {outpost.OutpostModules.FirstOrDefault(m => m != module && m.Entities.Contains(it))?.Name ?? "null"}.");
+                        + $" The item was marked as belonging to multiple modules: {module.Name} and {outpost.OutpostModules.FirstOrDefault(m => m != module && m.Entities.Contains(it))?.Name ?? "null"}.");
                 }
                 else
                 {
@@ -652,12 +652,12 @@ internal class OutpostBuilderUI : IDisposable
             //(yes this is super hairy)
             Vector2 gapToAttachToPos = new Vector2(gapToAttachTo.Rect.X + gapToAttachTo.Rect.Width / 2, gapToAttachTo.Rect.Y - gapToAttachTo.Rect.Height / 2);
             Vector2 thisGapPos = new Vector2(thisGap.Rect.X + thisGap.Rect.Width / 2, thisGap.Rect.Y - thisGap.Rect.Height / 2);
-            Vector2 newModulePos = 
+            Vector2 newModulePos =
                 prevModule.PositionRelativeToSub + prevModule.TemporaryMoveOffset + gapToAttachToPos - thisGapPos +
                 (isHorizontal ? Vector2.UnitX : Vector2.UnitY) * pendingModule.HallwayLength;
 
             GUIButton hullFrame = new GUIButton(new RectTransform(size.Multiply(minimapScale), miniMap.RectTransform, pivot: Pivot.Center)
-                { RelativeOffset = WorldPosToUI(newModulePos) }, style: "ScanLines", color: PendingHullColor)
+            { RelativeOffset = WorldPosToUI(newModulePos) }, style: "ScanLines", color: PendingHullColor)
             {
                 OutlineColor = PendingHullColor,
                 HoverColor = Color.Lerp(PendingHullColor, Color.White, 0.5f),
@@ -789,7 +789,7 @@ internal class OutpostBuilderUI : IDisposable
     private void DrawPendingModuleHallway(SpriteBatch spriteBatch, GUIComponent gapElementThis, PlacedModule.GapInfo? attachedToGap, PurchasableOutpostModulePrefab.GapPositionInfo thisGapInfo)
     {
         if (attachedToGap == null) { return; }
-        PlacedModule.GapInfo? previousGapInfo = miniMapGapElements.FirstOrDefault(g => g.Key == attachedToGap).Key;        
+        PlacedModule.GapInfo? previousGapInfo = miniMapGapElements.FirstOrDefault(g => g.Key == attachedToGap).Key;
         if (previousGapInfo == null) { return; }
 
         if (OutpostGenerator.GetOpposingGapPosition(thisGapInfo.Position) != OutpostGenerator.GetGapPosition(attachedToGap.Gap)) { return; }
@@ -862,7 +862,7 @@ internal class OutpostBuilderUI : IDisposable
             {
                 //keep the size of the button the same regardless of zoom (= regardless of the scale of the minimap)
                 component.RectTransform.LocalScale = new Vector2(
-                    1.0f / component.RectTransform.Parent.Scale.X, 
+                    1.0f / component.RectTransform.Parent.Scale.X,
                     1.0f / component.RectTransform.Parent.Scale.Y);
             },
             Visible = false
@@ -912,7 +912,7 @@ internal class OutpostBuilderUI : IDisposable
             if (PlayerInput.MidButtonDown())
             {
                 ItemSwapUI.ClearSwapUI();
-                dragMiniMapStart = PlayerInput.MousePosition;            
+                dragMiniMapStart = PlayerInput.MousePosition;
             }
 
             if (Math.Abs(PlayerInput.ScrollWheelSpeed) > 0)
@@ -928,7 +928,7 @@ internal class OutpostBuilderUI : IDisposable
             if (miniMap != null)
             {
                 Vector2 size = miniMap.Rect.Size.ToVector2();
-                miniMapOffset += -(newZoom - zoom) * 
+                miniMapOffset += -(newZoom - zoom) *
                     Vector2.Divide(PlayerInput.MousePosition - miniMap.Parent.Rect.Center.ToVector2(), size) * size;
             }
             Zoom = newZoom;
@@ -1102,7 +1102,7 @@ internal class OutpostBuilderUI : IDisposable
 
             Vector2 boundsCenter = (submarineTexture.Bounds.Max + submarineTexture.Bounds.Min) / 2;
             Vector2 offset = -boundsCenter;
-            
+
             spriteBatch.Draw(texture, customComponent.Parent.Rect.Center.ToVector2() - offset * minimapScale * zoom, sourceRectangle: null, blueprintColor,
                 rotation: 0.0f, origin: new Vector2(texture.Width, texture.Height) / 2.0f,
                 scale: new Vector2(scale),
@@ -1292,7 +1292,7 @@ internal class OutpostBuilderUI : IDisposable
                             "outpostbuilderui.cantplaceaboveanother";
                         modulePlacementElement.ToolTip =
                            RichString.Rich($"‖color:gui.red‖{TextManager.Get(errorTextTag)}‖end‖");
-                        if (restrictingModuleElement is { FlashTimer: <= 0.0f})
+                        if (restrictingModuleElement is { FlashTimer: <= 0.0f })
                         {
                             restrictingModuleElement.Flash(GUIStyle.Red);
                         }
@@ -1334,10 +1334,10 @@ internal class OutpostBuilderUI : IDisposable
 
         //cannot move the module if there's no door between the modules (which is the case when modules connect by staircases instead of ladders)
         if (movingModule.PreviousGap.ConnectedDoor == null) { return; }
-        
+
         GUIComponent? movingElement = miniMapModuleElements.GetValueOrDefault(movingModule);
-        if (movingElement == null) { return; } 
-            
+        if (movingElement == null) { return; }
+
         Vector2 moveAmountScreen = PlayerInput.MousePosition - startDragCursorPosition;
         Vector2 moveAmountUI = ScreenPosToUI(moveAmountScreen);
         Vector2 moveAmountWorld = ScreenPosToWorld(moveAmountScreen);
@@ -1429,7 +1429,7 @@ internal class OutpostBuilderUI : IDisposable
             !OutpostBuilder.CanMoveModulesWithoutOverlaps(outpost, modulesToMove, pendingModulesToMove, moveAmountWorld) ||
             pendingModulesToMove.Any(PendingModuleOverlapsWithOtherModules) ||
             modulesToMove.Any(PlacedModuleOverlapsWithPendingModules) ||
-            ModuleElementOverlapsWithOtherModules(movingElement, movingModule.PreviousGap)  ||
+            ModuleElementOverlapsWithOtherModules(movingElement, movingModule.PreviousGap) ||
             modulesToMove.Any(MovedModuleOverlapsWithStationaryHallways) ||
             (moveAmountWorld.Y < 0 && moduleElementsToMove.Any(ModuleElementBelowAirlock)) ||
             moduleElementsToMove.Any(m => ModuleElementAboveRestrictedModule(m, out _));
@@ -1576,7 +1576,7 @@ internal class OutpostBuilderUI : IDisposable
                 ModuleElementOverlapsWithOtherModules(pendingModuleElement, attachedToGap: movingPendingModule.Gap) ||
                 ModuleElementBelowAirlock(pendingModuleElement) ||
                 ModuleElementAboveRestrictedModule(pendingModuleElement, out _);
-            //color modules red if there were overlaps    
+            //color modules red if there were overlaps
             if (startDragElementPositions.TryGetValue(pendingModuleElement, out Vector2 startPos))
             {
                 pendingModuleElement.RectTransform.RelativeOffset = startPos + moveAmountUI;
@@ -1658,7 +1658,7 @@ internal class OutpostBuilderUI : IDisposable
                 outpostModule.PreviousModule != null &&
                 miniMapModuleElements.TryGetValue(outpostModule.PreviousModule, out GUIComponent? prevModuleElement) &&
                 prevModuleElement == moduleElement;
-            if (attachedToOtherModule || otherModuleAttachedToThis) 
+            if (attachedToOtherModule || otherModuleAttachedToThis)
             {
                 //more tolerance for overlaps between adjacent modules, the same way as during outpost generation
                 Vector2 inflateAmount = new Vector2(-OverlapToleranceOnScreen);
@@ -1750,7 +1750,7 @@ internal class OutpostBuilderUI : IDisposable
     }
 
     /// <summary>
-    /// Checks whether uiElementToCheck overlaps with the hallway between moduleElement and attachedGap. 
+    /// Checks whether uiElementToCheck overlaps with the hallway between moduleElement and attachedGap.
     /// </summary>
     private bool HallwayOverlapsWithUIElement(GUIComponent moduleElement, Gap attachedToGap, GUIComponent uiElementToCheck)
     {
@@ -1769,7 +1769,7 @@ internal class OutpostBuilderUI : IDisposable
         {
             int min = (int)Math.Min(gapElement.Rect.Y, moduleElement.Center.Y);
             int max = (int)Math.Max(gapElement.Rect.Y, moduleElement.Center.Y);
-            hallwayRect = new Rectangle(hallwayRect.X, min, hallwayRect.Width, max - min);            
+            hallwayRect = new Rectangle(hallwayRect.X, min, hallwayRect.Width, max - min);
         }
 
         //inflate a bit: the hallway rect here is calculated based on the gaps, but the hallway is actually a bit wider than that
@@ -2088,9 +2088,9 @@ internal class OutpostBuilderUI : IDisposable
             }
 
             var modulePrefab = element.UserData as PurchasableOutpostModulePrefab;
-            if (modulePrefab?.OutpostInfo is not { } outpostInfo) 
-            { 
-                continue; 
+            if (modulePrefab?.OutpostInfo is not { } outpostInfo)
+            {
+                continue;
             }
 
             if (showResearchedOnly is { Selected: true } && !OutpostBuilder.HasRequiredResearch(modulePrefab))
@@ -2180,8 +2180,9 @@ internal class OutpostBuilderUI : IDisposable
                 }
             };
 
-            var previewButton = new GUIFrame(new RectTransform(Vector2.One * 0.2f, previewButtonFrame.RectTransform, anchor: Anchor.BottomRight, 
-                scaleBasis: ScaleBasis.BothHeight) { AbsoluteOffset = new Point((int)(0.03f * outpostPreview.Rect.Height)) }, style: "ExpandButton")
+            var previewButton = new GUIFrame(new RectTransform(Vector2.One * 0.2f, previewButtonFrame.RectTransform, anchor: Anchor.BottomRight,
+                scaleBasis: ScaleBasis.BothHeight)
+            { AbsoluteOffset = new Point((int)(0.03f * outpostPreview.Rect.Height)) }, style: "ExpandButton")
             {
                 Color = Color.White,
                 HoverColor = Color.White,
@@ -2308,7 +2309,7 @@ internal class OutpostBuilderUI : IDisposable
             {
                 frame.ToolTip = TextManager.Get("outpostbuilderui.maxmodulesincategoryreached");
             }
-        }        
+        }
     }
 
     /// <summary>
@@ -2472,8 +2473,8 @@ internal class OutpostBuilderUI : IDisposable
                     //flip y because module coordinates are in world space, and we're creating UI elements in screen space
                     Point offset = (modulePrefab.Bounds.Center - modulePrefab.HullBounds.Center).FlipY();
 
-                    new GUICustomComponent(new RectTransform(Vector2.One, modulePlacementElement.RectTransform, Anchor.Center) 
-                        { RelativeOffset = -offset.ToVector2() }, 
+                    new GUICustomComponent(new RectTransform(Vector2.One, modulePlacementElement.RectTransform, Anchor.Center)
+                    { RelativeOffset = -offset.ToVector2() },
                         onDraw: (sb, customComponent) =>
                         {
                             DrawModule(sb, customComponent, modulePrefab.OutpostInfo);
@@ -2490,7 +2491,7 @@ internal class OutpostBuilderUI : IDisposable
                         gapPos.Y -= gapInfo.Rect.Height / 2;
                         gapPos.Y = -gapPos.Y;
                         GUIButton gapFrame = new GUIButton(new RectTransform(gapInfo.Rect.Size.Multiply(minimapScale), modulePlacementElement.RectTransform, Anchor.Center)
-                            { RelativeOffset = Vector2.Divide(gapPos, modulePrefab.HullBounds.Size.ToVector2()) }, style: "ScanLines", color: color)
+                        { RelativeOffset = Vector2.Divide(gapPos, modulePrefab.HullBounds.Size.ToVector2()) }, style: "ScanLines", color: color)
                         {
                             OutlineColor = color,
                             OutlineThickness = 2,
@@ -2578,7 +2579,7 @@ internal class OutpostBuilderUI : IDisposable
                     if (resource.Hidden) { continue; }
                     int amount = (int)facilityResource.GetAmount(outpostFacilityManager);
                     if (amount == 0) { continue; }
-                    facilityResources.Add(facilityResource, amount);                    
+                    facilityResources.Add(facilityResource, amount);
                 }
             }
             if (facilityResources.Count != 0 || modulePrefab.SwappableItems.Any() || modulePrefab.Workstations.Any() ||
@@ -2587,9 +2588,9 @@ internal class OutpostBuilderUI : IDisposable
                 InsertSpacing();
                 GUITextBlock featuresHeader = new(new RectTransform(Vector2.UnitX, moduleInfoContents.RectTransform), TextManager.Get("OutpostBuilderUI.ModuleFeatures"), GUIStyle.TextColorNormal,
                     style: null, color: sectionHeaderBackgroundColor)
-                    {
-                        Padding = textPadding
-                    };
+                {
+                    Padding = textPadding
+                };
                 featuresHeader.RectTransform.Resize(new Point(featuresHeader.Rect.Width, featuresHeader.Rect.Height + sectionContentSpacing * 2));
 
                 GUIFrame featuresFrame = new(new RectTransform(Vector2.UnitX, moduleInfoContents.RectTransform), style: null, color: sectionContentBackgroundColor);
@@ -2635,9 +2636,9 @@ internal class OutpostBuilderUI : IDisposable
                 InsertSpacing();
                 GUITextBlock requirementsHeader = new(new RectTransform(Vector2.UnitX, moduleInfoContents.RectTransform), TextManager.Get("OutpostBuilderUI.ModuleRequirements"), GUIStyle.TextColorNormal,
                     style: null, color: sectionHeaderBackgroundColor)
-                    {
-                        Padding = textPadding
-                    };
+                {
+                    Padding = textPadding
+                };
                 requirementsHeader.RectTransform.Resize(new Point(requirementsHeader.Rect.Width, requirementsHeader.Rect.Height + sectionContentSpacing * 2));
 
                 GUIFrame requirementsFrame = new(new RectTransform(Vector2.UnitX, moduleInfoContents.RectTransform), style: null, sectionContentBackgroundColor);
@@ -2688,12 +2689,12 @@ internal class OutpostBuilderUI : IDisposable
         if (pendingModule != null)
         {
             InsertSpacing();
-            
-            int totalTimeToBuild = 
+
+            int totalTimeToBuild =
                 pendingModule.ModulePrefab?.TimeStepsToBuild ??
                 //if the prefab is somehow not found, let's assume the current remaining time is the total time to build
                 pendingModule.TimeStepsRemainingToBuild;
-            new GUITextBlock(new RectTransform(new Vector2(1.0f, 0.0f), moduleInfoContents.RectTransform), GetTimeToBuildText(pendingModule), 
+            new GUITextBlock(new RectTransform(new Vector2(1.0f, 0.0f), moduleInfoContents.RectTransform), GetTimeToBuildText(pendingModule),
                 textAlignment: Alignment.Center, textColor: GUIStyle.Red);
             var buttonText = TextManager.Get("OutpostBuilderUI.CancelPendingModule");
             var cancelPendingButton = CreateButton("OutpostBuilderUI.CancelPendingModule", moduleInfoContents);
@@ -2704,7 +2705,7 @@ internal class OutpostBuilderUI : IDisposable
                 recreateMiniMap = true;
                 if (modulePrefab != null)
                 {
-                    UpdateModuleLimitText(modulePrefab.Category);   
+                    UpdateModuleLimitText(modulePrefab.Category);
                 }
                 OutpostManagementUI.Instance?.OutpostOverviewUI?.Refresh();
                 return true;

@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
@@ -124,12 +124,12 @@ namespace Barotrauma.Plugins
         ///     command: "hello|helloworld",
         ///     helpMessage: "Prints 'Hello, World!' to the console.",
         ///     flags: CommandFlags.None,
-        ///     onCommandExecuted: args => DebugConsole.NewMessage("Hello, World!"),        
+        ///     onCommandExecuted: args => DebugConsole.NewMessage("Hello, World!"),
         ///     onCommandExecutedByClient: (client, cursorPos, args) => { GameMain.Server.SendChatMessage($"Hello, {client.Name}!", ChatMessageType.Console); });
         /// </code>
         /// </example>
-        public void RegisterCommand(string command, string helpMessage, CommandFlags flags, 
-            OnCommandExecutedDelegate onCommandExecuted, OnCommandExecutedByClientDelegate? onCommandExecutedByClient = null, 
+        public void RegisterCommand(string command, string helpMessage, CommandFlags flags,
+            OnCommandExecutedDelegate onCommandExecuted, OnCommandExecutedByClientDelegate? onCommandExecutedByClient = null,
             Func<string[][]>? getValidArgs = null);
 
         /// <summary>

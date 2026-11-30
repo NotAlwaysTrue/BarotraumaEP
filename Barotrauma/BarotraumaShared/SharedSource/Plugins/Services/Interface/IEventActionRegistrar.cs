@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace Barotrauma.Plugins
 {
@@ -23,13 +23,13 @@ namespace Barotrauma.Plugins
         /// public class MyEventAction(ScriptedEvent parentEvent, ContentXElement element) : EventAction(parentEvent, element)
         /// {
         ///     private bool isFinished;
-        ///     
+        ///
         ///     public override bool IsFinished(ref string goToLabel)
         ///         => isFinished;
-        ///     
+        ///
         ///     public override void Reset()
         ///         => isFinished = false;
-        ///     
+        ///
         ///     public override void Update(float deltaTime)
         ///     {
         ///         // Do something
@@ -54,13 +54,13 @@ namespace Barotrauma.Plugins
         /// public class MyEventAction(ScriptedEvent parentEvent, ContentXElement element) : EventAction(parentEvent, element)
         /// {
         ///     private bool isFinished;
-        ///     
+        ///
         ///     public override bool IsFinished(ref string goToLabel)
         ///         => isFinished;
-        ///     
+        ///
         ///     public override void Reset()
         ///         => isFinished = false;
-        ///     
+        ///
         ///     public override void Update(float deltaTime)
         ///     {
         ///         // Do something

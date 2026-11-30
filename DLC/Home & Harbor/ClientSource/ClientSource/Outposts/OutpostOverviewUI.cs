@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using Barotrauma;
 using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
@@ -42,9 +42,9 @@ namespace HomeAndHarbor
             this.outpostUi = outpostUi;
             this.campaign = campaign;
 
-            selectedLocation = 
-                currentOutpostData is { IsPlayerOwned: true } ? 
-                    currentLocation : 
+            selectedLocation =
+                currentOutpostData is { IsPlayerOwned: true } ?
+                    currentLocation :
                     PersistentOutpostData.GetOwnedLocations().FirstOrDefault() ?? currentLocation;
             outpostData = PersistentOutpostData.GetPersistentOutpostData(selectedLocation);
 
@@ -478,7 +478,7 @@ namespace HomeAndHarbor
                 }
             };
 
-            GUILayoutGroup lowerResearchLayout  = new GUILayoutGroup(new RectTransform(new Vector2(1f, 0.7f), researchInnerLayout.RectTransform))
+            GUILayoutGroup lowerResearchLayout = new GUILayoutGroup(new RectTransform(new Vector2(1f, 0.7f), researchInnerLayout.RectTransform))
             {
                 Stretch = true,
                 RelativeSpacing = 0.01f

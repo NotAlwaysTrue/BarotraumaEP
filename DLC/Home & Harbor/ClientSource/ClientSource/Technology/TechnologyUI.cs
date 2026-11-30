@@ -1,4 +1,4 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Linq;
@@ -934,7 +934,8 @@ internal sealed class TechnologyUI : IDisposable
         GUITextBlock categoryTitle = new(new RectTransform(Vector2.UnitX, categoryFrame.RectTransform) { AbsoluteOffset = new Point(0, padding.Y / 2) },
                                          name, font: GUIStyle.LargeFont, textAlignment: Alignment.Center);
         return new GUIFrame(new RectTransform(categoryFrame.Rect.Size - new Point(0, categoryTitle.Rect.Height) - padding, categoryFrame.RectTransform,
-                                              Anchor.BottomCenter) { AbsoluteOffset = new Point(0, padding.Y / 2) }, style: null)
+                                              Anchor.BottomCenter)
+        { AbsoluteOffset = new Point(0, padding.Y / 2) }, style: null)
         {
             CanBeFocused = false
         };

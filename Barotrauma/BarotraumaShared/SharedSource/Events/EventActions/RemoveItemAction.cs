@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 
 namespace Barotrauma
@@ -76,8 +76,8 @@ namespace Barotrauma
                     while (removedItems.Count < Amount)
                     {
                         var item = inventory.FindItem(it => 
-                            it != null && 
-                            !removedItems.Contains(it) && 
+                            it != null &&
+                            !removedItems.Contains(it) &&
                             (itemTagsSplit.Count == 0 || it.HasTag(itemTagsSplit)) &&
                             (itemIdentifierSplit.Count == 0 || itemIdentifierSplit.Contains(it.Prefab.Identifier)), recursive: true);
                         if (item == null) { break; }

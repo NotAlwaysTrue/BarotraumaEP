@@ -25,8 +25,8 @@ namespace Barotrauma
         HideInMenus = 2
     }
 
-    public enum SubmarineType 
-    { 
+    public enum SubmarineType
+    {
         Player, Outpost, OutpostModule, Wreck, BeaconStation, AIControlled, Ruin
     }
     public enum SubmarineClass { Undefined, Scout, Attack, Transport }

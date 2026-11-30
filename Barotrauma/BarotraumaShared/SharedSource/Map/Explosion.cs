@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.MapCreatures.Behavior;
 using Barotrauma.Networking;
@@ -450,9 +450,9 @@ namespace Barotrauma
 
                     if (!item.Indestructible)
                     {
-                        float distFactor = 
-                            DistanceFalloff ? 
-                            1.0f - dist / displayRange : 
+                        float distFactor =
+                            DistanceFalloff ?
+                            1.0f - dist / displayRange :
                             1.0f;
                         if (item.Prefab.DamagedByExplosions ||
                             (item.Prefab.DamagedByContainedItemExplosions && item.ContainedItems.Contains(damageSource)))
@@ -491,7 +491,7 @@ namespace Barotrauma
         private static readonly Dictionary<Limb, float> distFactors = new Dictionary<Limb, float>();
         private static readonly Dictionary<Limb, float> damages = new Dictionary<Limb, float>();
         private static readonly List<Affliction> modifiedAfflictions = new List<Affliction>();
-        
+
         private void DamageCharacters(Vector2 worldPosition, Attack attack, float force, Entity damageSource, Character attacker, float range)
         {
             if (range <= 0.0f) { return; }
@@ -671,7 +671,7 @@ namespace Barotrauma
                         }
                     }
 
-                    //sever joints 
+                    //sever joints
                     if (attack.SeverLimbsProbability > 0.0f)
                     {
                         foreach (Limb limb in c.AnimController.Limbs)
@@ -690,7 +690,7 @@ namespace Barotrauma
                     }
                 }
             }
-            
+
             finally
             {
                 currentlyProcessingExplosionCount--;

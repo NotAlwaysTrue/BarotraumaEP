@@ -1,4 +1,4 @@
-﻿using FarseerPhysics;
+using FarseerPhysics;
 using FarseerPhysics.Dynamics;
 using FarseerPhysics.Dynamics.Contacts;
 using Microsoft.Xna.Framework;
@@ -19,7 +19,7 @@ namespace Barotrauma.Items.Components
         private float reload;
 
         private float reloadTimer;
-        
+
         private readonly Attack originalAttack;
         public Attack Attack
         {
@@ -366,12 +366,12 @@ namespace Barotrauma.Items.Components
                 }
                 hitTargets.Add(targetCharacter);
             }
-            else if (f2.Body.UserData is Character targetCharacter && 
+            else if (f2.Body.UserData is Character targetCharacter &&
                     (!targetCharacter.AnimController.SimplePhysicsEnabled || targetCharacter == User))
             {
                 //only allow hitting limbs, not the main collider
-                //otherwise it's difficult to make certain parts of the ragdoll not take hits by making them ignore collisions or melee weapons           
-                return false;                
+                //otherwise it's difficult to make certain parts of the ragdoll not take hits by making them ignore collisions or melee weapons
+                return false;
             }
             else if (!HitOnlyCharacters)
             {

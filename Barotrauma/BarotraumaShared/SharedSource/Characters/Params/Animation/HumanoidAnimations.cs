@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 
 namespace Barotrauma
 {
@@ -44,7 +44,7 @@ namespace Barotrauma
         public override void StoreSnapshot() => StoreSnapshot<HumanCrouchParams>();
     }
 
-    public class HumanSwimFastParams: HumanSwimParams
+    public class HumanSwimFastParams : HumanSwimParams
     {
         public static HumanSwimFastParams GetDefaultAnimParams(Character character) => GetDefaultAnimParams<HumanSwimFastParams>(character, AnimationType.SwimFast);
         public static HumanSwimFastParams GetAnimParams(Character character, Either<string, ContentPath> file, bool throwErrors = true)

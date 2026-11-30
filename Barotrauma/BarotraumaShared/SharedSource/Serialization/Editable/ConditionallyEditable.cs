@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using Barotrauma.Items.Components;
 
@@ -77,7 +77,7 @@ sealed class ConditionallyEditable : Editable
             ConditionType.ReceivesSubmarineImpacts
                 => entity is Item { Prefab.ReceiveSubmarineImpacts: true },
             ConditionType.IsTurret
-                => entity is Item turretItem && turretItem.GetComponent<Turret>() != null,            
+                => entity is Item turretItem && turretItem.GetComponent<Turret>() != null,
             _
                 => false
         };

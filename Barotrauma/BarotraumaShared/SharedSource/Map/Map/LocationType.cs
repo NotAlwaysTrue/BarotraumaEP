@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.IO;
 using Microsoft.Xna.Framework;
 using System;
@@ -262,7 +262,7 @@ namespace Barotrauma
         public int ReplaceKilledCharactersAfter;
 
         /// <summary>
-        /// What percentage of the default population must be alive before killed characters stop 
+        /// What percentage of the default population must be alive before killed characters stop
         /// being replaced and the outpost starts a countdown to being abandoned?
         /// </summary>
         public float InsufficientPopulationThreshold;

@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -127,7 +127,7 @@ namespace Barotrauma
                 }
             }
 
-            return [..builder.OrderBy(static r => r.StartIndex)];
+            return [.. builder.OrderBy(static r => r.StartIndex)];
 
             Range<int> GetTokenPosition(int spanStart, int spanEnd)
             {

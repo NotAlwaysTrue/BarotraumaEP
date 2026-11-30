@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Barotrauma.IO;
 using System.Linq;
@@ -85,7 +85,7 @@ namespace Barotrauma
                 }
                 else if (Level.Loaded.Type == LevelData.LevelType.Outpost)
                 {
-                    if (GameMain.GameSession.RoundDuration < 120.0f && 
+                    if (GameMain.GameSession.RoundDuration < 120.0f &&
                         speaker?.CurrentHull != null &&
                         (GameMain.GameSession.Map?.CurrentLocation?.Reputation == null || GameMain.GameSession.Map?.CurrentLocation?.Reputation?.Value >= 0.0f) &&
                         Character.CharacterList.Any(c => c.TeamID != speaker.TeamID && c.CurrentHull == speaker.CurrentHull)) 
@@ -156,7 +156,7 @@ namespace Barotrauma
                             currentFlags.Add("Hostage".ToIdentifier());
                         }
                     }
-                    if (campaignMode.Map?.CurrentLocation is { IsBelowInsufficientPopulationThreshold: true})
+                    if (campaignMode.Map?.CurrentLocation is { IsBelowInsufficientPopulationThreshold: true })
                     {
                         currentFlags.Add("PopulationLow".ToIdentifier());
                     }

@@ -1,4 +1,4 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using Barotrauma;
 using Microsoft.Xna.Framework;
 
@@ -38,7 +38,7 @@ public class TechnologyTreePrefab : Prefab
         var categoryBuilder = ImmutableArray.CreateBuilder<TechnologyCategory>();
         var tierBuilder = ImmutableArray.CreateBuilder<TechnologyTier>();
         var groupBuilder = ImmutableArray.CreateBuilder<TechnologyPrefabGroup>();
-        var fineTuneBuilder  = ImmutableDictionary.CreateBuilder<Identifier, Vector2>();
+        var fineTuneBuilder = ImmutableDictionary.CreateBuilder<Identifier, Vector2>();
         var preferRightBuilder = ImmutableHashSet.CreateBuilder<Identifier>();
         foreach (ContentXElement subElement in element.Elements())
         {
@@ -95,7 +95,7 @@ public class TechnologyTreePrefab : Prefab
         }
         Categories = categoryBuilder.ToImmutable();
         Tiers = tierBuilder.ToImmutable();
-        Groups  = groupBuilder.ToImmutable();
+        Groups = groupBuilder.ToImmutable();
         FineTuneLineOffsets = fineTuneBuilder.ToImmutable();
         PreferRightLines = preferRightBuilder.ToImmutable();
     }

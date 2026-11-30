@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using System;
 using System.Globalization;
@@ -289,7 +289,7 @@ namespace Barotrauma.Items.Components
 
             float scaledDamageRange = propellerDamage.DamageRange * item.Scale;
 
-            Vector2 propellerWorldPos = item.WorldPosition + GetRotatedVector(PropellerPos, onlyIfRotationAffectsThrustDirection: false) * item.Scale; 
+            Vector2 propellerWorldPos = item.WorldPosition + GetRotatedVector(PropellerPos, onlyIfRotationAffectsThrustDirection: false) * item.Scale;
             float broadRange = Math.Max(scaledDamageRange * 2, 500);
             foreach (Character character in Character.CharacterList)
             {

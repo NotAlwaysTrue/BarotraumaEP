@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.IO;
 using Barotrauma.Items.Components;
 using Barotrauma.Plugins;
@@ -2642,7 +2642,7 @@ namespace Barotrauma.Networking
             {
                 selectedSub = GameMain.NetLobbyScreen.SelectedSub;
                 SubmarineInfo enemySub = GameMain.NetLobbyScreen.SelectedEnemySub ?? GameMain.NetLobbyScreen.SelectedSub;
-                
+
                 // Option throws an exception if the value is null, prevent that
                 if (enemySub != null)
                 {
@@ -2667,7 +2667,7 @@ namespace Barotrauma.Networking
 
             return TryStartGameResult.Success;
         }
-       
+
         private bool CheckIfAnyPerksAreIncompatible(SubmarineInfo team1Sub, SubmarineInfo team2Sub, GameModePreset preset, out PerkCollection incompatiblePerks)
         {
             var incompatibleTeam1Perks = ImmutableArray.CreateBuilder<DisembarkPerkPrefab>();
@@ -3811,13 +3811,13 @@ namespace Barotrauma.Networking
             serverPeer.Disconnect(client.Connection, peerDisconnectPacket);
 
             KarmaManager.OnClientDisconnected(client);
-            
+
             // Notify plugins that the client has disconnected
             foreach (var clientDisconnected in PluginData.GetHooks<PluginClientDisconnectedDelegate>())
             {
                 clientDisconnected(client);
             }
-            
+
             // A player disconnecting might impact PvP team assignments if still in the lobby
             if (!GameStarted)
             {

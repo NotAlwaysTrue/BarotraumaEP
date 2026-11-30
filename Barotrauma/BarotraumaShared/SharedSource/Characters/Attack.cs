@@ -1,4 +1,4 @@
-﻿using Barotrauma.Items.Components;
+using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -58,7 +58,7 @@ namespace Barotrauma
         /// </summary>
         PursueIfCanAttack,
         /// <summary>
-        /// The character pursues the target until the <see cref="Attack.CoolDown"/> has passed. 
+        /// The character pursues the target until the <see cref="Attack.CoolDown"/> has passed.
         /// </summary>
         Pursue,
         /// <summary>
@@ -236,7 +236,7 @@ namespace Barotrauma
 
         [Serialize(0.0f, IsPropertySaveable.Yes, description: "The absolute minimum distance to the target for the attack to be available for AI. Only valid for ranged attacks. Useful for preventing the attack to be used too close to the target."), Editable(MinValueFloat = 0.0f, MaxValueFloat = 10000.0f)]
         public float MinRange { get; private set; }
-        
+
         [Serialize(100.0f, IsPropertySaveable.Yes, description: "The preferred minimum distance to the target. Only valid for ranged attacks. Useful for prioritizing other attacks when too close to the target, without entirely disallowing it."), Editable(MinValueFloat = 0.0f, MaxValueFloat = 10000.0f)]
         public float MinPreferredRange { get; private set; }
 
@@ -431,7 +431,7 @@ namespace Barotrauma
 
         [Serialize(0.0f, IsPropertySaveable.Yes, description: "Used by enemy AI to determine the priority when selecting attacks. When random attacks are disabled on the character it is multiplied with distance to determine the which attack to use. Only attacks that are currently valid are taken into consideration when making the decision."), Editable(MinValueFloat = 0.0f, MaxValueFloat = 100.0f)]
         public float Priority { get; private set; }
-        
+
         [Serialize(false, IsPropertySaveable.Yes, description: "When enabled, the priority calculation ignores the distance to the target."), Editable]
         public bool PriorityIgnoresDistance { get; set; }
 
