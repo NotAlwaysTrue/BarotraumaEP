@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using System.Diagnostics.CodeAnalysis;
 using System.Xml.Linq;
 
@@ -8,7 +8,7 @@ namespace HomeAndHarbor;
 /// We use a reference to a location (index of it in the map) to handle locations
 /// in log entries, this is because we can't properly resolve the map index
 /// at the time of loading from a save file.
-/// 
+///
 /// (Map loads location, location loads economy logs, logs can't access map because map is still loading)
 /// </summary>
 internal readonly record struct LogLocationReference(int index)
@@ -42,7 +42,7 @@ internal readonly record struct LogLocationReference(int index)
         => new LogLocationReference(location?.LocationIndex ?? -1);
 }
 
-internal abstract class EconomyLogEntry( Identifier resourceIdentifier, float change, LogLocationReference relatedLocationRef, Identifier relatedResource, float relatedResourceAmount)
+internal abstract class EconomyLogEntry(Identifier resourceIdentifier, float change, LogLocationReference relatedLocationRef, Identifier relatedResource, float relatedResourceAmount)
 {
     protected readonly Identifier resourceIdentifier = resourceIdentifier;
 

@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -1283,14 +1283,14 @@ namespace Barotrauma
         /// Returns all child elements that match the name using the provided comparison method.
         /// </summary>
         public static IEnumerable<XElement> GetChildElements(this XContainer container, string name, StringComparison comparisonMethod = StringComparison.OrdinalIgnoreCase) => container.Elements().Where(e => e.Name.ToString().Equals(name, comparisonMethod));
-        
+
         public static IEnumerable<XElement> GetChildElements(this XContainer container, params string[] names) => names.SelectMany(name => container.GetChildElements(name));
-        
+
         /// <summary>
         /// Returns all child elements, including grandchildren, that match the name using the provided comparison method.
         /// </summary>
         public static IEnumerable<XElement> GetAllChildElements(this XContainer container, string name, StringComparison comparisonMethod = StringComparison.OrdinalIgnoreCase) => container.Descendants().Where(e => e.Name.ToString().Equals(name, comparisonMethod));
-        
+
         public static IEnumerable<XElement> GetAllChildElements(this XContainer container, params string[] names) => names.SelectMany(name => container.GetAllChildElements(name));
 
         public static bool ComesAfter(this XElement element, XElement other)

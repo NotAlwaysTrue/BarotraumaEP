@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using FarseerPhysics;
 using FarseerPhysics.Dynamics;
 using Microsoft.Xna.Framework;
@@ -207,11 +207,11 @@ namespace Barotrauma
         private bool isPhysEnabled = true;
 
         /// <summary>
-        /// Determines whether this physics body is enabled. Disabled bodies aren't visible and their 
+        /// Determines whether this physics body is enabled. Disabled bodies aren't visible and their
         /// physics don't update. (for example, when an item is in an inventory)
         /// </summary>
         /// <remarks>
-        /// If <see cref="PhysEnabled"/> is <see langword="false"/>, enabling this body will only make 
+        /// If <see cref="PhysEnabled"/> is <see langword="false"/>, enabling this body will only make
         /// this body visible, the physics simulation will remain disabled.
         /// </remarks>
         public bool Enabled
@@ -223,9 +223,9 @@ namespace Barotrauma
                 isEnabled = value;
                 try
                 {
-                    FarseerBody.Enabled = isEnabled && isPhysEnabled; 
-                    AddOrRemoveToActiveBodyList();                    
-                }                
+                    FarseerBody.Enabled = isEnabled && isPhysEnabled;
+                    AddOrRemoveToActiveBodyList();
+                }
                 catch (Exception e)
                 {
                     DebugConsole.ThrowError("Exception in PhysicsBody.Enabled = " + value + " (" + isPhysEnabled + ")", e);
@@ -262,7 +262,7 @@ namespace Barotrauma
 
 
         /// <summary>
-        /// Determines if physics simulation is enabled on this body. The body can still be <see cref="Enabled"/> (visible), 
+        /// Determines if physics simulation is enabled on this body. The body can still be <see cref="Enabled"/> (visible),
         /// for example when the item is being held by a character.
         /// </summary>
         public bool PhysEnabled
@@ -360,8 +360,8 @@ namespace Barotrauma
         public BodyType BodyType
         {
             get { return FarseerBody.BodyType; }
-            set 
-            { 
+            set
+            {
                 if (FarseerBody.BodyType == value) { return; }
                 FarseerBody.BodyType = value;
                 AddOrRemoveToActiveBodyList();
@@ -422,7 +422,7 @@ namespace Barotrauma
             density = Math.Max(density, MinDensity);
             CreateBody(width, height, radius, density, bodyType, collisionCategory, collidesWith, findNewContacts);
             LastSentPosition = FarseerBody.Position;
-            list.Add(this); 
+            list.Add(this);
             AddOrRemoveToActiveBodyList();
         }
 
@@ -574,7 +574,7 @@ namespace Barotrauma
                 if (!activeBodyList.Contains(this))
                 {
                     activeBodyList.Add(this);
-                }              
+                }
             }
             else
             {

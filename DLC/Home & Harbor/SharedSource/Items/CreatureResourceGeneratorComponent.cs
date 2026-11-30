@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
@@ -19,7 +19,7 @@ namespace HomeAndHarbor
             public readonly Identifier SpeciesName;
 
             /// <summary>
-            /// Required resource by the creature to be able to produce resources, if they don't meet the 
+            /// Required resource by the creature to be able to produce resources, if they don't meet the
             /// required amount they will halt production and eventually die.
             /// </summary>
             public readonly Identifier RequiredResource;
@@ -29,20 +29,20 @@ namespace HomeAndHarbor
             public readonly int GrowsAfterWorldSteps;
 
             /// <summary>
-            /// The probability of a reproduction occurring during a world step. If multiple world steps have 
-            /// passed, the probabilities are compounded into a single accumulated chance. This accumulated 
-            /// chance persists until reproduction succeeds, causing creatures that have waited longer to become 
+            /// The probability of a reproduction occurring during a world step. If multiple world steps have
+            /// passed, the probabilities are compounded into a single accumulated chance. This accumulated
+            /// chance persists until reproduction succeeds, causing creatures that have waited longer to become
             /// progressively more likely to reproduce.
             /// </summary>
             public readonly float ReproductionChance;
             /// <summary>
-            /// The minimum number of world steps that must pass before creatures become eligible to reproduce. 
-            /// After this threshold is reached, each additional world step increases the accumulated reproduction 
+            /// The minimum number of world steps that must pass before creatures become eligible to reproduce.
+            /// After this threshold is reached, each additional world step increases the accumulated reproduction
             /// chance until reproduction succeeds, at which point the world step timer is reset.
             /// </summary>
             public readonly int MinWorldStepsToReproduce;
             /// <summary>
-            /// The minimum number of creatures required to form a reproduction group. For example, a value of 2 
+            /// The minimum number of creatures required to form a reproduction group. For example, a value of 2
             /// means that 8 creatures form 4 independent groups, each of which rolls for reproduction separately.
             /// </summary>
             public readonly int MinCreaturesToReproduce;
@@ -80,7 +80,7 @@ namespace HomeAndHarbor
         public float ChanceToRandomlyAttackFencePerSecond { get; private set; }
 
         [Serialize(60f, IsPropertySaveable.No, "Time in seconds in which this item will drop the food inside the inventory to feed the creatures.")]
-        public float FeedDelay { get; private set; }        
+        public float FeedDelay { get; private set; }
 
         [Serialize(0.25f, IsPropertySaveable.No, "Percentage of creatures that get killed every world step when they are starving.")]
         public float KillPercentageWhenStarvingPerWorldStep { get; private set; }
@@ -215,8 +215,8 @@ namespace HomeAndHarbor
             {
                 // Make creatures subtract their required resources
                 ResourceGenerator.ProducedResourcesList.Add(new ProducedResource(
-                    Identifier: resource, 
-                    Amount: -amount, 
+                    Identifier: resource,
+                    Amount: -amount,
                     AmountAtMinSkill: null,
                     AmountAtMaxSkill: null,
                     ItemResourceAddedItems: [],
@@ -231,9 +231,9 @@ namespace HomeAndHarbor
         float feedTimer = 0f;
         private void FeedCreatures()
         {
-            if (feedTimer > 0) 
-            { 
-                return; 
+            if (feedTimer > 0)
+            {
+                return;
             }
 
             feedTimer = FeedDelay;
@@ -359,9 +359,9 @@ namespace HomeAndHarbor
                         // Accumulate the chance through out the world step difference, note that this doesn't take in account the
                         // possibility of there being more than one reproduction in these world steps. This is by design to prevent
                         // overwhelming the player by spawning too many creatures at the same time if they leave the outpost for too long
-                        float accumulatedChance = 
+                        float accumulatedChance =
                             ToolBox.CompoundPercentage(
-                                percentagePerStep: creatureGenerator.ReproductionChance, 
+                                percentagePerStep: creatureGenerator.ReproductionChance,
                                 steps: worldStepDifference);
 
                         if (Random.Shared.NextSingle() > accumulatedChance)
@@ -512,12 +512,12 @@ namespace HomeAndHarbor
                     if (character.AIController is EnemyAIController enemyAI)
                     {
                         Character? badCharacter = charactersInPen.FirstOrDefault(
-                            c => 
-                            !character.IsFriendly(c) && 
+                            c =>
+                            !character.IsFriendly(c) &&
                             // Always ignore humans, NPCs are too prone to accidentally entering pens
                             !c.IsHuman);
 
-                        if (character.LastDamage.Damage > 0 && 
+                        if (character.LastDamage.Damage > 0 &&
                             (Timing.TotalTime - character.LastDamageTime) < 5f &&
                             character.LastAttacker is Character damageSourceCharacter)
                         {
@@ -572,8 +572,8 @@ namespace HomeAndHarbor
             refreshTimer -= deltaTime;
             feedTimer -= deltaTime;
 
-            if (item.Submarine is not { Info.IsOutpost: true } || 
-                Item.CurrentHull == null || 
+            if (item.Submarine is not { Info.IsOutpost: true } ||
+                Item.CurrentHull == null ||
                 (item.GetComponent<Holdable>() is { } holdable && !holdable.IsAttached))
             {
                 ResourceGenerator.IsActive = false;
@@ -640,9 +640,9 @@ namespace HomeAndHarbor
             }
 
             if (CreaturesInPen.Where(c => c.IsPet)
-                .Any(c => 
-                    c.AIController is EnemyAIController enemyController && 
-                    enemyController.PetBehavior != null && 
+                .Any(c =>
+                    c.AIController is EnemyAIController enemyController &&
+                    enemyController.PetBehavior != null &&
                     enemyController.PetBehavior.Happiness < enemyController.PetBehavior.UnhappyThreshold))
             {
                 return true;

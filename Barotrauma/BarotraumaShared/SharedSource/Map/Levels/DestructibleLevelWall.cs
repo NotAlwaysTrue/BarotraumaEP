@@ -1,4 +1,4 @@
-﻿using FarseerPhysics;
+using FarseerPhysics;
 using FarseerPhysics.Dynamics;
 using Microsoft.Xna.Framework;
 using System.Collections.Generic;
@@ -7,7 +7,7 @@ using Voronoi2;
 
 namespace Barotrauma
 {
-    public partial class DestructibleLevelWall : LevelWall, IDamageable 
+    public partial class DestructibleLevelWall : LevelWall, IDamageable
     {
         public bool NetworkUpdatePending;
 

@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using FarseerPhysics;
 using FarseerPhysics.Dynamics;
@@ -74,7 +74,7 @@ namespace Barotrauma.Items.Components
             get;
             set;
         }
-        
+
         [Serialize(200.0f, IsPropertySaveable.No, description: "At which distance the pull forces stop being applied?")]
         public float MinPullDistance
         {
@@ -427,7 +427,7 @@ namespace Barotrauma.Items.Components
                         }
                     }
                 }
-                
+
 
                 if (Math.Abs(TargetPullForce) > 0.001f && user is not { IsRagdolled: true})
                 {

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -58,7 +58,7 @@ namespace Barotrauma
         public virtual void ShowStartMessage() { }
 
         public virtual void AddExtraMissions(LevelData levelData) { }
-        
+
         public void AddToGUIUpdateList()
         {
 #if CLIENT

@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Plugins;
 using Microsoft.Xna.Framework;
@@ -190,7 +190,7 @@ namespace Barotrauma
                         //npcs are allowed to operate items in player-owned outposts
                         if (character.Info.TeamID == CharacterTeamType.FriendlyNPC && Level.IsLoadedTeam1Outpost)
                         {
-                            item ??= 
+                            item ??=
                                 orderPrefab
                                     .GetMatchingItems(character.Submarine, mustBelongToPlayerSubOrOutpost: false, requiredTeam: CharacterTeamType.Team1, interactableFor: character)?
                                     .GetRandomUnsynced(it => it.Submarine.Info.IsOutpost);
@@ -216,9 +216,9 @@ namespace Barotrauma
                         AddObjective(objective, delay: Rand.Value() / 2);
                         objectiveCount++;
                     }
-                }       
+                }
             }
-   
+
             _waitTimer = Math.Max(_waitTimer, Rand.Range(0.5f, 1f) * objectiveCount);
         }
 

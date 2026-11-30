@@ -1,4 +1,4 @@
-﻿using System.Diagnostics.CodeAnalysis;
+using System.Diagnostics.CodeAnalysis;
 using Barotrauma;
 
 namespace HomeAndHarbor
@@ -109,7 +109,7 @@ namespace HomeAndHarbor
                                                                                            .ToDictionary(static g => g.Key, static g => g.ToArray());
 
                 int rowsInThisTier = prefabsInTier.SelectMany(static p => p.Value).Max(p => tier.GetRow(p));
-                maxTierCounts[tier]  = rowsInThisTier + 1;
+                maxTierCounts[tier] = rowsInThisTier + 1;
                 foreach (var (categoryIdentifier, prefabs) in prefabsInTier)
                 {
                     TechnologyCategory category = tree.Categories.First(c => c.Identifier == categoryIdentifier);

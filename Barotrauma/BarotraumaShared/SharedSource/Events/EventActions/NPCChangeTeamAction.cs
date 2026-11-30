@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -73,7 +73,7 @@ namespace Barotrauma
                         else
                         {
                             DebugConsole.AddWarning($"Attempted to change the team of a character ({npc.Name}) that doesn't have Character Info. Can't add to the crew.");
-                        } 
+                        }
                     }
                     else if (RemoveFromCrew && npc.TeamID is CharacterTeamType.Team1 or CharacterTeamType.Team2)
                     {
@@ -86,7 +86,7 @@ namespace Barotrauma
                         {
                             DebugConsole.AddWarning($"Attempted to change the team of a character ({npc.Name}) that doesn't have Character Info. Can't remove from the crew.");
                         }
-                    }   
+                    }
                 }
             }
             isFinished = true;

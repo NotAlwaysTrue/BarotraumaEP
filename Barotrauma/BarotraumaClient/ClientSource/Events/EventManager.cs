@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
@@ -725,7 +725,7 @@ namespace Barotrauma
                                 if (unlockedMission != null && serverMissionIndexInLocation != clientMissionIndexInLocation)
                                 {
                                     DebugConsole.ThrowError(
-                                        $"Potential error when unlocking mission {prefab.Identifier} in location {location.DisplayName}:"+
+                                        $"Potential error when unlocking mission {prefab.Identifier} in location {location.DisplayName}:" +
                                         $" Client index in location: {clientMissionIndexInLocation}, server index: {serverMissionIndexInLocation}. This may cause issues with selecting missions.");
                                 }
                             }

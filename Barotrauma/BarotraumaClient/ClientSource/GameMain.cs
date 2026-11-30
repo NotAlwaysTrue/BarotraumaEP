@@ -51,7 +51,7 @@ namespace Barotrauma
 
         public static GameScreen GameScreen;
         public static MainMenuScreen MainMenuScreen;
-        
+
         public static CrashInfoScreen CrashInfoScreen;
 
         public static NetLobbyScreen NetLobbyScreen;
@@ -595,7 +595,7 @@ namespace Barotrauma
             TitleScreen.LoadState = 80.0f;
 
             MainMenuScreen          = new MainMenuScreen(this);
-            CrashInfoScreen             = new CrashInfoScreen();
+            CrashInfoScreen = new CrashInfoScreen();
             ServerListScreen        = new ServerListScreen();
 
             TitleScreen.LoadState = 85.0f;
@@ -951,7 +951,7 @@ namespace Barotrauma
                                 Character.Controlled.SelectedItem.ActiveHUDs.Any(ic => ic.GuiFrame != null) ||
                                 ((Character.Controlled.ViewTarget as Item)?.Prefab?.FocusOnSelected ?? false);
                         }
-                        
+
                         static bool CheckIfPluginHandledEscapeKey()
                         {
                             foreach (var escKeyHook in PluginData.GetHooks<PluginHandleEscapeKeyDelegate>())

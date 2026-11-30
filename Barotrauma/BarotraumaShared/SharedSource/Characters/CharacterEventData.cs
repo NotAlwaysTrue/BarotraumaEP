@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -57,7 +57,7 @@ namespace Barotrauma
             public EventType EventType => EventType.Control;
             public readonly Client Owner;
             public readonly Character PreviousCharacter;
-            
+
             public ControlEventData(Client owner, Character previousCharacter)
             {
                 Owner = owner;

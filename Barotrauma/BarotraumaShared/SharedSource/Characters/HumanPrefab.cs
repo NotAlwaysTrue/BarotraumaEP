@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using System.Collections.Generic;
@@ -108,7 +108,7 @@ namespace Barotrauma
         public CampaignMode.InteractionType CampaignInteractionType { get; protected set; }
 
         private readonly List<Identifier> storeIdentifiers = [];
-        
+
         [Serialize("", IsPropertySaveable.No, description: "Store identifier(s) for this merchant NPC. Supports multiple identifiers separated by a semicolon. Merchants with the same combination of identifiers share the same store. If not set, defaults to the character's own identifier.")]
         public string StoreIdentifier
         {

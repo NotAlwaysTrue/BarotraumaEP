@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using Barotrauma.Particles;
@@ -27,10 +27,10 @@ public partial class InfestableVentComponent
         if (infestationSprite == null) { return; }
 
         infestationSprite.Draw(spriteBatch,
-            pos: Item.DrawPosition.FlipY() + damageShakeOffset, 
-            color: Color.White * 1f, 
-            rotate: 0f, 
-            scale: (InfestationProgress + 0.3f) * 0.4f, 
+            pos: Item.DrawPosition.FlipY() + damageShakeOffset,
+            color: Color.White * 1f,
+            rotate: 0f,
+            scale: (InfestationProgress + 0.3f) * 0.4f,
             depth: itemDepth - 0.01f);
     }
 

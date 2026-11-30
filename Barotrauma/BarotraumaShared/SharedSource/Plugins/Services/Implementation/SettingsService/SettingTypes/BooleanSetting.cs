@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
@@ -12,9 +12,9 @@ namespace Barotrauma.Plugins
         public LocalizedString Label { get; set; }
         public LocalizedString? ToolTip { get; set; }
 
-    #if CLIENT
+#if CLIENT
         protected GUITickBox? TickBox;
-    #endif
+#endif
 
         public BooleanSetting(Identifier identifier, bool defaultValue, LocalizedString label) : base(identifier, defaultValue)
         {
@@ -41,7 +41,7 @@ namespace Barotrauma.Plugins
             Value = readMessage.ReadBoolean();
         }
 
-    #if CLIENT
+#if CLIENT
         public override void CreateUI()
         {
             MainUI = new GUIFrame(new RectTransform((1.0f, 0.07f), null), style: null);
@@ -56,7 +56,7 @@ namespace Barotrauma.Plugins
                 }
             };
 
-            TickBox.OnAddedToGUIUpdateList = tickBox => 
+            TickBox.OnAddedToGUIUpdateList = tickBox =>
             {
                 TickBox.Selected = PendingValue;
                 TickBox.Enabled = CanClientEdit;
@@ -67,7 +67,7 @@ namespace Barotrauma.Plugins
                 TickBox.ToolTip = ToolTip;
             }
         }
-    #endif
- 
+#endif
+
     }
 }

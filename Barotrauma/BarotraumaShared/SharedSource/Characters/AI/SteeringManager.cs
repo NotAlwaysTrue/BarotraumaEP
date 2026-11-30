@@ -1,4 +1,4 @@
-﻿using FarseerPhysics.Common;
+using FarseerPhysics.Common;
 using FarseerPhysics.Dynamics;
 using Microsoft.Xna.Framework;
 using System;
@@ -57,7 +57,7 @@ namespace Barotrauma
         }
 
         /// <summary>
-        /// Steer away from any obstacles in the direction the character is heading in. 
+        /// Steer away from any obstacles in the direction the character is heading in.
         /// Can be used to make the character go around obstacles (although not very reliably, as there's no proper pathfinding involved here).
         /// </summary>
         /// <param name="lookAheadDistance">How far ahead the character we look for obstacles? In sim units.</param>

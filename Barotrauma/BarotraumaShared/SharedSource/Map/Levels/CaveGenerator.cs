@@ -1,4 +1,4 @@
-﻿using FarseerPhysics;
+using FarseerPhysics;
 using FarseerPhysics.Collision.Shapes;
 using FarseerPhysics.Common;
 using FarseerPhysics.Dynamics;
@@ -183,7 +183,7 @@ namespace Barotrauma
                     if (adjacentCell == null) { continue; }
                     double dist = MathUtils.Distance(adjacentCell.Site.Coord.X, adjacentCell.Site.Coord.Y, targetCells[currentTargetIndex].Site.Coord.X, targetCells[currentTargetIndex].Site.Coord.Y);
                     dist += MathUtils.Distance(adjacentCell.Site.Coord.X, adjacentCell.Site.Coord.Y, currentCell.Site.Coord.X, currentCell.Site.Coord.Y) * 0.5f;
-                      
+
                     //disfavor cells the path has already gone through, prevents it from getting stuck going back and forth between cells
                     //(e.g. 2 cells with almost overlapping sites: moving between them could otherwise always be "cheaper" than moving towards the target)
                     dist *= 1 + visitCounts.GetValueOrDefault(adjacentCell);

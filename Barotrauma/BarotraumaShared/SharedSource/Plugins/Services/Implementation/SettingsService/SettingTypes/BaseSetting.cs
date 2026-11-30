@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
@@ -30,7 +30,7 @@ namespace Barotrauma.Plugins
         public bool IsDirty { get; set; }
         public bool ShowInUI { get; set; }
         public bool HasPendingChanges => !PendingValue.Equals(Value);
-        public SettingIsAllowedToSetDelegate IsAllowedToSet { get; set; } = 
+        public SettingIsAllowedToSetDelegate IsAllowedToSet { get; set; } =
             (ISetting setting, Client? client) => setting.SyncMode != SettingSyncMode.ServerAuthority || client == null;
 
         private T value = default!;

@@ -119,13 +119,13 @@ namespace Barotrauma
 
         public PathFinder(List<WayPoint> wayPoints, bool isCharacter)
         {
-            var filtered = 
-                isCharacter ? 
+            var filtered =
+                isCharacter ?
                     //characters should be able to use all waypoints
-                    wayPoints : 
+                    wayPoints :
                     //non-characters (in practice, subs) can only use waypoints not belonging to a sub, or the waypoints outside static submarines
-                    wayPoints.FindAll(w => w.Submarine == null || (w.CurrentHull == null && w.Submarine.SubBody is { Body.BodyType: BodyType.Static }));    
-            
+                    wayPoints.FindAll(w => w.Submarine == null || (w.CurrentHull == null && w.Submarine.SubBody is { Body.BodyType: BodyType.Static }));
+
             nodes = PathNode.GenerateNodes(filtered, removeOrphans: true);
             foreach (WayPoint wp in wayPoints)
             {
@@ -196,7 +196,7 @@ namespace Barotrauma
 
             //how high above the target waypoint needs to be for it to be considered so high it's hard to get to without ladders/stairs
             float wayPointHeightToPrioritizeLaddersAndStairs = ConvertUnits.ToSimUnits(WayPoint.WayPointHeightFromFloor * 1.5f);
-            
+
             // When considering for a swimmer (not autopilot) swimming outside, consider waypoints outside submarines like they were level waypoints
             bool includeOutsideSubWaypoints = isCharacter && hostSub == null;
             bool IsInsideSubmarine(PathNode node) => node.Waypoint.Submarine != null && (!includeOutsideSubWaypoints || node.Waypoint.CurrentHull != null);
@@ -382,7 +382,7 @@ namespace Barotrauma
                 if (node.TempDistance < 1.0f)
                 {
                     bool nodeInsideSubmarine = IsInsideSubmarine(node);
-                    if (IsValidEndNode(node) && 
+                    if (IsValidEndNode(node) &&
                         //don't choose outside nodes when inside or vice versa unless that's the last resort
                         InsideSubmarine == nodeInsideSubmarine)
                     {
@@ -448,7 +448,7 @@ namespace Barotrauma
                     if (body != null)
                     {
                         if (body.UserData is Submarine) { return false; }
-                        if (body.UserData is Structure s) 
+                        if (body.UserData is Structure s)
                         {
                             if (s.StairDirection != Direction.None)
                             {
@@ -464,9 +464,9 @@ namespace Barotrauma
                                 }
                             }
                             if (!s.IsPlatform)
-                            { 
-                                return false; 
-                            }                           
+                            {
+                                return false;
+                            }
                         }
                         if (body.UserData is Voronoi2.VoronoiCell) { return false; }
                         if (body.UserData is Item && body.FixtureList[0].CollisionCategories.HasFlag(Physics.CollisionWall)) { return false; }
@@ -524,8 +524,8 @@ namespace Barotrauma
                         //a node that hasn't been searched yet
                         case 0:
                         {
-                            // Note: TempPosition rather than Position (which would be local to the sub if they have one)
-                            nextNode.H = Vector2.Distance(nextNode.TempPosition, end.TempPosition);
+                                // Note: TempPosition rather than Position (which would be local to the sub if they have one)
+                                nextNode.H = Vector2.Distance(nextNode.TempPosition, end.TempPosition);
                             float cost = CalculateNodeCost();
                             if (cost < float.PositiveInfinity)
                             {

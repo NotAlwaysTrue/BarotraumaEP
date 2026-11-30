@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
@@ -48,7 +48,7 @@ namespace Barotrauma
         }
 
         private NavigationStates navigationState = NavigationStates.Stationary;
-        public NavigationStates NavigationState 
+        public NavigationStates NavigationState
         {
             get => navigationState;
             private set
@@ -60,7 +60,7 @@ namespace Barotrauma
                 }
             }
         }
-        
+
         public bool AllowPatrolling = true;
         public bool AllowRamming = true;
 
@@ -78,7 +78,7 @@ namespace Barotrauma
         private const float BoardingCooldown = 120.0f;
 
         /// <summary>
-        /// Timer for launching the boarding pod once in position. If launching the pod takes too long for whatever reason (bot can't find a pod or load it into a loader?), 
+        /// Timer for launching the boarding pod once in position. If launching the pod takes too long for whatever reason (bot can't find a pod or load it into a loader?),
         /// the boarding attempt is aborted.
         /// </summary>
         private float boardingPodLaunchTimer;
@@ -156,7 +156,7 @@ namespace Barotrauma
                 Enabled = false;
             }
         }
-        
+
         public void InitializeShipCommandManager(IEnumerable<Submarine> potentialEnemySubmarine, IEnumerable<Character> crew)
         {
             if (TargetSubmarines.Any())
@@ -201,7 +201,7 @@ namespace Barotrauma
 
             boardingPodLaunchers.Clear();
             boardingPodLaunchers.AddRange(CommandedSubmarine.GetItems(alsoFromConnectedSubs: true).FindAll(i => i.HasTag(BoardingPodLauncherTag) && !i.NonInteractable && !i.HasTag(Tags.Hardpoint))
-                .Select(it => it.GetComponent<Turret>()).NotNull());            
+                .Select(it => it.GetComponent<Turret>()).NotNull());
 
             //up to half of the crew can be assigned to fixing leaks
             int fixLeaksOrderCount = Math.Max(crew.Count() / 2, 2);
@@ -225,7 +225,7 @@ namespace Barotrauma
             shipGlobalIssues.Add(shipGlobalIssueRepairSystems);
             Enabled = true;
         }
-        
+
         public void Update(Character character, float deltaTime)
         {
             if (!Enabled) { return; }
@@ -267,7 +267,7 @@ namespace Barotrauma
 
         private AICharacter ChooseNewCommander()
         {
-            var validCharacters = crew.Where(c => !c.IsIncapacitated && !c.Removed  && c is AICharacter).Cast<AICharacter>();
+            var validCharacters = crew.Where(c => !c.IsIncapacitated && !c.Removed && c is AICharacter).Cast<AICharacter>();
             if (validCharacters.None()) { return null; }
 
             return
@@ -315,7 +315,7 @@ namespace Barotrauma
                     }
                 }
             }
-            initialAmmoChecked = true;            
+            initialAmmoChecked = true;
         }
 
         private void UpdateNavigation(float deltaTime)
@@ -475,7 +475,7 @@ namespace Barotrauma
             {
                 StopRamming();
                 NavigationState = NavigationStates.Stationary;
-            }            
+            }
         }
 
 
@@ -597,7 +597,7 @@ namespace Barotrauma
                 return;
             }
 
-            currentPendingBoarders.AddRange(availableBoarders.OrderByDescending(c => c.GetSkillLevel(Tags.WeaponsSkill)).Take(boarderCount));    
+            currentPendingBoarders.AddRange(availableBoarders.OrderByDescending(c => c.GetSkillLevel(Tags.WeaponsSkill)).Take(boarderCount));
             foreach (var boarder in currentPendingBoarders)
             {
                 if (boarder.AIController is HumanAIController humanAi)
@@ -629,9 +629,9 @@ namespace Barotrauma
 
         private void UpdateNavigateToBoardingPodFiringPosition(float deltaTime)
         {
-            if (currentFiringPosition == null || 
+            if (currentFiringPosition == null ||
                 Vector2.DistanceSquared(currentFiringPosition.Position, CommandedSubmarine.WorldPosition) > CloseEnoughToFiringPosition * CloseEnoughToFiringPosition)
-            {            
+            {
                 UpdateNavigateToFiringPosition(deltaTime);
                 return;
             }
@@ -647,7 +647,7 @@ namespace Barotrauma
                 if (IsEnemyHullWithinAimingRange(myTurret, out _, checkRange: false))
                 {
                     selectedLauncher = myTurret;
-                    break;                        
+                    break;
                 }
             }
             if (selectedLauncher == null)
@@ -862,7 +862,7 @@ namespace Barotrauma
         }
 
         private void FindFiringPositions(IEnumerable<Turret> turrets, bool prioritizeOwnTurretFiringCoverage)
-        {           
+        {
             //weight given to subs that are the least desirable to shoot at (e.g. a sub with no-one inside)
             const float MinTargetSubWeight = 0.1f;
 
@@ -899,7 +899,7 @@ namespace Barotrauma
                     Vector2 halfSize = targetSub.Borders.Size.ToVector2() / 2;
 
                     //calculate a point desiredRange away from the borders of the sub
-                    Vector2 potentialFiringPos = 
+                    Vector2 potentialFiringPos =
                         targetSub.WorldPosition
                         + new Vector2(dir.X * halfSize.X, dir.Y * halfSize.Y)
                         + dir * desiredRange;
@@ -930,7 +930,7 @@ namespace Barotrauma
                                 ignoredBodies.Add(myTurret.Item.Submarine.PhysicsBody.FarseerBody);
                                 ignoredBodies.Add(targetSub.PhysicsBody.FarseerBody);
                                 if (Submarine.PickBody(
-                                    ConvertUnits.ToSimUnits(potentialFiringPos + turretOffsetFromSub), 
+                                    ConvertUnits.ToSimUnits(potentialFiringPos + turretOffsetFromSub),
                                     ConvertUnits.ToSimUnits(targetHull.WorldPosition),
                                     ignoredBodies,
                                     collisionCategory: Physics.CollisionLevel | Physics.CollisionWall) != null)
@@ -959,7 +959,7 @@ namespace Barotrauma
                     }
 
                     potentialFiringPositions.Add(new FiringPosition(
-                        potentialFiringPos, 
+                        potentialFiringPos,
                         myTurretCoverage * targetSubmarineWeight,
                         enemyTurretDanger,
                         Identifier: $"{targetSub.ID}:{i}".ToIdentifier()));
@@ -1045,7 +1045,7 @@ namespace Barotrauma
             EnemyCharacters.Clear();
 
             bool hostilesOnBoard = false;
-            
+
             foreach (Character character in Character.CharacterList)
             {
                 if (HumanAIController.IsActive(character))
@@ -1058,7 +1058,7 @@ namespace Barotrauma
                 //only order the characters that are part of the original crew (e.g. not some visitors or other extra NPCs spawned by events)
                 if (!crew.Contains(potentialAlly)) { continue; }
                 if (HumanAIController.IsFriendly(Commander, potentialAlly, ignoreHuskDisguising: true) &&
-                    potentialAlly.AIController is HumanAIController && 
+                    potentialAlly.AIController is HumanAIController &&
                     AbleToTakeOrder(potentialAlly))
                 {
                     alliedCharacters.Add(potentialAlly);
@@ -1226,7 +1226,7 @@ namespace Barotrauma
                         }
                     }
                 }
-            }            
+            }
         }
     }
 }

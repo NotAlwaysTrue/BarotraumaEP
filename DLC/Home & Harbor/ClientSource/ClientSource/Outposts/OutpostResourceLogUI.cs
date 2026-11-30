@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -22,7 +22,7 @@ namespace HomeAndHarbor
             }
 
             GUIFrame logFrame = new GUIFrame(new RectTransform(Vector2.One, parent.RectTransform, Anchor.TopRight, Pivot.TopLeft)
-                { MinSize = new Point(0, GUI.IntScale(GameMain.GraphicsHeight * 0.33f)) }, style: "GUIToolTip"
+            { MinSize = new Point(0, GUI.IntScale(GameMain.GraphicsHeight * 0.33f)) }, style: "GUIToolTip"
             )
             {
                 UserData = UserData

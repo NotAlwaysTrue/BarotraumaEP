@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -13,7 +13,7 @@ namespace Barotrauma.Particles
                             MaxValue = int.MaxValue;
 
         public string Name => nameof(ParticleEmitter);
-        
+
         [Serialize("", IsPropertySaveable.No, description: "Identifier used by status effects to target specific emitters.")]
         public Identifier ID { get; set; }
 

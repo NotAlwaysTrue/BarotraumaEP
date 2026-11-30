@@ -1,4 +1,4 @@
-﻿using Barotrauma.Items.Components;
+using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using System;
@@ -83,7 +83,7 @@ namespace Barotrauma
         private static List<string> commandMemory = new List<string>();
 
         /// <summary>
-        /// If set to true, disables any fancy console input/output features, such as autocomplete and text coloring. Useful 
+        /// If set to true, disables any fancy console input/output features, such as autocomplete and text coloring. Useful
         /// for servers running under a simulated TTY that doesn't support all the TTY features (e.g. pterodactyl).
         /// </summary>
         public static bool EnableSimpleIO { get; set; }
@@ -128,7 +128,7 @@ namespace Barotrauma
 
                     if (msg.IsCommand) commandMemory.Add(msgTxt);
 
-                    if(!Console.IsOutputRedirected && !EnableSimpleIO)
+                    if (!Console.IsOutputRedirected && !EnableSimpleIO)
                     {
                         int paddingLen = consoleWidth - (msg.Text.Length % consoleWidth) - 1;
                         msgTxt += new string(' ', paddingLen > 0 ? paddingLen : 0);
@@ -1646,8 +1646,8 @@ namespace Barotrauma
                     if (args.Length < 1) { return; }
                     if (!Address.Parse(args[0]).TryUnwrap(out var address))
                     {
-                        GameMain.Server.SendConsoleMessage($"Failed to parse {args[0]} as an address or an endpoint.  The value should be a Steam ID or an IP address. Steam IDs should start with the STEAM_1: prefix.", client, Color.Red);                        
-                        return; 
+                        GameMain.Server.SendConsoleMessage($"Failed to parse {args[0]} as an address or an endpoint.  The value should be a Steam ID or an IP address. Steam IDs should start with the STEAM_1: prefix.", client, Color.Red);
+                        return;
                     }
                     var clients = GameMain.Server.ConnectedClients.Where(c => c.AddressMatches(address)).ToList();
                     TimeSpan? duration = null;

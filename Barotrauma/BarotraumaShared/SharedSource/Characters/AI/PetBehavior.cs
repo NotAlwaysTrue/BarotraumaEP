@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
@@ -350,9 +350,9 @@ namespace Barotrauma
             if (character == null || character.Removed || character.IsDead) { return; }
 
             //don't allow non-owners to drag the pet around when in an aggressive state
-            if (AIController is { IsInAggressiveState: true } && 
+            if (AIController is { IsInAggressiveState: true } &&
                 !character.IsIncapacitated &&
-                character.SelectedBy != null && 
+                character.SelectedBy != null &&
                 character.SelectedBy != Owner)
             {
                 character.SelectedBy.DeselectCharacter();

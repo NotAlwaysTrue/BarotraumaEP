@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Lidgren.Network;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
@@ -247,7 +247,7 @@ namespace Barotrauma
                     var viewTarget = Character.Controlled.ViewTarget ?? Character.Controlled;
                     GameMain.SoundManager.ListenerPosition = new Vector3(viewTarget.WorldPosition.X, viewTarget.WorldPosition.Y, -(100.0f / zoom));
                 }
-            }            
+            }
 
             if (!interpolate)
             {

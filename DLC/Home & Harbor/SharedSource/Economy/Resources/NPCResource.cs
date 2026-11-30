@@ -1,4 +1,4 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using System.Xml.Linq;
 using Barotrauma;
 using Microsoft.Xna.Framework;
@@ -55,7 +55,7 @@ namespace HomeAndHarbor.Resources
         public void RefreshAmount(Submarine outpost, PersistentOutpostData outpostData)
         {
             amount = 0f;
-            if (outpost?.Info == null) { return; } 
+            if (outpost?.Info == null) { return; }
 
             var outpostNpcs = outpost.Info.GetOutpostNPCs();
             foreach (Character npc in outpostNpcs)

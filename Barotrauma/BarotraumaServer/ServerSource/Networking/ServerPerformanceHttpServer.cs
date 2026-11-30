@@ -158,10 +158,21 @@ namespace Barotrauma
                 return JsonSerializer.SerializeToUtf8Bytes(samples.Select(sample =>
                 {
                     var update = GetUpdateTiming(sample);
-                    return new { sample.UptimeSeconds, sample.UpdatesPerSecond, sample.TargetUpdateRate, sample.CpuPercent,
-                        sample.WorkingSetBytes, sample.ManagedHeapBytes, AverageUpdateMs = update?.AverageMilliseconds,
-                        PeakUpdateMs = update?.MaxMilliseconds, sample.Modules, sample.Spike5mMilliseconds,
-                        sample.Mean5mMilliseconds, sample.ModuleTimings5m };
+                    return new
+                    {
+                        sample.UptimeSeconds,
+                        sample.UpdatesPerSecond,
+                        sample.TargetUpdateRate,
+                        sample.CpuPercent,
+                        sample.WorkingSetBytes,
+                        sample.ManagedHeapBytes,
+                        AverageUpdateMs = update?.AverageMilliseconds,
+                        PeakUpdateMs = update?.MaxMilliseconds,
+                        sample.Modules,
+                        sample.Spike5mMilliseconds,
+                        sample.Mean5mMilliseconds,
+                        sample.ModuleTimings5m
+                    };
                 }), JsonOptions);
             }
 

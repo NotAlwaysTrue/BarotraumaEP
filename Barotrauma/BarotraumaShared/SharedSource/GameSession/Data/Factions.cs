@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -23,7 +23,7 @@ namespace Barotrauma
             Prefab = prefab;
             Reputation = new Reputation(metadata, this, prefab.MinReputation, prefab.MaxReputation, prefab.InitialReputation);
         }
-        
+
         public bool IsFactionHostile => Reputation.NormalizedValue < Reputation.HostileThreshold;
 
         /// <summary>

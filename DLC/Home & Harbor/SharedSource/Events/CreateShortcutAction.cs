@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Plugins;
 
 namespace HomeAndHarbor;
@@ -11,8 +11,8 @@ class CreateShortcutAction : EventAction
     [Serialize(true, IsPropertySaveable.Yes, description: "Should the outpost be player-owned or not?")]
     public bool IsPlayerOwned { get; set; }
 
-    public CreateShortcutAction(ScriptedEvent parentEvent, ContentXElement element) : base(parentEvent, element) 
-    { 
+    public CreateShortcutAction(ScriptedEvent parentEvent, ContentXElement element) : base(parentEvent, element)
+    {
     }
 
     private bool isFinished = false;

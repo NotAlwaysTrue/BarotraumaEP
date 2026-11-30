@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 
@@ -13,7 +13,7 @@ namespace Barotrauma.Plugins;
 /// internal sealed class MyBarotraumaPlugin : IBarotraumaPlugin
 /// {
 ///     public static IDebugConsole DebugConsole = PluginServiceProvider.GetService&lt;IDebugConsole&gt;();
-/// 
+///
 ///     public void Init()
 ///     {
 ///         DebugConsole.NewMessage("My plugin was enabled!");

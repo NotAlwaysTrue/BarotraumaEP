@@ -1,4 +1,4 @@
-﻿using Barotrauma.Abilities;
+using Barotrauma.Abilities;
 using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using System;
@@ -9,7 +9,7 @@ using System.Xml.Linq;
 
 namespace Barotrauma.Items.Components
 {
-   public partial class Deconstructor : Powered, IServerSerializable, IClientSerializable
+    public partial class Deconstructor : Powered, IServerSerializable, IClientSerializable
     {
         private float progressTimer;
         private float progressState;

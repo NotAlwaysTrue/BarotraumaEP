@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma;
 using Barotrauma.Networking;
 
@@ -39,13 +39,13 @@ internal static partial class OutpostBuilder
     {
         GameNetwork.Send(Plugin.NetworkHeaders.RequestCatalog, new RequestCatalog(catalogType.Identifier));
     }
-    
+
     public static void ClientWriteAddOutpostModule(PurchasableOutpostModulePrefab modulePrefab, PurchasableOutpostModulePrefab.GapPositionInfo thisGap, Gap targetGap, float hallwayLength)
     {
         GameNetwork.Send(Plugin.NetworkHeaders.AddOutpostModule, new AddOutpostModuleData(
             modulePrefab.Identifier,
-            modulePrefab.Gaps.IndexOf(thisGap), 
-            targetGap.ID, 
+            modulePrefab.Gaps.IndexOf(thisGap),
+            targetGap.ID,
             hallwayLength));
     }
 
@@ -154,4 +154,3 @@ internal static partial class OutpostBuilder
         outpostData.SetPlayerOwned(data.isPlayerOwned, force: true);
     }
 }
-

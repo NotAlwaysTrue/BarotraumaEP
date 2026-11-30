@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using Barotrauma;
 using Barotrauma.Networking;
@@ -17,7 +17,7 @@ public partial class Plugin
             onCommandExecuted: (args) => { OnOutpostOwnershipCommandExecuted(); },
             onCommandExecutedByClient: (client, cursorPos, args) => { OnOutpostOwnershipCommandExecuted(client); });
 
-        HookService.RegisterHook<PluginClientJoinedRoundDelegate>(OutpostBuilder.ClientJoined);        
+        HookService.RegisterHook<PluginClientJoinedRoundDelegate>(OutpostBuilder.ClientJoined);
         HookService.RegisterHook<PluginClientJoinedRoundDelegate>(LocationShortcutManager.OnClientJoined);
     }
 

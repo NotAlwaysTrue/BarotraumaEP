@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
@@ -619,11 +619,11 @@ namespace Barotrauma
                 .Select(it => it.GetComponent<ItemContainer>())
                 .Where(c => c != null);
 
-        public static ItemContainer GetOrCreateCargoContainerFor(ItemPrefab item, ISpatialEntity cargoRoomOrSpawnPoint, ref List<ItemContainer> availableContainers, 
+        public static ItemContainer GetOrCreateCargoContainerFor(ItemPrefab item, ISpatialEntity cargoRoomOrSpawnPoint, ref List<ItemContainer> availableContainers,
             out bool wasNewContainerSpawned)
         {
             ItemContainer itemContainer = null;
-                wasNewContainerSpawned = false;
+            wasNewContainerSpawned = false;
             if (!string.IsNullOrEmpty(item.CargoContainerIdentifier))
             {
                 itemContainer = availableContainers.Find(ac =>
@@ -742,7 +742,7 @@ namespace Barotrauma
 
             var connectedSubs = sub.GetConnectedSubs().Where(s => s.Info.Type == sub.Info.Type);
             var cargoRooms = FindCargoRooms(connectedSubs).ToHashSet();
-            //add the room of the waypoint we chose as a potential cargo room in case the sub/outpost doesn't have any actual cargo rooms 
+            //add the room of the waypoint we chose as a potential cargo room in case the sub/outpost doesn't have any actual cargo rooms
             //otherwise we'd fail to find crates we've already spawned, and end up spawning each cargo item in a separate crate
             cargoRooms.Add(cargoRoom);
             List<ItemContainer> availableContainers = FindReusableCargoContainers(connectedSubs, cargoRooms).ToList();

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 
@@ -55,8 +55,8 @@ namespace Barotrauma
             return false;
         }
 
-        public AIObjectiveLoop(Character character, AIObjectiveManager objectiveManager, float priorityModifier, Identifier option = default) 
-            : base(character, objectiveManager, priorityModifier, option) 
+        public AIObjectiveLoop(Character character, AIObjectiveManager objectiveManager, float priorityModifier, Identifier option = default)
+            : base(character, objectiveManager, priorityModifier, option)
         {
             AbandonIfDisallowed = false;
             AbandonWhenCannotCompleteSubObjectives = false;

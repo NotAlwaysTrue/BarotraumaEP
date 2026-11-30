@@ -1,4 +1,4 @@
-﻿using Barotrauma.Abilities;
+using Barotrauma.Abilities;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using System;
@@ -514,7 +514,7 @@ namespace Barotrauma.Items.Components
             UpdateFixAnimation(CurrentFixer);
 
             //deselect the item if the user no longer has the required items to fix it
-            if (CurrentFixer.SelectedItem == item && 
+            if (CurrentFixer.SelectedItem == item &&
                 !HasRequiredItems(CurrentFixer, addMessage: false))
             {
                 CurrentFixer.SelectedItem = null;

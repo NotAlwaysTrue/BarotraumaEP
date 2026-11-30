@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using System;
@@ -378,10 +378,10 @@ namespace Barotrauma
                     if (RequireItems.Any() && !TargetItemsMatchItem(RequireItems, item)) { continue; }
                     if (TargetItems.Any() && !TargetItemsMatchItem(item, orderOption)) { continue; }
                     if (RequireItems.None() && TargetItems.None() && !TryGetTargetItemComponent(item, out _)) { continue; }
-                    if (mustBelongToPlayerSubOrOutpost && item.Submarine?.Info != null) 
+                    if (mustBelongToPlayerSubOrOutpost && item.Submarine?.Info != null)
                     {
-                        bool isPlayerSubOrOutpost = 
-                            item.Submarine.Info.Type == SubmarineType.Player || 
+                        bool isPlayerSubOrOutpost =
+                            item.Submarine.Info.Type == SubmarineType.Player ||
                             (item.Submarine.Info.Type == SubmarineType.Outpost && item.Submarine.TeamID == CharacterTeamType.Team1);
                         if (!isPlayerSubOrOutpost)
                         {
@@ -718,7 +718,7 @@ namespace Barotrauma
             bool? useController = null)
         {
             Prefab = prefab ?? other.Prefab;
-            Option = option.IfEmpty(other.Option); 
+            Option = option.IfEmpty(other.Option);
             if (manualPriority > CharacterInfo.HighestManualOrderPriority)
             {
                 DebugConsole.AddWarning(
@@ -773,7 +773,7 @@ namespace Barotrauma
 
         public Order WithTargetEntity(Entity entity)
         {
-            return new Order(this, targetEntity: entity, 
+            return new Order(this, targetEntity: entity,
                 targetType: entity is Structure && WallSectionIndex.HasValue ? OrderTargetType.WallSection : OrderTargetType.Entity);
         }
 

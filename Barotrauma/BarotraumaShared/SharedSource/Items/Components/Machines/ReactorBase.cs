@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using System;
@@ -20,7 +20,7 @@ namespace Barotrauma.Items.Components
         //(adjusts the fission rate and turbine output automatically to keep the
         //amount of power generated balanced with the load)
         private bool autoTemp;
-        
+
         private float fuelConsumptionRate;
 
         private float maxPowerOutput;
@@ -114,7 +114,7 @@ namespace Barotrauma.Items.Components
             get => maxPowerOutput;
             set => maxPowerOutput = Math.Max(0.0f, value);
         }
-        
+
         [Serialize(0.2f, IsPropertySaveable.Yes, description: "How fast the condition of the contained fuel rods deteriorates per second."), Editable(0.0f, 1000.0f, decimals: 3)]
         public float FuelConsumptionRate
         {
@@ -130,15 +130,15 @@ namespace Barotrauma.Items.Components
         public bool AutoTemp
         {
             get { return autoTemp; }
-            set 
-            { 
+            set
+            {
                 autoTemp = value;
 #if CLIENT
                 UpdateUIElementStates();
 #endif
             }
         }
-        
+
         protected float prevAvailableFuel;
 
         [Serialize(0.0f, IsPropertySaveable.Yes)]
@@ -151,7 +151,7 @@ namespace Barotrauma.Items.Components
 
         public ReactorBase(Item item, ContentXElement element)
             : base(item, element)
-        {         
+        {
             IsActive = true;
         }
 
@@ -173,7 +173,7 @@ namespace Barotrauma.Items.Components
             {
                 if (LastAIUser.SelectedItem != item && LastAIUser.CanInteractWith(item))
                 {
-                    if (!lastUserWasTryingToBlowUpReactor) { AutoTemp = true; }                   
+                    if (!lastUserWasTryingToBlowUpReactor) { AutoTemp = true; }
                     if (GameMain.NetworkMember?.IsServer ?? false) { unsentChanges = true; }
                     lastUserWasTryingToBlowUpReactor = false;
                     LastAIUser = null;
@@ -212,8 +212,8 @@ namespace Barotrauma.Items.Components
                     if (!item.HasTag(Tags.ReactorFuel)) { continue; }
                     if (PowerGenerationRate > 0.0f)
                     {
-                        bool isConnectedToFriendlyOutpost = Level.IsLoadedOutpost && 
-                            Item.Submarine?.TeamID == CharacterTeamType.Team1 && 
+                        bool isConnectedToFriendlyOutpost = Level.IsLoadedOutpost &&
+                            Item.Submarine?.TeamID == CharacterTeamType.Team1 &&
                             Item.Submarine.GetConnectedSubs().Any(s => s.Info.IsOutpost && s.TeamID == CharacterTeamType.FriendlyNPC);
 
                         if (!isConnectedToFriendlyOutpost)
@@ -309,7 +309,7 @@ namespace Barotrauma.Items.Components
         public override sealed float GetConnectionPowerOut(Connection conn, float power, PowerRange minMaxPower, float load)
         {
             //Load must be calculated at this stage instead of at gridResolved to remove influence of lower priority devices
-            float loadLeft = MathHelper.Max(load - power,0);
+            float loadLeft = MathHelper.Max(load - power, 0);
             float expectedPower = MathHelper.Clamp(loadLeft, minMaxPower.Min, minMaxPower.Max);
 
             //Delta ratio of Min and Max power output capability of the grid
@@ -336,7 +336,7 @@ namespace Barotrauma.Items.Components
             {
                 newLoad = 0.0f;
             }
-            
+
             Load = newLoad;
             currPowerConsumption = -output;
             return output;
@@ -363,7 +363,7 @@ namespace Barotrauma.Items.Components
                 AvailableFuel = prevAvailableFuel;
             }
         }
-        
+
         public override void UpdateBroken(float deltaTime, Camera cam)
         {
             base.UpdateBroken(deltaTime, cam);
@@ -434,7 +434,7 @@ namespace Barotrauma.Items.Components
                         }
                     }
                     // load more fuel if the current maximum output is only 50% of the current load
-                    // or if the fuel rod is (almost) deplenished 
+                    // or if the fuel rod is (almost) deplenished
                     float minCondition = GetFuelConsumption() * MathUtils.Pow2((degreeOfSuccess - refuelLimit) * 2);
                     if (NeedMoreFuel(minimumOutputRatio: 0.5f, minCondition: minCondition))
                     {

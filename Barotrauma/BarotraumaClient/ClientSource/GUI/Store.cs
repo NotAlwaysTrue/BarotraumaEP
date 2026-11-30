@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
@@ -267,7 +267,7 @@ namespace Barotrauma
                 else if (CurrentLocation.Stores == null)
                 {
                     errorId = "Store.SelectStore:StoresNull";
-                    msg = $"Error selecting store with identifier \"{storeIdentifier}\": CurrentLocation.Stores is null (location type: {CurrentLocation.Type.Identifier},"+
+                    msg = $"Error selecting store with identifier \"{storeIdentifier}\": CurrentLocation.Stores is null (location type: {CurrentLocation.Type.Identifier}," +
                             $" original type: {((CurrentLocation.OriginalType ?? CurrentLocation.Type).Identifier)}).";
                 }
                 if (!msg.IsNullOrEmpty())
@@ -746,8 +746,8 @@ namespace Barotrauma
             var infoBtn = new GUIButton(new RectTransform(new Vector2(0.5f), dealsText.RectTransform, Anchor.CenterRight, scaleBasis: ScaleBasis.Smallest), style: "GUIButtonInfo");
             infoBtn.OnAddedToGUIUpdateList += (GUIComponent component) =>
             {
-                if (CurrentLocation == null || ActiveStore is not Location.StoreInfo activeStore) 
-                { 
+                if (CurrentLocation == null || ActiveStore is not Location.StoreInfo activeStore)
+                {
                     component.ToolTip = LocalizedString.EmptyString;
                     return;
                 }
@@ -755,7 +755,7 @@ namespace Barotrauma
                     "[worldsteps]",
                     Math.Max(Location.SpecialsUpdateInterval - activeStore.StepsSinceSpecialsUpdated, 0).ToString());
             };
-            infoBtn.PressedColor = infoBtn.HoverColor;            
+            infoBtn.PressedColor = infoBtn.HoverColor;
 
             storeSpecialColor = dealsIcon.Color;
             dealsText.TextColor = storeSpecialColor;
@@ -1151,11 +1151,11 @@ namespace Barotrauma
             float prevShoppingCrateScroll = shoppingCrateSellFromSubList.BarScroll;
 
             int requestedGoodsCount = ActiveStore?.RequestedGoods.Count ?? 0;
-            //refresh if 
+            //refresh if
             //1. "requested goods" group has been created, but there's no active store
-            if ((ActiveStore == null && storeRequestedSubGoodGroup != null) || 
+            if ((ActiveStore == null && storeRequestedSubGoodGroup != null) ||
                 //2. no "requested goods" group, but there are requested goods
-                (ActiveStore != null && (storeRequestedSubGoodGroup != null != ActiveStore.RequestedGoods.Any())) || 
+                (ActiveStore != null && (storeRequestedSubGoodGroup != null != ActiveStore.RequestedGoods.Any())) ||
                 //3. amount of requested goods has changed
                 requestedGoodsCount != prevSubRequestedGoodsCount)
             {

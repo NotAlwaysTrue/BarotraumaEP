@@ -1,4 +1,4 @@
-﻿using Barotrauma.Items.Components;
+using Barotrauma.Items.Components;
 using FarseerPhysics;
 using FarseerPhysics.Dynamics;
 using Microsoft.Xna.Framework;
@@ -22,7 +22,7 @@ namespace Barotrauma
         public const float LadderWaypointInterval = 75.0f;
 
         /// <summary>
-        /// How high above the floor the waypoint generator aims to place the waypoints. 
+        /// How high above the floor the waypoint generator aims to place the waypoints.
         /// </summary>
         public const float WayPointHeightFromFloor = 110f;
 
@@ -35,7 +35,7 @@ namespace Barotrauma
         public readonly HashSet<Item> BlockingItems = new HashSet<Item>();
 
         private HashSet<Identifier> tags;
-        
+
         /// <summary>
         /// Connections to other waypoints that are currently obstructed (non-traversable)
         /// </summary>

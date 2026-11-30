@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -14,7 +14,7 @@ namespace Barotrauma
         public override bool Paused
         {
             get 
-            { 
+            {
                 return
                     ForceMapUI || CoroutineManager.IsCoroutineRunning("LevelTransition") ||
                     //don't pause if the map is opened during a conversation, the conversation needs the event to keep running (see ConversationAction.IsBlockedByMenu)

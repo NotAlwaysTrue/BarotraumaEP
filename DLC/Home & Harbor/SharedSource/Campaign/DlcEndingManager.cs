@@ -1,4 +1,4 @@
-﻿namespace HomeAndHarbor;
+namespace HomeAndHarbor;
 
 using Barotrauma;
 using Barotrauma.Plugins;
@@ -77,9 +77,9 @@ public partial class DlcEndingManager
                     if (GameMain.Client is not null)
                     {
                         GameMain.NetLobbyScreen.Select();
-                        if (GameMain.NetLobbyScreen.QuitCampaignButton != null) 
-                        { 
-                            GameMain.NetLobbyScreen.QuitCampaignButton.Enabled = false; 
+                        if (GameMain.NetLobbyScreen.QuitCampaignButton != null)
+                        {
+                            GameMain.NetLobbyScreen.QuitCampaignButton.Enabled = false;
                         }
                     }
                     else
@@ -111,7 +111,7 @@ public partial class DlcEndingManager
                     GameMain.GameSession?.EndRound(endMessage: string.Empty, createRoundSummary: false);
                     Submarine.Unload();
                 }
-    
+
                 EndingScreen.Select();
 #endif
             }

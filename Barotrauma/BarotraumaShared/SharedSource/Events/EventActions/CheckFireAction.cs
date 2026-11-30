@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -29,7 +29,7 @@ class CheckFireAction : BinaryOptionAction
             List<Hull> hulls = submarine.GetHulls(alsoFromConnectedSubs: CheckForConnectedSubmarines);
 
             float combinedFireSize = hulls.SelectMany(hull => hull.FireSources).Sum(fire => fire.Size.X);
-            
+
             if (combinedFireSize >= MinFireSize)
             {
                 return true;

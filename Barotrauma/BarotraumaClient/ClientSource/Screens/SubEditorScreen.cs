@@ -1145,7 +1145,7 @@ namespace Barotrauma
 
             var filterText = new GUITextBlock(new RectTransform(new Vector2(0.1f, 1.0f), entityMenuTop.RectTransform), TextManager.Get("serverlog.filter"), font: GUIStyle.SubHeadingFont);
             filterText.RectTransform.MaxSize = new Point((int)(filterText.TextSize.X * 1.5f), int.MaxValue);
-            entityFilterBox = new GUITextBox(new RectTransform(new Vector2(0.17f, 1.0f), entityMenuTop.RectTransform), font: GUIStyle.Font, createClearButton: true){ OverflowClip = true };
+            entityFilterBox = new GUITextBox(new RectTransform(new Vector2(0.17f, 1.0f), entityMenuTop.RectTransform), font: GUIStyle.Font, createClearButton: true) { OverflowClip = true };
             entityFilterBox.OnTextChanged += (textBox, text) =>
             {
                 if (text == lastFilter) { return true; }
@@ -2131,7 +2131,7 @@ namespace Barotrauma
                             string directoryName = Path.GetDirectoryName(existingSubInContentPackage.FilePath);
 
                             string directoryNameRelativeToPackage = Path.GetRelativePath(Path.GetDirectoryName(packageToSaveTo.Path), directoryName);
-                            
+
                             // Existing sub is already on the root directory, let's just save it normally
                             if (directoryNameRelativeToPackage == ".")
                             {
@@ -3373,7 +3373,8 @@ namespace Barotrauma
 
             var packToSaveInFilter
                 = new GUITextBox(new RectTransform((1.0f, 0.15f), saveInPackageLayout.RectTransform),
-                    createClearButton: true) { OverflowClip = true };
+                    createClearButton: true)
+                { OverflowClip = true };
 
             packToSaveInFilter.OnTextChanged += (GUITextBox textBox, string text) => 
             {
@@ -3411,7 +3412,7 @@ namespace Barotrauma
 
             ContentPackage ownerPkg = null;
 #if DEBUG
-            
+
             //this is a debug-only option so I won't bother submitting it for localization
             var modifyVanillaListItem = addItemToPackageToSaveList("Modify Vanilla content package", ContentPackageManager.VanillaCorePackage);
             var modifyVanillaListIcon = modifyVanillaListItem.GetChild<GUIFrame>();
@@ -3482,7 +3483,8 @@ namespace Barotrauma
             
             var contentPackFilter
                 = new GUITextBox(new RectTransform((0.6f, 1.0f), filterLayout.RectTransform),
-                    createClearButton: true) { OverflowClip = true };
+                    createClearButton: true)
+                { OverflowClip = true };
             contentPackFilter.OnTextChanged += (box, text) =>
             {
                 requiredContentPackList.Content.Children.ForEach(c
@@ -3973,7 +3975,7 @@ namespace Barotrauma
                 }
 
                 LocalizedString limitedName = ToolBox.LimitString(sub.Name, GUIStyle.Font, subList.Rect.Width - 80);
-                GUITextBlock textBlock = new(new RectTransform(Vector2.UnitX, subList.Content.RectTransform) { MinSize = new Point(0, 30) }, limitedName, 
+                GUITextBlock textBlock = new(new RectTransform(Vector2.UnitX, subList.Content.RectTransform) { MinSize = new Point(0, 30) }, limitedName,
                     ContentPackage.GetAccentColor(sub.FindPackage()))
                 {
                     UserData = sub,
@@ -4367,10 +4369,10 @@ namespace Barotrauma
 
         private static bool IsVanillaSub(SubmarineInfo sub)
             => GetPackageThatOwnsSub(sub, ContentPackageManager.VanillaCorePackage.ToEnumerable()) != null;
-        
+
         private static bool IsDLCSub(SubmarineInfo sub)
             => GetPackageThatOwnsSub(sub, ContentPackageManager.DlcPackages) != null;
-        
+
         private void TryDeleteSub(SubmarineInfo sub)
         {
             if (sub == null) { return; }

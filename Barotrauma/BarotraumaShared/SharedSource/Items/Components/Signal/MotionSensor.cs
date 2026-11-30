@@ -1,4 +1,4 @@
-﻿using FarseerPhysics;
+using FarseerPhysics;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -239,7 +239,7 @@ namespace Barotrauma.Items.Components
             float broadRangeX = Math.Max(rangeX * 2, 500);
             float broadRangeY = Math.Max(rangeY * 2, 500);
 
-            if (item.CurrentHull == null && item.Submarine != null && 
+            if (item.CurrentHull == null && item.Submarine != null &&
                 (triggerFromWalls || triggerFromSubs || triggerFromOutposts))
             {
                 if (Level.Loaded != null && (Math.Abs(item.Submarine.Velocity.X) > MinimumVelocity || Math.Abs(item.Submarine.Velocity.Y) > MinimumVelocity))
@@ -300,9 +300,9 @@ namespace Barotrauma.Items.Components
                     }
                 }
             }
-            
+
             bool hasCharacterTriggers = triggerFromHumans || triggerFromPets || triggerFromMonsters;
-            if (hasCharacterTriggers) 
+            if (hasCharacterTriggers)
             {
                 foreach (Character character in Character.CharacterList)
                 {

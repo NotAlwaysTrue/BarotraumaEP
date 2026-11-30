@@ -1,4 +1,4 @@
-﻿using System.Xml.Linq;
+using System.Xml.Linq;
 using Barotrauma;
 using Microsoft.Xna.Framework;
 
@@ -30,7 +30,7 @@ namespace HomeAndHarbor.Resources
                     if (subElement.GetAttribute("weight") != null)
                     {
                         DebugConsole.ThrowError(
-                            $"Error in {nameof(FacilityResource)} \"{Identifier}\": an item configured with a weight rather than a ratio."+
+                            $"Error in {nameof(FacilityResource)} \"{Identifier}\": an item configured with a weight rather than a ratio." +
                             " The ratio determines how much each matching item contributes to the resource.");
                     }
                 }

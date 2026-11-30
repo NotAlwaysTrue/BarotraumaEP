@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using System;
@@ -89,7 +89,7 @@ namespace Barotrauma
         public bool EvaluateCombatPriority { get; set; }
 
         /// <summary>
-        /// Should the objective go through all items it can find, trying to choose the best one 
+        /// Should the objective go through all items it can find, trying to choose the best one
         /// (i.e. the one that's easiest to reach and best for combat when <see cref="EvaluateCombatPriority"/> is true),
         /// or settle for the first suitable item it can find?
         /// </summary>

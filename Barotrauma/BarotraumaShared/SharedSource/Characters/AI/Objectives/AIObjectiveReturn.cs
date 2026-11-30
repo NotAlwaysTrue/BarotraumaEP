@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -110,7 +110,7 @@ namespace Barotrauma
                 var validSubs = subs
                         .Where(homeOwner.IsHomeSubmarine);
                 bool isPartOfPlayerCrew = GameSession.GetSessionCrewCharacters(CharacterType.Both).Contains(character);
-                Submarine returnTarget = validSubs.FirstOrDefault(sub => isPartOfPlayerCrew == sub.Info.IsPlayer);                
+                Submarine returnTarget = validSubs.FirstOrDefault(sub => isPartOfPlayerCrew == sub.Info.IsPlayer);
 
                 // If no home sub matched, try any friendly submarine (/outpost)
                 if (returnTarget == null && allowAnyFriendlyTeam)
@@ -172,8 +172,8 @@ namespace Barotrauma
                             if (potentialSubmarineDockingPot.DockingTarget == null) { continue; }
                             //the docking port must be docked to the sub the character is in, or some sub connected to it
                             //(e.g. the extension piece between the sub and the outpost)
-                            if (potentialSubmarineDockingPot.DockingTarget.Item.Submarine != character.Submarine) 
-                            { 
+                            if (potentialSubmarineDockingPot.DockingTarget.Item.Submarine != character.Submarine)
+                            {
                                 if (!Target.IsConnectedTo(potentialSubmarineDockingPot.DockingTarget.Item.Submarine))
                                 {
                                     continue;

@@ -1,4 +1,4 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -177,7 +177,7 @@ namespace HomeAndHarbor
                 }
             } while (removed);
 
-            return [..nodes];
+            return [.. nodes];
         }
 
         private static Identifier GetLineIdentifier(TechnologyPrefab from, TechnologyPrefab to)
@@ -341,10 +341,10 @@ namespace HomeAndHarbor
                     Vector2 drawPos = new Vector2(location.X + (x * (size + spacing)), location.Y + (y * (size + spacing)));
                     Color color = tile.Type switch
                     {
-                        TileType.Path    => GUIStyle.Blue,
-                        TileType.Prefab  => GUIStyle.Green,
-                        TileType.Empty   => GUIStyle.Red,
-                        _                => throw new InvalidOperationException()
+                        TileType.Path => GUIStyle.Blue,
+                        TileType.Prefab => GUIStyle.Green,
+                        TileType.Empty => GUIStyle.Red,
+                        _ => throw new InvalidOperationException()
                     };
 
                     spriteBatch.DrawPoint(drawPos, color, size);
@@ -466,15 +466,15 @@ namespace HomeAndHarbor
 
                             return (x, y) switch
                             {
-                                (left, bottom)   => (rect.Right + offset, rect.Bottom + offset),
-                                (left, center)   => (rect.Right + offset, rect.Center.Y),
-                                (left, top)      => (rect.Right + offset, rect.Top - offset),
-                                (right, bottom)  => (rect.Left - offset, rect.Bottom + offset),
-                                (right, center)  => (rect.Left - offset, rect.Center.Y),
-                                (right, top)     => (rect.Left - offset, rect.Top - offset),
+                                (left, bottom) => (rect.Right + offset, rect.Bottom + offset),
+                                (left, center) => (rect.Right + offset, rect.Center.Y),
+                                (left, top) => (rect.Right + offset, rect.Top - offset),
+                                (right, bottom) => (rect.Left - offset, rect.Bottom + offset),
+                                (right, center) => (rect.Left - offset, rect.Center.Y),
+                                (right, top) => (rect.Left - offset, rect.Top - offset),
                                 (center, bottom) => (rect.Center.X, rect.Bottom + offset),
-                                (center, top)    => (rect.Center.X, rect.Top - offset),
-                                _                => rect.Center
+                                (center, top) => (rect.Center.X, rect.Top - offset),
+                                _ => rect.Center
                             };
                         }
                     }
@@ -543,7 +543,7 @@ namespace HomeAndHarbor
 
             void DrawPath(ResolvedPath r, Color color)
             {
-                Vector2 fineTuneOffset =tree.FineTuneLineOffsets.GetValueOrDefault(GetLineIdentifier(r.From, r.To)) * GUI.Scale;
+                Vector2 fineTuneOffset = tree.FineTuneLineOffsets.GetValueOrDefault(GetLineIdentifier(r.From, r.To)) * GUI.Scale;
                 // Round to whole multiples of the line width to keep the lines aligned with the snapped positions.
                 // Fractional offsets make DrawLine truncate the start positions and lengths inconsistently, causing 1px gaps.
                 fineTuneOffset = new Vector2(MathF.Round(fineTuneOffset.X / lineWidth), MathF.Round(fineTuneOffset.Y / lineWidth)) * lineWidth;

@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using Barotrauma.Extensions;
@@ -86,14 +86,14 @@ namespace Barotrauma
         }
 
         /// <summary>
-        /// Simplified copy of Unity's Mathf.SmoothDamp: smoothly eases "current" toward "target" over roughly "smoothTime" seconds. 
+        /// Simplified copy of Unity's Mathf.SmoothDamp: smoothly eases "current" toward "target" over roughly "smoothTime" seconds.
         /// Useful for smoothing a value that changes erratically towards some target, eg. a value jittered by network sync.
         /// </summary>
         /// <param name="velocity">The value's velocity, responsible for the "spring" effect. NOTE: Must be persisted externally.</param>
         public static float SmoothDamp(float current, float target, ref float velocity, float smoothTime, float deltaTime)
         {
             if (deltaTime <= 0.0f) { return current; }
-            
+
             smoothTime = Math.Max(0.0001f, smoothTime);
             float omega = 2.0f / smoothTime;
             float x = omega * deltaTime;
@@ -1215,7 +1215,7 @@ namespace Barotrauma
         public static float MoveTowards(this float current, float target, float maxStep) => current.CompareTo(target) switch
         {
             < 0 => Math.Min(current + maxStep, target),
-              0 => target,
+            0 => target,
             > 0 => Math.Max(current - maxStep, target)
         };
 

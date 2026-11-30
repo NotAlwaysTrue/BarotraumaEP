@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
@@ -285,7 +285,7 @@ namespace Barotrauma
                             ActivateEvent(newEvent);
                         }
                     }
-                    if (outpost.Info.OutpostGenerationParams is { } generationParams && 
+                    if (outpost.Info.OutpostGenerationParams is { } generationParams &&
                         level != null)
                     {
                         foreach (var eventTagOrId in generationParams.TriggerEvents)
@@ -386,8 +386,8 @@ namespace Barotrauma
         /// <summary>
         /// Find an event that has triggered this round (including finished, active and queued events) that matches the predicate.
         /// </summary>
-        public Event FindTriggeredEvent(Func<Event, bool> predicate) => 
-            ActiveEvents.Union(FinishedEvents).Union(QueuedEvents).FirstOrDefault(e => predicate(e));        
+        public Event FindTriggeredEvent(Func<Event, bool> predicate) =>
+            ActiveEvents.Union(FinishedEvents).Union(QueuedEvents).FirstOrDefault(e => predicate(e));
 
         private void SelectSettings()
         {
@@ -809,7 +809,7 @@ namespace Barotrauma
                 return false;
             }
             return
-                level.IsAllowedDifficulty(eventSet.MinLevelDifficulty, eventSet.MaxLevelDifficulty) &&                
+                level.IsAllowedDifficulty(eventSet.MinLevelDifficulty, eventSet.MaxLevelDifficulty) &&
                 eventSet.LevelType.HasFlag(level.LevelData.Type)  &&
                 (eventSet.RequiredLayer.IsEmpty || Submarine.LayerExistsInAnySub(eventSet.RequiredLayer)) &&
                 (eventSet.RequiredSpawnPointTag.IsEmpty || WayPoint.WayPointList.Any(wp => wp.Tags.Contains(eventSet.RequiredSpawnPointTag))) &&
@@ -825,7 +825,7 @@ namespace Barotrauma
             }
             if (location.Population >= 0) //if population is known
             {
-               if (location.Population < eventSet.MinPopulation) { return false; }
+                if (location.Population < eventSet.MinPopulation) { return false; }
             }
 
             var locationType = location.GetLocationTypeToDisplay();

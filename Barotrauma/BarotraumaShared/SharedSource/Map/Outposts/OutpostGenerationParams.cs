@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -229,7 +229,7 @@ namespace Barotrauma
                 RequiredFaction = Identifier.Empty;
             }
 
-            public override string ToString()                
+            public override string ToString()
             {
                 string outpostSideStr = OutpostSideToAttachTo == OutpostModuleInfo.GapPosition.None ? string.Empty : $", {OutpostSideToAttachTo}";
                 return $"{nameof(ModuleCount)} ({Name}{outpostSideStr})";
@@ -248,7 +248,7 @@ namespace Barotrauma
             public enum FactionType
             {
                 Either,
-                Primary, 
+                Primary,
                 Secondary
             }
 
@@ -259,7 +259,7 @@ namespace Barotrauma
                 public readonly Identifier NpcIdentifier = Identifier.Empty;
 
                 /// <summary>
-                /// If set, this faction must be present in the outpost for the NPC to spawn. 
+                /// If set, this faction must be present in the outpost for the NPC to spawn.
                 /// <see cref="FactionType"/> determines if the faction needs to be the primary one, the secondary one or either.
                 /// </summary>
                 public readonly Identifier FactionIdentifier = Identifier.Empty;
@@ -277,7 +277,7 @@ namespace Barotrauma
                 public readonly int SpawnPriority = 0;
 
                 public readonly ContentPackage ContentPackage;
-                
+
                 public Entry(HumanPrefab humanPrefab, Identifier factionIdentifier, FactionType factionType, int spawnPriority, ContentPackage contentPackage)
                 {
                     this.humanPrefab = humanPrefab;
@@ -346,12 +346,12 @@ namespace Barotrauma
                                 break;
                         }
                     }
-                    
+
                     if (entry.HumanPrefab != null)
                     {
                         yield return entry.HumanPrefab;
                     }
-                    
+
                 }
             }
 
@@ -426,18 +426,18 @@ namespace Barotrauma
                             if (from != Identifier.Empty)
                             {
                                 newCollection.Add(
-                                    from, 
-                                    npcElement.GetAttributeIdentifier("identifier", Identifier.Empty), 
-                                    faction, factionType, 
-                                    spawnPriority, 
+                                    from,
+                                    npcElement.GetAttributeIdentifier("identifier", Identifier.Empty),
+                                    faction, factionType,
+                                    spawnPriority,
                                     npcElement.ContentPackage);
                             }
                             else
                             {
                                 newCollection.Add(
-                                    new HumanPrefab(npcElement, file, npcSetIdentifier: from), 
-                                    faction, factionType, 
-                                    spawnPriority, 
+                                    new HumanPrefab(npcElement, file, npcSetIdentifier: from),
+                                    faction, factionType,
+                                    spawnPriority,
                                     npcElement.ContentPackage);
                             }
                         }
@@ -499,7 +499,7 @@ namespace Barotrauma
             if (!humanPrefabCollections.Any()) { return Array.Empty<HumanPrefab>(); }
 
             var collection = humanPrefabCollections.GetRandom(randSync);
-            return collection                
+            return collection
                 .GetByFaction(faction, secondaryFaction)
                 .Where(humanPrefab => !humanPrefab.RequireSpawnPointTag || WayPoint.WayPointList.Any(wp => wp.Submarine == sub && humanPrefab.GetSpawnPointTags().Any(tag => wp.Tags.Contains(tag))))
                 .ToImmutableList();

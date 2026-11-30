@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
@@ -9,7 +9,7 @@ namespace HomeAndHarbor;
 public partial class LinkToolComponent : IDrawableComponent
 {
     public Vector2 DrawSize => item.Rect.Size.ToVector2();
-    
+
     private Item? currentlyHighlightedItem;
     private Item? selectedItem;
 
@@ -77,9 +77,9 @@ public partial class LinkToolComponent : IDrawableComponent
             if (CheckLinkLimits(selectedItem, currentlyHighlightedItem, unlinking, out LocalizedString errorMessage))
             {
                 LinkOrUnlinkItems(
-                    first: selectedItem, 
-                    second: currentlyHighlightedItem, 
-                    unlink: unlinking, 
+                    first: selectedItem,
+                    second: currentlyHighlightedItem,
+                    unlink: unlinking,
                     createNetworkEvent: true);
 
                 SoundPlayer.PlayUISound(GUISoundType.Increase);
@@ -154,10 +154,10 @@ public partial class LinkToolComponent : IDrawableComponent
         {
             Vector2 selectedItemScreenPosition = GameMain.GameScreen.Cam.WorldToScreen(selectedItem.DrawPosition);
 
-            GUI.DrawLine(spriteBatch, 
-                start: selectedItemScreenPosition, 
-                end: PlayerInput.MousePosition, 
-                clr: GUIStyle.Green, 
+            GUI.DrawLine(spriteBatch,
+                start: selectedItemScreenPosition,
+                end: PlayerInput.MousePosition,
+                clr: GUIStyle.Green,
                 width: 3);
 
             GUI.DrawString(spriteBatch,

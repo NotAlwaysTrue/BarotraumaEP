@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Plugins;
 using System.Xml.Linq;
 
@@ -23,7 +23,7 @@ namespace HomeAndHarbor
             ResourceGeneratorBaseComponent.LastAssignedUniqueId = element.GetAttributeInt(nameof(ResourceGeneratorBaseComponent.LastAssignedUniqueId), 0);
 
             mode.SetExtraField(
-                key: nameof(ResourceGeneratorBaseComponent.LastAssignedUniqueId), 
+                key: nameof(ResourceGeneratorBaseComponent.LastAssignedUniqueId),
                 value: element.GetAttributeInt(name: nameof(ResourceGeneratorBaseComponent.LastAssignedUniqueId), defaultValue: 0));
 
             mode.SetExtraField(PlayerHasOwnedOutpost, element.GetAttributeBool(PlayerHasOwnedOutpost, defaultValue: false));
@@ -60,7 +60,7 @@ namespace HomeAndHarbor
             }
 
             //backwards compatibility: set PlayerHasOwnedOutpost if it isn't present in the XML, even though the player owns some outposts
-            if (mode.Map is Map map && 
+            if (mode.Map is Map map &&
                 map.Locations.Any(location => PersistentOutpostData.GetPersistentOutpostData(location) is { IsPlayerOwned: true }))
             {
                 mode.SetExtraField(PlayerHasOwnedOutpost, true);

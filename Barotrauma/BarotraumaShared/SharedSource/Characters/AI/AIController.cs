@@ -1,4 +1,4 @@
-﻿using Barotrauma.Items.Components;
+using Barotrauma.Items.Components;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
 using System;
@@ -246,7 +246,7 @@ namespace Barotrauma
                 // Check whether we can fit through the gap when the collider is not quite oriented towards the gap.
                 var animController = Character.AnimController;
                 Vector2 colliderOrientation = VectorExtensions.Forward(animController.Collider.Rotation + MathHelper.PiOver2);
-                if (colliderOrientation.Angle(targetDirection) > MathHelper.PiOver4 && 
+                if (colliderOrientation.Angle(targetDirection) > MathHelper.PiOver4 &&
                     colliderOrientation.Angle(animController.TargetMovement) > MathHelper.PiOver4)
                 {
                     // If the main collider is not roughly facing where we are heading, the chances are we are or would get stuck in the gap.
@@ -267,7 +267,7 @@ namespace Barotrauma
                     }
                 }
             }
-            SteeringManager.SteeringManual(deltaTime, targetDirection); 
+            SteeringManager.SteeringManual(deltaTime, targetDirection);
             return true;
         }
 
@@ -431,7 +431,7 @@ namespace Barotrauma
         /// <param name="avoidDroppingOutsideFriendlySubs">When enabled, items are first put in the inventory and dropped only if that fails, unless the character is inside a friendly submarine.</param>
         /// <param name="allowDestroying">Allows destroying of the items when unequipped (instead of dropping them). Used only with infinite spawns.</param>
         public static void UnequipEmptyItems(Character character, Item parentItem, bool avoidDroppingOutsideFriendlySubs = true, bool allowDestroying = false) => UnequipContainedItems(character, parentItem, it => it.Condition <= 0, avoidDroppingOutsideFriendlySubs, allowDestroying);
-        
+
         /// <param name="avoidDroppingOutsideFriendlySubs">When enabled, items are first put in the inventory and dropped only if that fails, unless the character is inside a friendly submarine.</param>
         /// <param name="allowDestroying">Allows destroying of the items when unequipped (instead of dropping them). Used only with infinite spawns.</param>
         /// <param name="unequipMax">Optional max amount for items to be unequipped.</param>
@@ -453,7 +453,7 @@ namespace Barotrauma
                         }
                         else
                         {
-                            if (avoidDroppingOutsideFriendlySubs && 
+                            if (avoidDroppingOutsideFriendlySubs &&
                                 (character.Submarine == null || !character.IsAllowedToInteractWithItemsOnSub(character.Submarine)))
                             {
                                 // If we are not inside a friendly sub/outpost, try to put the item in the inventory instead dropping it.

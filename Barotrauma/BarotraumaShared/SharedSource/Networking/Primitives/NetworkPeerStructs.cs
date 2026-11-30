@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -130,7 +130,7 @@ namespace Barotrauma.Networking
                 DisconnectReason.Kicked => TextManager.GetWithVariable("servermessage.kickedfromserver", "[client]", name),
                 _ => TextManager.GetWithVariables("ChatMsg.DisconnectedWithReason",
                         ("[client]", name),
-                        ("[reason]", 
+                        ("[reason]",
                             TextManager.Get($"ChatMsg.DisconnectReason.{DisconnectReason}").Fallback($"DisconnectReason.{DisconnectReason}")))
             };
             if (!string.IsNullOrEmpty(AdditionalInformation) &&

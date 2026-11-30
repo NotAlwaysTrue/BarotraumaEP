@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Plugins;
 
 namespace HomeAndHarbor;
@@ -68,7 +68,7 @@ internal class DwellerTagAction : TagAction
             return false;
         }
 
-        if (disallowDwellersWithCampaignInteraction && 
+        if (disallowDwellersWithCampaignInteraction &&
             character.CampaignInteractionType != CampaignMode.InteractionType.None)
         {
             return false;

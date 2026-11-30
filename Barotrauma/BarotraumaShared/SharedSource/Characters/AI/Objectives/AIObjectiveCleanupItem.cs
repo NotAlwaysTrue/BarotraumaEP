@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using System;
@@ -87,11 +87,11 @@ namespace Barotrauma
             {
                 //FindSuitableContainer returns true when the search is finished.
                 //If the suitable container is still null, we couldn't find anything and need to abandon.
-                if (HumanAIController.FindSuitableContainer(character, item, ignoredContainers, ref itemIndex, out suitableContainer) && 
+                if (HumanAIController.FindSuitableContainer(character, item, ignoredContainers, ref itemIndex, out suitableContainer) &&
                     suitableContainer == null)
                 {
                     Abandon = true;
-                    return;                    
+                    return;
                 }
             }
 
@@ -113,7 +113,7 @@ namespace Barotrauma
                     Equip = equip,
                     TakeWholeStack = true,
                     DropIfFails = true
-                }, 
+                },
                 onCompleted: () =>
                 {
                     if (equip)
@@ -121,7 +121,7 @@ namespace Barotrauma
                         HumanAIController.ReequipUnequipped();
                     }
                     IsCompleted = true;
-                }, 
+                },
                 onAbandon: () =>
                 {
                     if (equip)
@@ -138,7 +138,7 @@ namespace Barotrauma
                     }
                 });
             }
-            
+
             objectiveManager.GetObjective<AIObjectiveIdle>().Wander(deltaTime);
         }
 

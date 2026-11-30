@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 
@@ -129,7 +129,7 @@ namespace Barotrauma.Networking
                         "received midround syncing msg, unreceived: " + unreceivedEntityEventCount +
                         ", first new ID: " + firstNewID, Microsoft.Xna.Framework.Color.Yellow);
                 }
-                
+
                 // Notify plugins that midround sync has started
                 foreach (var midroundSyncStarted in PluginData.GetHooks<PluginMidRoundSyncReceiveStartedDelegate>())
                 {
@@ -148,7 +148,7 @@ namespace Barotrauma.Networking
                     }
                     lastReceivedID = (UInt16)(firstNewID - 1);
                     firstNewID = null;
-                    
+
                     // Notify plugins that midround sync has completed
                     foreach (var midroundSyncEnded in PluginData.GetHooks<PluginMidRoundSyncReceiveCompletedDelegate>())
                     {
@@ -209,7 +209,7 @@ namespace Barotrauma.Networking
                     if (thisEventID == (UInt16)(lastReceivedID + 1)) { lastReceivedID++; }
                     continue;
                 }
-                
+
                 IServerSerializable entity = Entity.FindEntityByID(entityID) as IServerSerializable;
                 tempEntityList.Add(entity);
                 

@@ -1,11 +1,11 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Items.Components;
 using System.Xml.Linq;
 
 namespace HomeAndHarbor.Resources;
 
 /// <summary>
-/// A resource that calculates the percentage of hulls that are "sufficiently lit". 
+/// A resource that calculates the percentage of hulls that are "sufficiently lit".
 /// The "sufficiency" is calculated based on the range and brightness of the lights relative to the size of the hull, and the threshold can be adjusted in XML.
 /// </summary>
 internal class LightingResource : ReadonlyResource

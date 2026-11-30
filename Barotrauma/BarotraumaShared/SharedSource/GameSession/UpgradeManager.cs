@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -346,7 +346,7 @@ namespace Barotrauma
                 DebugConsole.ThrowError($"Failed to swap item \"{itemToRemove.Name}\" (not configured as a swappable item).");
                 return;
             }
-            
+
             if (itemToInstall == null || itemToInstall == itemToRemove.Prefab)
             {
                 string msg = isNetworkMessage ? "(network msg) " : "";
@@ -396,7 +396,7 @@ namespace Barotrauma
                 foreach (Item itemToSwap in linkedItems)
                 {
                     itemToSwap.AvailableSwaps.Add(itemToSwap.Prefab);
-                    if (!itemToSwap.AvailableSwaps.Contains(itemToInstall)) 
+                    if (!itemToSwap.AvailableSwaps.Contains(itemToInstall))
                     {
                         itemToSwap.PurchasedNewSwap = true;
                         itemToSwap.AvailableSwaps.Add(itemToInstall); 

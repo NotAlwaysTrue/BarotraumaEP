@@ -6,25 +6,25 @@ namespace HomeAndHarbor;
 internal class PeriodicValidationTimer
 {
     private readonly float retryDelay;
-    private float timeSinceLastCheck; 
+    private float timeSinceLastCheck;
 
     public PeriodicValidationTimer()
     {
         retryDelay = 5.0f;
         timeSinceLastCheck = retryDelay;
     }
-    
+
     public PeriodicValidationTimer(float delay)
     {
         if (delay is float overridingDelay)
         {
             retryDelay = overridingDelay;
         }
-        
+
         // Start with the check first, in case the validation can already pass
         timeSinceLastCheck = retryDelay;
     }
-    
+
     /// <summary>
     /// Call this every frame. Returns true when enough time has passed to perform another validation check.
     /// </summary>

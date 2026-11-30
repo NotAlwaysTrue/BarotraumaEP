@@ -1,4 +1,4 @@
-﻿using Barotrauma.Particles;
+using Barotrauma.Particles;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -44,7 +44,7 @@ namespace Barotrauma.Items.Components
         partial void InitProjSpecific(ContentXElement element)
         {
             inventoryHotkeyTooltip = TextManager.GetWithVariables(
-                "sprayer.firemodehotkey.tooltip", 
+                "sprayer.firemodehotkey.tooltip",
                 ("[previousfiremode]", GameSettings.CurrentConfig.KeyMap.KeyBindText(InputType.PreviousFireMode)),
                 ("[nextfiremode]", GameSettings.CurrentConfig.KeyMap.KeyBindText(InputType.NextFireMode)));
 

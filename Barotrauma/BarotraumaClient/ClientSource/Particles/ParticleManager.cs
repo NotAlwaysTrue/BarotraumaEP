@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
@@ -162,7 +162,7 @@ namespace Barotrauma.Particles
             ParticlePrefab.Prefabs.TryGet(prefabName, out ParticlePrefab prefab);
             return prefab;
         }
-        
+
         public static ParticlePrefab FindPrefab(Identifier prefabIdentifier)
         {
             ParticlePrefab.Prefabs.TryGet(prefabIdentifier, out ParticlePrefab prefab);

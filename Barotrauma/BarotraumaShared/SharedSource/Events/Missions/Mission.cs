@@ -1,4 +1,4 @@
-﻿using Barotrauma.Abilities;
+using Barotrauma.Abilities;
 using Barotrauma.Extensions;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
@@ -53,7 +53,7 @@ namespace Barotrauma
         public Level Level => level;
 
         /// <summary>
-        /// The condition that must be met for the mission to fail. 
+        /// The condition that must be met for the mission to fail.
         /// Note that not winning is not the same as failing - a mission can also be neither success or failure, in which case it can be reattempted.
         /// </summary>
         public MissionResultCondition FailureCondition = MissionResultCondition.Never;
@@ -139,7 +139,7 @@ namespace Barotrauma
 
         private LocalizedString neutralResultMessage;
         /// <summary>
-        /// Shown if the mission was neither <see cref="Mission.Completed">completed successfully</see> or <see cref="Mission.Failed">failed</see>. 
+        /// Shown if the mission was neither <see cref="Mission.Completed">completed successfully</see> or <see cref="Mission.Failed">failed</see>.
         /// If not defined, the <see cref="FailureMessage"/> is used if the mission was not completed.
         /// </summary>
         public virtual LocalizedString NeutralResultMessage
@@ -154,7 +154,7 @@ namespace Barotrauma
         }
 
         protected LocalizedString descriptionWithoutReward;
-        
+
         public bool ShowInMenus =>
             Prefab.ShowInMenusAfterReachingState > -1 ?
                 state >= Prefab.ShowInMenusAfterReachingState :
@@ -167,7 +167,7 @@ namespace Barotrauma
 
         public bool DisallowLeavingLocation
         {
-            get =>  Prefab.DisallowLeavingLocation && !completed;
+            get => Prefab.DisallowLeavingLocation && !completed;
         }
 
         public bool DisallowSaving
@@ -422,15 +422,15 @@ namespace Barotrauma
             return message;
         }
 
-        protected virtual void MissionStateChanged(int previousState) {}
+        protected virtual void MissionStateChanged(int previousState) { }
 
-        public static Mission LoadRandom(Location[] locations, string seed, bool requireCorrectLocationType, IEnumerable<Identifier> missionTypes, 
+        public static Mission LoadRandom(Location[] locations, string seed, bool requireCorrectLocationType, IEnumerable<Identifier> missionTypes,
             bool isSinglePlayer = false, bool isCampaign = false, float? difficultyLevel = null)
         {
             return LoadRandom(locations, new MTRandom(ToolBox.StringToInt(seed)), requireCorrectLocationType, missionTypes, isSinglePlayer, isCampaign, difficultyLevel);
         }
 
-        public static Mission LoadRandom(Location[] locations, MTRandom rand, bool requireCorrectLocationType, IEnumerable<Identifier> missionTypes, 
+        public static Mission LoadRandom(Location[] locations, MTRandom rand, bool requireCorrectLocationType, IEnumerable<Identifier> missionTypes,
             bool isSinglePlayer = false, bool isCampaign = false, float? difficultyLevel = null)
         {
             List<MissionPrefab> allowedMissions = new List<MissionPrefab>();
@@ -749,7 +749,7 @@ namespace Barotrauma
 
             //already completed, won't fail if the destination becomes invalid
             if (completed) { return; }
-            
+
             if ((Prefab.RequiredDestinationFaction == "None" && Destination.Faction != null) ||
                 (Prefab.RequiredDestinationFaction != "None" && Destination.Faction?.Prefab.Identifier != Prefab.RequiredDestinationFaction))
             {
@@ -759,7 +759,7 @@ namespace Barotrauma
 #if SERVER
                 (GameMain.GameSession?.Campaign as MultiPlayerCampaign)?.IncrementLastUpdateIdForFlag(MultiPlayerCampaign.NetFlags.MapAndMissions);
 #endif
-            }            
+            }
         }
 
         protected void ShowMessage(int missionState)
@@ -977,7 +977,7 @@ namespace Barotrauma
             if (GameMain.GameSession.GameMode is not CampaignMode campaign) { return; }
 
             float xpReward = GetBaseReward(Submarine.MainSub) * Prefab.ExperienceMultiplier * campaign.Settings.ExperienceRewardMultiplier;
-            float xpGain = 
+            float xpGain =
                 xpReward * (level?.LevelData.Biome.ExperienceFromMissionRewards ?? 1.0f) * CalculateDifficultyXPMultiplier()
                 + Prefab.AdditionalExperienceGain;
 
@@ -1039,7 +1039,7 @@ namespace Barotrauma
 
             if (!Prefab.ActionsOnCompleteCampaignOnly || GameMain.GameSession.Campaign != null)
             {
-                ApplyActions(Prefab.ActionsOnComplete);                
+                ApplyActions(Prefab.ActionsOnComplete);
             }
 
             if (Prefab.DataRewards != null)
@@ -1206,7 +1206,7 @@ namespace Barotrauma
         private void ContinuePathTowardsDestination()
         {
             if (!MorePathToDestinationRemaining) { return; }
-            
+
             var nextStartLocation = PathToDestination[1];
             var nextDestinationLocation = PathToDestination[2];
             var newMission = nextStartLocation.UnlockMission(Prefab, nextStartLocation.GetConnection(nextDestinationLocation));
@@ -1230,7 +1230,7 @@ namespace Barotrauma
             {
                 map.RemoveMissionIcon(this);
             }
-#endif            
+#endif
         }
 
         partial void DistributeExperienceToCrew(IEnumerable<Character> crew, int experienceGain);
@@ -1255,7 +1255,7 @@ namespace Barotrauma
             if (!path.Contains(Locations[0]) || !path.Contains(Locations[1]))
             {
                 DebugConsole.ThrowError(
-                    $"Tried to set an invalid path to destination on the mission {Prefab.Identifier}."+
+                    $"Tried to set an invalid path to destination on the mission {Prefab.Identifier}." +
                     $" Locations the mission takes place between ({Locations[0].DisplayName}, {Locations[1].DisplayName}) not present in the path ({string.Join(" -> ", path.Select(l => l.DisplayName))}).");
                 return;
             }
@@ -1304,10 +1304,10 @@ namespace Barotrauma
 
         public bool ShouldBeRemovedFromLocation()
         {
-            if (ForceRetry) 
-            { 
+            if (ForceRetry)
+            {
                 // Prevent the mission from being removed even if the mission was completed/failed
-                return false; 
+                return false;
             }
 
             if (ForceFailure) { return true; }
@@ -1371,7 +1371,7 @@ namespace Barotrauma
                 itemPrefab = MapEntityPrefab.FindByName(itemName) as ItemPrefab;
                 if (itemPrefab == null)
                 {
-                    DebugConsole.ThrowError($"Couldn't spawn item for mission \"{Name}\": item prefab \"{itemName}\" not found.", 
+                    DebugConsole.ThrowError($"Couldn't spawn item for mission \"{Name}\": item prefab \"{itemName}\" not found.",
                         contentPackage: Prefab.ContentPackage);
                 }
             }

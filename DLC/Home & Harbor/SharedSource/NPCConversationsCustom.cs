@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 
 namespace HomeAndHarbor;
 
@@ -23,7 +23,7 @@ public static class NPCConversationsCustom
     public static void AddCharacterSpecificConversationFlags(Character character, List<Identifier> flags)
     {
         if (GameMain.GameSession?.StartLocation is not { } location || !Level.IsLoadedOutpost) { return; }
-        
+
         var outpostData = PersistentOutpostData.GetPersistentOutpostData(location);
         if (outpostData.IsPlayerOwned)
         {
@@ -47,5 +47,5 @@ public static class NPCConversationsCustom
             }
         }
     }
-    
+
 }

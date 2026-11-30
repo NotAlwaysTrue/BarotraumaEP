@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -163,8 +163,8 @@ namespace Barotrauma
 
             foreach (var label in allActions.OfType<Label>())
             {
-                if (allActions.None(a => 
-                    (a is GoTo gotoAction && label.Name == gotoAction.Name) || 
+                if (allActions.None(a =>
+                    (a is GoTo gotoAction && label.Name == gotoAction.Name) ||
                     (a is ConversationAction conversationAction && label.Name == conversationAction.InterruptedGotoLabel)))
                 {
                     //this can be safe, because a label with no gotos leading to it does nothing (but it's still a sign that something's misconfigured)

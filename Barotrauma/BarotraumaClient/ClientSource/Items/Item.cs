@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.MapCreatures.Behavior;
 using Barotrauma.Networking;
@@ -96,7 +96,7 @@ namespace Barotrauma
         }
 
         /// <summary>
-        /// Can be used to force the item to render in front of water (in the foreground) rather than behind it, 
+        /// Can be used to force the item to render in front of water (in the foreground) rather than behind it,
         /// regardless of any of the other conditions in DrawBelowWater/DrawOverWater.
         /// </summary>
         public bool ForceDrawOverWater { get; set; }
@@ -104,7 +104,7 @@ namespace Barotrauma
         public override bool DrawBelowWater =>
             !ForceDrawOverWater &&
             //wires and logic components are drawn over water (in the foreground) in wiring mode
-            (Screen.Selected is not SubEditorScreen editor || !editor.WiringMode || !isWire || !isLogic) && 
+            (Screen.Selected is not SubEditorScreen editor || !editor.WiringMode || !isWire || !isLogic) &&
             //items in character inventories are drawn behind water (the same as the characters)
             (base.DrawBelowWater || ParentInventory is CharacterInventory);
 
@@ -566,7 +566,7 @@ namespace Barotrauma
                         if (FlippedX && Prefab.CanSpriteFlipX) { offset.X = -offset.X; }
                         if (FlippedY && Prefab.CanSpriteFlipY) { offset.Y = -offset.Y; }
                         decorativeSprite.Sprite.Draw(spriteBatch, new Vector2(DrawPosition.X + offset.X, -(DrawPosition.Y + offset.Y)), color, decorativeSprite.Sprite.Origin,
-                            rotation, decorativeSprite.GetScale(ref spriteAnimState[decorativeSprite].ScaleState, spriteAnimState[decorativeSprite].RandomScaleFactor) * Scale, 
+                            rotation, decorativeSprite.GetScale(ref spriteAnimState[decorativeSprite].ScaleState, spriteAnimState[decorativeSprite].RandomScaleFactor) * Scale,
                             activeSprite.effects ^ decorativeSprite.SpriteEffects,
                             depth: depth + (decorativeSprite.Sprite.Depth - activeSprite.Depth));
                     }
@@ -714,7 +714,7 @@ namespace Barotrauma
                         spriteEffects |= SpriteEffects.FlipVertically;
                     }
                     decorativeSprite.Sprite.Draw(spriteBatch, new Vector2(drawPos.X + offset.X, -(drawPos.Y + offset.Y)), decorativeSpriteColor, origin,
-                        -rotation + spriteRotation, decorativeSprite.GetScale(ref spriteAnimState[decorativeSprite].ScaleState, spriteAnimState[decorativeSprite].RandomScaleFactor) * Scale, 
+                        -rotation + spriteRotation, decorativeSprite.GetScale(ref spriteAnimState[decorativeSprite].ScaleState, spriteAnimState[decorativeSprite].RandomScaleFactor) * Scale,
                         spriteEffects ^ decorativeSprite.SpriteEffects,
                         depth: depth + (decorativeSprite.Sprite.Depth - activeSprite.Depth));
                 }
@@ -1012,7 +1012,7 @@ namespace Barotrauma
                             turret.ChargeSprites.ForEach(ReloadSprite);
                             turret.SpinningBarrelSprites.ForEach(ReloadSprite);
                         }
-                        
+
                         void ReloadSprite(Sprite s)
                         {
                             if (s == null) { return; }
@@ -1231,7 +1231,7 @@ namespace Barotrauma
             // Group the prefabs by category and turn them into a dictionary where the key is the category and value is the list of identifiers of the prefabs.
             // LINQ GroupBy returns GroupedEnumerable where the enumerable is the list of prefabs and key is what we grouped by.
             var tagCategories = ContainerTagPrefab.Prefabs
-                
+
                 .GroupBy(ct => ct.Category)
                 .ToImmutableDictionary(
                     g => g.Key,
@@ -2431,7 +2431,7 @@ namespace Barotrauma
             byte bodyType           = msg.ReadByte();
             bool spawnedInOutpost   = msg.ReadBoolean();
             bool allowStealing      = msg.ReadBoolean();
-            bool allowSelling       = msg.ReadBoolean();
+            bool allowSelling = msg.ReadBoolean();
             int quality             = msg.ReadRangedInteger(0, Items.Components.Quality.MaxQuality);
             byte teamID             = msg.ReadByte();
 

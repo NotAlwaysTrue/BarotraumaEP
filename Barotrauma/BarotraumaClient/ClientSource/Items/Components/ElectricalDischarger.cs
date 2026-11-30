@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
@@ -10,39 +10,39 @@ namespace Barotrauma.Items.Components
     {
         [Serialize("1.0,1.0", IsPropertySaveable.No), Editable(DecimalCount = 2)]
         public Vector2 ElectricityScale { get; set; }
-        
+
         [Serialize("0.5,2.0", IsPropertySaveable.No), Editable(DecimalCount = 2)]
         public Vector2 ElectricityScaleRandomMultiplier { get; set; }
-        
+
         [Serialize("173,216,230,255", IsPropertySaveable.Yes, description: "The discharger effects are lerped randomly between two colors. This is the first color."), Editable]
         public Color ElectricityColor1 { get; set; }
-        
+
         [Serialize("255,255,255,255", IsPropertySaveable.Yes, description: "The discharger effects are lerped randomly between two colors. This is the second color."), Editable]
         public Color ElectricityColor2 { get; set; }
-        
+
         [Serialize("ElectricShock", IsPropertySaveable.No)]
         public Identifier SparkParticle { get; set; }
         private ParticlePrefab sparkParticlePrefab;
-        
+
         [Serialize("0.3,0.3", IsPropertySaveable.No), Editable]
-        public Vector2 SparkParticleSize { get; set; } 
-        
+        public Vector2 SparkParticleSize { get; set; }
+
         [Serialize("swirlysmoke", IsPropertySaveable.No)]
         public Identifier SmokeParticle { get; set; }
         private ParticlePrefab smokeParticlePrefab;
-        
+
         [Serialize("1.0,1.0", IsPropertySaveable.No), Editable]
-        public Vector2 SmokeParticleSize { get; set; } 
-        
+        public Vector2 SmokeParticleSize { get; set; }
+
         [Editable, Serialize("255,255,255,255", IsPropertySaveable.No)]
         public Color SparkParticleColorMultiplier { get; set; }
-        
+
         [Serialize(50f, IsPropertySaveable.No), Editable]
         public float SparkParticleInterval { get; set; }
-        
+
         [Serialize(0f, IsPropertySaveable.No, description: "Overrides the particle lifetime. By default, uses the lifetime defined for the particle prefab."), Editable]
         public float SparkParticleLifetime { get; set; }
-        
+
         private static SpriteSheet electricitySprite;
 
         private int frameOffset;
@@ -61,11 +61,11 @@ namespace Barotrauma.Items.Components
             }
             if (!SparkParticle.IsEmpty)
             {
-                sparkParticlePrefab = ParticleManager.FindPrefab(SparkParticle);   
+                sparkParticlePrefab = ParticleManager.FindPrefab(SparkParticle);
             }
             if (!SmokeParticle.IsEmpty)
             {
-                smokeParticlePrefab = ParticleManager.FindPrefab(SmokeParticle);   
+                smokeParticlePrefab = ParticleManager.FindPrefab(SmokeParticle);
             }
         }
 
@@ -99,7 +99,7 @@ namespace Barotrauma.Items.Components
                 Vector2 diff = end - start;
                 float dist = diff.Length();
                 Vector2 normalizedDiff = MathUtils.NearlyEqual(dist, 0.0f) ? Vector2.Zero : diff / dist;
-                
+
                 for (float x = 0.0f; x < dist; x += SparkParticleInterval)
                 {
                     Particle spark = GameMain.ParticleManager.CreateParticle(sparkParticlePrefab, start + normalizedDiff * x, Vector2.Zero);

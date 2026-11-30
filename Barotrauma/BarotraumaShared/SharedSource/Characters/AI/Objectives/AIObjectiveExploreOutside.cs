@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using System.Collections.Generic;
 using System.Linq;
@@ -102,12 +102,12 @@ namespace Barotrauma
         private void CheckUnsafeToGoOutside()
         {
             unsafeToGoOutside = false;
-            if (Level.IsLoadedOutpost &&GameMain.GameSession.Missions.Any(static m => m.DisallowExploreOutsideOutpost))
+            if (Level.IsLoadedOutpost && GameMain.GameSession.Missions.Any(static m => m.DisallowExploreOutsideOutpost))
             {
                 unsafeToGoOutside = true;
                 character.Speak(
-                    TextManager.Get("DialogNotSafeToGoOutside").Value, 
-                    identifier: "AIObjectiveExploreOutside.DisallowedByMission".ToIdentifier(), 
+                    TextManager.Get("DialogNotSafeToGoOutside").Value,
+                    identifier: "AIObjectiveExploreOutside.DisallowedByMission".ToIdentifier(),
                     minDurationBetweenSimilar: 120.0f);
             }
         }

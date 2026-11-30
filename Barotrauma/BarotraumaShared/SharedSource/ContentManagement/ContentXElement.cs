@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -54,13 +54,13 @@ namespace Barotrauma
 
         public IEnumerable<ContentXElement> GetChildElements(string name)
             => Elements().Where(e => string.Equals(name, e.Name.LocalName, StringComparison.OrdinalIgnoreCase));
-        
+
         public IEnumerable<ContentXElement> GetChildElements(params string[] names)
             => names.SelectMany(GetChildElements);
-        
+
         public IEnumerable<ContentXElement> GetAllChildElements(string name)
             => Descendants().Where(e => string.Equals(name, e.Name.LocalName, StringComparison.OrdinalIgnoreCase));
-        
+
         public IEnumerable<ContentXElement> GetAllChildElements(params string[] names)
             => names.SelectMany(GetAllChildElements);
 

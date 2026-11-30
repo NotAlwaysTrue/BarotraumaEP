@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Barotrauma.Particles;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
@@ -112,7 +112,7 @@ namespace Barotrauma.Items.Components
             };
 
             var textsArea = new GUIFrame(new RectTransform(new Vector2(1, 0.25f), sliderArea.RectTransform, Anchor.BottomCenter), style: null);
-            var backwardsLabel = new GUITextBlock(new RectTransform(new Vector2(0.4f, 1.0f), textsArea.RectTransform, Anchor.CenterLeft), TextManager.Get( AllowBackwardsThrust ? "EngineBackwards" : "EngineOff"),
+            var backwardsLabel = new GUITextBlock(new RectTransform(new Vector2(0.4f, 1.0f), textsArea.RectTransform, Anchor.CenterLeft), TextManager.Get(AllowBackwardsThrust ? "EngineBackwards" : "EngineOff"),
                 textColor: GUIStyle.TextColorNormal, font: GUIStyle.SubHeadingFont, textAlignment: Alignment.CenterLeft);
             var forwardsLabel = new GUITextBlock(new RectTransform(new Vector2(0.4f, 1.0f), textsArea.RectTransform, Anchor.CenterRight), TextManager.Get("EngineForwards"),
                 textColor: GUIStyle.TextColorNormal, font: GUIStyle.SubHeadingFont, textAlignment: Alignment.CenterRight);
@@ -166,7 +166,7 @@ namespace Barotrauma.Items.Components
             Vector2 particlePos =
                 turret == null ?
                 item.WorldPosition :
-                new Vector2(item.WorldRect.X + turret.TransformedBarrelPos.X, item.WorldRect.Y - turret.TransformedBarrelPos.Y);                
+                new Vector2(item.WorldRect.X + turret.TransformedBarrelPos.X, item.WorldRect.Y - turret.TransformedBarrelPos.Y);
             particlePos += GetRotatedVector(PropellerPos, onlyIfRotationAffectsThrustDirection: false) * item.Scale;
             foreach (var particleEmitter in particleEmitters)
             {

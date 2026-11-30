@@ -1,4 +1,4 @@
-﻿using Barotrauma.ClientSource.Settings;
+using Barotrauma.ClientSource.Settings;
 using Barotrauma.Extensions;
 using Barotrauma.IO;
 using Barotrauma.Items.Components;
@@ -1514,7 +1514,7 @@ namespace Barotrauma
             commands.Add(new Command("togglescreenshake", "togglescreenshake: Toggle the \"screen shake effect\" caused by explosions, submarine collisions etc.", (string[] args) =>
             {
                 Camera.DisableCameraShake = !Camera.DisableCameraShake;
-                NewMessage("Screen shake " + (Camera.DisableCameraShake ? "disabled" : "enabled" ), Color.Yellow);
+                NewMessage("Screen shake " + (Camera.DisableCameraShake ? "disabled" : "enabled"), Color.Yellow);
             }));
 #if DEBUG
             commands.Add(new Command("togglesimplecharacterphysics", "togglesimplecharacterphysics: When enabled, all characters are forced to stay in the \"simple physics\" mode in which their ragdoll is disabled and only the main collider is active. Normally characters only go to the simple physics mode when far away from players.", (string[] args) =>
@@ -2022,15 +2022,15 @@ namespace Barotrauma
             {
                 if (args.Length != 2) { return; }
 
-                IEnumerable<MapEntity> entities = 
-                    Screen.Selected == GameMain.SubEditorScreen ? 
+                IEnumerable<MapEntity> entities =
+                    Screen.Selected == GameMain.SubEditorScreen ?
                     MapEntity.SelectedList :
                     new List<MapEntity> { Character.Controlled?.SelectedItem };
 
                 foreach (MapEntity me in entities)
                 {
                     bool propertyFound = false;
-                    if (me is not ISerializableEntity serializableEntity) { continue; }                    
+                    if (me is not ISerializableEntity serializableEntity) { continue; }
                     if (serializableEntity.SerializableProperties == null) { continue; }
 
                     if (serializableEntity.SerializableProperties.TryGetValue(args[0].ToIdentifier(), out SerializableProperty property))

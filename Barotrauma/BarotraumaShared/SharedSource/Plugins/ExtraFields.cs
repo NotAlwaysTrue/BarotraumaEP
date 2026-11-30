@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -79,8 +79,8 @@ namespace Barotrauma.Plugins
                    ? value switch
                    {
                        null => default,
-                       T t  => t,
-                       _    => throw new Exception($"Field {key} is not of type {typeof(T)}")
+                       T t => t,
+                       _ => throw new Exception($"Field {key} is not of type {typeof(T)}")
                    }
                    : default;
 

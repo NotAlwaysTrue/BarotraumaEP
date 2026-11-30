@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
 using System.Collections.Generic;
@@ -73,7 +73,7 @@ public class SpeechBubbleManager
 
             float alpha = 1.0f;
             float mouseDist = Vector2.Distance(cam.WorldToScreen(iconPos), PlayerInput.MousePosition);
-            //treat the size of the bubble from corner to corner as the 
+            //treat the size of the bubble from corner to corner as the
             float textSize = bubble.TextSize.Length();
             if (mouseDist < textSize)
             {

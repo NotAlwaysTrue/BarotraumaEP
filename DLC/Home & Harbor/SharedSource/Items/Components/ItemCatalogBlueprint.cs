@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
@@ -197,7 +197,7 @@ namespace HomeAndHarbor
         }
 #else
         public void ClientEventRead(IReadMessage msg, float sendingTime)
-        {   
+        {
             ItemToPlaceIdentifier = msg.ReadIdentifier();
             MaxPerOutpost = msg.ReadInt32();
             MaxPerSubmarine = msg.ReadInt32();

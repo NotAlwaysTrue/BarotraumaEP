@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
@@ -40,8 +40,8 @@ public partial class LinkToolComponent : ItemComponent, IServerSerializable, ICl
         }
     }
 
-    private bool CanLinkToAny(Item item) 
-    { 
+    private bool CanLinkToAny(Item item)
+    {
         if (validLinks.None(link => item.HasIdentifierOrTags(link.First) || item.HasIdentifierOrTags(link.Second)))
         {
             return false;
@@ -85,7 +85,7 @@ public partial class LinkToolComponent : ItemComponent, IServerSerializable, ICl
 #endif
 
         if (!AllowLinkingDifferentTeam &&
-            usingCharacter != null && 
+            usingCharacter != null &&
             (usingCharacter.TeamID != first.Submarine.TeamID || usingCharacter.TeamID != second.Submarine.TeamID))
         {
             errorMessage = TextManager.Get("LinkFailHostileSub");

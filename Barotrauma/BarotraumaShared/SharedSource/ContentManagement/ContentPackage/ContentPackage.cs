@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma.Extensions;
 using Barotrauma.IO;
 using Barotrauma.Steam;
@@ -23,11 +23,11 @@ namespace Barotrauma
         {
             /// <summary>
             /// Determines where in the mod list the content package will be placed in relation to this dependency.
-            /// Since load order is bottom-to-top, in other words, content packages placed on top have higher priority, 
-            /// setting this to Above means the dependency will have a higher priority/load after the content package, 
+            /// Since load order is bottom-to-top, in other words, content packages placed on top have higher priority,
+            /// setting this to Above means the dependency will have a higher priority/load after the content package,
             /// while having it on Below would have the opposite effect, with the dependency loading before the content package is loaded.
-            /// 
-            /// This is especially useful for content packages that override changes made by another package, as those overrides only work 
+            ///
+            /// This is especially useful for content packages that override changes made by another package, as those overrides only work
             /// correctly when the overriding package is placed above the original in the mod list.
             /// </summary>
             public enum RelativeOrder
@@ -39,7 +39,7 @@ namespace Barotrauma
 
             /// <summary>
             /// An identifier that is unique to this content package and that is used when evaluating file conditionals to determine
-            /// whether the corresponding dependency is present. It also allows other content to reference files within this 
+            /// whether the corresponding dependency is present. It also allows other content to reference files within this
             /// dependency using the %ModDir:xxx% syntax
             /// </summary>
             public readonly Identifier DependencyIdentifier;
@@ -79,7 +79,7 @@ namespace Barotrauma
             /// <summary>
             /// Tries to resolve this dependency from the given content packages
             /// </summary>
-            public bool TryResolve(IEnumerable<ContentPackage> packages, [NotNullWhen(returnValue: true)]out ContentPackage? outPackage)
+            public bool TryResolve(IEnumerable<ContentPackage> packages, [NotNullWhen(returnValue: true)] out ContentPackage? outPackage)
             {
                 foreach (ContentPackage package in packages)
                 {
@@ -157,7 +157,7 @@ namespace Barotrauma
 
             public XElement ToXElement()
             {
-                return new XElement("Dependency", 
+                return new XElement("Dependency",
                     new XAttribute("identifier", DependencyIdentifier),
                     new XAttribute("names", String.Join(",", PackageNames)),
                     new XAttribute("ids", String.Join(",", PackageIds)),
@@ -180,8 +180,8 @@ namespace Barotrauma
 
             public XElement ToXElement()
             {
-                return new XElement("Conditional", 
-                    new XAttribute("dependencies", String.Join(",", dependencyIdentifiers)), 
+                return new XElement("Conditional",
+                    new XAttribute("dependencies", String.Join(",", dependencyIdentifiers)),
                     new XAttribute("operator", logicalOperator.ToString()));
             }
 
@@ -378,7 +378,7 @@ namespace Barotrauma
         public IEnumerable<ContentFile> AllFiles => Files.Concat(FileGroups.SelectMany(g => g.Files));
 
         /// <summary>
-        /// Returns every single file that is currently active, that is, all files in this 
+        /// Returns every single file that is currently active, that is, all files in this
         /// content package and all files from every single file group that has all conditionals met.
         /// </summary>
         public IEnumerable<ContentFile> ActiveFiles => Files
@@ -654,7 +654,7 @@ namespace Barotrauma
         }
 
         /// <summary>
-        /// Populates the list of missing dependencies and dependencies present, 
+        /// Populates the list of missing dependencies and dependencies present,
         /// returns false if there was no change in dependencies
         /// </summary>
         public bool CheckDependencies(IReadOnlyList<ContentPackage> packages)

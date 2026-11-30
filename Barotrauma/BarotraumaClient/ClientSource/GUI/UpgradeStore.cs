@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -331,12 +331,12 @@ namespace Barotrauma
                     GUIImage submarineIcon = new GUIImage(rectT(new Point(locationLayout.Rect.Height, locationLayout.Rect.Height), locationLayout), style: "SubmarineIcon", scaleToFit: true);
                     var header = new GUITextBlock(rectT(1.0f - submarineIcon.RectTransform.RelativeSize.X, 1, locationLayout), TextManager.Get("UpgradeUI.Title"), font: GUIStyle.LargeFont);
                     header.RectTransform.MaxSize = new Point((int)(header.TextSize.X + header.Padding.X + header.Padding.Z), int.MaxValue);
-                    new GUITextBlock(rectT(1.0f, 1, locationLayout), TextManager.Get("UpgradeUI.AllSubmarinesInfo"), font: GUIStyle.SmallFont, wrap: true);                
+                    new GUITextBlock(rectT(1.0f, 1, locationLayout), TextManager.Get("UpgradeUI.AllSubmarinesInfo"), font: GUIStyle.SmallFont, wrap: true);
 
-                categoryButtonLayout = new GUILayoutGroup(rectT(0.75f, 0.3f, leftLayout), isHorizontal: true) { Stretch = true };
-                    GUIButton upgradeButton = new GUIButton(rectT(0.33f, 1f, categoryButtonLayout), TextManager.Get("UICategory.Upgrades"), style: "GUITabButton") { UserData = UpgradeTab.Upgrade, Selected = selectedUpgradeTab == UpgradeTab.Upgrade };
-                    GUIButton customizeButton = new GUIButton(rectT(0.33f, 1f, categoryButtonLayout), TextManager.Get("UICategory.Customize"), style: "GUITabButton") { UserData = UpgradeTab.Customize, Selected = selectedUpgradeTab == UpgradeTab.Customize };
-                    GUIButton repairButton = new GUIButton(rectT(0.33f, 1f, categoryButtonLayout), TextManager.Get("UICategory.Maintenance"), style: "GUITabButton") { UserData = UpgradeTab.Repairs, Selected = selectedUpgradeTab == UpgradeTab.Repairs };
+            categoryButtonLayout = new GUILayoutGroup(rectT(0.75f, 0.3f, leftLayout), isHorizontal: true) { Stretch = true };
+            GUIButton upgradeButton = new GUIButton(rectT(0.33f, 1f, categoryButtonLayout), TextManager.Get("UICategory.Upgrades"), style: "GUITabButton") { UserData = UpgradeTab.Upgrade, Selected = selectedUpgradeTab == UpgradeTab.Upgrade };
+            GUIButton customizeButton = new GUIButton(rectT(0.33f, 1f, categoryButtonLayout), TextManager.Get("UICategory.Customize"), style: "GUITabButton") { UserData = UpgradeTab.Customize, Selected = selectedUpgradeTab == UpgradeTab.Customize };
+            GUIButton repairButton = new GUIButton(rectT(0.33f, 1f, categoryButtonLayout), TextManager.Get("UICategory.Maintenance"), style: "GUITabButton") { UserData = UpgradeTab.Repairs, Selected = selectedUpgradeTab == UpgradeTab.Repairs };
 
             /*                                         RIGHT HEADER LAYOUT
              * |---------------------------------------------------------------------------------------------------|
@@ -361,7 +361,7 @@ namespace Barotrauma
 
             repairButton.OnClicked = upgradeButton.OnClicked = customizeButton.OnClicked = (button, o) =>
             {
-                if (o is not UpgradeTab upgradeTab) { return false;  }
+                if (o is not UpgradeTab upgradeTab) { return false; }
 
                 if (upgradeTab != selectedUpgradeTab || currentStoreLayout == null || currentStoreLayout.Parent != storeLayout)
                 {
@@ -372,7 +372,7 @@ namespace Barotrauma
 
                 foreach (GUIButton btn in (Span<GUIButton>)[repairButton, upgradeButton, customizeButton])
                 {
-                    btn.Selected = (UpgradeTab) btn.UserData == selectedUpgradeTab;
+                    btn.Selected = (UpgradeTab)btn.UserData == selectedUpgradeTab;
                 }
 
                 return true;
@@ -415,7 +415,7 @@ namespace Barotrauma
         private void DrawItemSwapPreview(SpriteBatch spriteBatch, GUICustomComponent component)
         {
             var selectedItem = customizeTabOpen ?
-                activeItemSwapSlideDown ?? HoveredEntity as Item : 
+                activeItemSwapSlideDown ?? HoveredEntity as Item :
                 HoveredEntity as Item;
             if (selectedItem?.Prefab.SwappableItem == null) { return; }
 
@@ -466,10 +466,10 @@ namespace Barotrauma
                     break;
                 }
                 case UpgradeTab.Customize:
-                {
-                    CreateCustomizeTab();
-                    break;
-                }
+                    {
+                        CreateCustomizeTab();
+                        break;
+                    }
             }
         }
 
@@ -479,7 +479,7 @@ namespace Barotrauma
 
             currentStoreLayout = CreateSwappableList(rectT(1.0f, 1.5f, storeLayout));
 
-            selectedUpgradeCategoryLayout = new GUIFrame(rectT(0.3f  * GUI.AspectRatioAdjustment, 1, mainStoreLayout), style: null) { CanBeFocused = false };
+            selectedUpgradeCategoryLayout = new GUIFrame(rectT(0.3f * GUI.AspectRatioAdjustment, 1, mainStoreLayout), style: null) { CanBeFocused = false };
 
             RefreshCustomizeList();
 
@@ -526,7 +526,7 @@ namespace Barotrauma
 
             foreach (var (itemPreview, itemFrame) in itemPreviews)
             {
-                itemFrame.OutlineColor = itemFrame.Color = itemPreview == item  ? GUIStyle.Orange : previewWhite;
+                itemFrame.OutlineColor = itemFrame.Color = itemPreview == item ? GUIStyle.Orange : previewWhite;
                 itemFrame.Children.ForEach(c => c.Color = itemFrame.Color);
             }
 
@@ -561,7 +561,7 @@ namespace Barotrauma
 
             if (categories.None())
             {
-                DebugConsole.ThrowError($"Error when creating {nameof(UpgradeStore)}: there are no categories to show in the Customize tab. "+
+                DebugConsole.ThrowError($"Error when creating {nameof(UpgradeStore)}: there are no categories to show in the Customize tab. " +
                     $"A category must have some items in it and {nameof(UpgradeCategory.ShowInCustomizeTab)} enabled for it to show in the customize tab.");
             }
 

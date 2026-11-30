@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -72,7 +72,7 @@ namespace Barotrauma
                     onServerDataReceived(serverInfo);
                 });
         }
-        
+
         private void HandleUnresponsiveServer(Steamworks.Data.ServerInfo entry, Action<ServerInfo> onServerDataReceived)
         {
             //TODO: do we still want to list unresponsive servers?
@@ -82,7 +82,7 @@ namespace Barotrauma
 
         private Steamworks.ServerList.Internet? serverQuery;
         private CoroutineHandle? queryCoroutine;
-        
+
         protected override void RetrieveServersImpl(Action<ServerInfo> onServerDataReceived, Action onQueryCompleted)
         {
             if (!SteamManager.IsInitialized)

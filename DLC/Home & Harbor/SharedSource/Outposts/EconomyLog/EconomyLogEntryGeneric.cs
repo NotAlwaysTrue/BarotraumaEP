@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using System.Diagnostics.CodeAnalysis;
 using System.Xml.Linq;
 
@@ -136,5 +136,5 @@ internal sealed class EconomyLogEntryGeneric(LogType msgType, Identifier resourc
         float relatedResourceAmount = element.GetAttributeFloat("relatedresourceamount", 0);
 
         return new EconomyLogEntryGeneric(type, resourceIdentifier, change, new LogLocationReference(otherLocationIndex), relatedResource, relatedResourceAmount);
-     }
+    }
 }

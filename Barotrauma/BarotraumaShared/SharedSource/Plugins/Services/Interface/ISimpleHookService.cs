@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace Barotrauma.Plugins
 {
@@ -26,7 +26,7 @@ namespace Barotrauma.Plugins
         /// To register a hook, you need to specify the delegate type and the method you want to call.
         /// <code>
         /// HookService.RegisterHook&lt;PluginOnPreUpdateDelegate&gt;(MyOnPreUpdate);
-        /// 
+        ///
         /// public static void MyOnPreUpdate(float deltaTime) { /* Do something */ }
         /// </code>
         /// You may also use a lambda expression to register a hook:

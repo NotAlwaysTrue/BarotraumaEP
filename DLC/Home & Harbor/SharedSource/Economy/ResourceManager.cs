@@ -1,4 +1,4 @@
-﻿using System.Diagnostics.CodeAnalysis;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text;
 using System.Xml.Linq;
@@ -98,9 +98,9 @@ namespace HomeAndHarbor
             {
                 object? value = Info switch
                 {
-                    FieldInfo field       => field.GetValue(Instance),
+                    FieldInfo field => field.GetValue(Instance),
                     PropertyInfo property => property.GetValue(Instance),
-                    _                     => throw new InvalidOperationException()
+                    _ => throw new InvalidOperationException()
                 };
 
                 if (value is T t)
@@ -200,9 +200,9 @@ namespace HomeAndHarbor
             {
                 return member switch
                 {
-                    FieldInfo field       => field.GetValue(instance),
+                    FieldInfo field => field.GetValue(instance),
                     PropertyInfo property => property.GetValue(instance),
-                    _                     => throw new InvalidOperationException()
+                    _ => throw new InvalidOperationException()
                 };
             }
 
@@ -210,9 +210,9 @@ namespace HomeAndHarbor
             {
                 return member switch
                 {
-                    FieldInfo field       => field.FieldType,
+                    FieldInfo field => field.FieldType,
                     PropertyInfo property => property.PropertyType,
-                    _                     => throw new InvalidOperationException()
+                    _ => throw new InvalidOperationException()
                 };
             }
 
@@ -338,7 +338,7 @@ namespace HomeAndHarbor
         /// <param name="identifier">Resource to add to</param>
         /// <param name="amountToAdd">Amount to add to the resource. Can be negative to remove resources.</param>
         /// <param name="remainingAmountToAdd">If all of the desired amount to add/remove could not be applied, due to the resource hitting the minimum or maximum values,
-        /// this will contain the remaining amount. Positive values mean this much couldn't be added due to the resource hitting the maximum value, 
+        /// this will contain the remaining amount. Positive values mean this much couldn't be added due to the resource hitting the maximum value,
         /// negative values mean that much couldn't be removed due to the resource hitting the minimum value.</param>
         public void AddToResource(Identifier identifier, float amountToAdd, out float remainingAmountToAdd)
         {
@@ -383,9 +383,9 @@ namespace HomeAndHarbor
         }
 
         /// <summary>
-        /// If this location's outpost is currently loaded, refreshes ItemResources based on the items currently in the outpost (normally done when leaving the outpost). 
+        /// If this location's outpost is currently loaded, refreshes ItemResources based on the items currently in the outpost (normally done when leaving the outpost).
         /// Used when we need to check and modify ItemResources mid-round (e.g. when sending out a shipment of items):
-        /// without this, the player could lets say take all the weapons to their sub, and still sell them because the ItemResource hadn't been updated 
+        /// without this, the player could lets say take all the weapons to their sub, and still sell them because the ItemResource hadn't been updated
         /// to reflect the amount of weapons on the outpost.
         /// </summary>
         public void SyncResourcesWithLoadedOutpostItems()
@@ -401,7 +401,7 @@ namespace HomeAndHarbor
         /// <summary>
         /// If this location's outpost is currently loaded, spawns/removes items in the outpost to match ItemResources (normally done when entering the outpost).
         /// Used when we need to check and modify ItemResources mid-round (e.g. when sending out a shipment of items):
-        /// without this, the player could lets say order all the reports to be sold to nearby outposts, 
+        /// without this, the player could lets say order all the reports to be sold to nearby outposts,
         /// and then take those weapons and bring them to their sub instead (essentially duplicating them).
         /// </summary>
         public void SyncLoadedOutpostItemsWithResources()

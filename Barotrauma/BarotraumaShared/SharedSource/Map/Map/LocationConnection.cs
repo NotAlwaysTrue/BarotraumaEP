@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -15,7 +15,7 @@ namespace Barotrauma
 
 #if CLIENT
         /// <summary>
-        /// Mission icons to display on the campaign map. 
+        /// Mission icons to display on the campaign map.
         /// Note that some of the missions may have already been failed/completed, but the icon is still present (e.g. until it moves to the end of the connection)
         /// </summary>
         public readonly List<Map.MissionIcon> MissionIcons = new List<Map.MissionIcon>();

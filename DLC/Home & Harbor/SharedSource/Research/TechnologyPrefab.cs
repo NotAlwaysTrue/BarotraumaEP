@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using System.Collections.Immutable;
 using System.Xml.Linq;
 
@@ -9,7 +9,7 @@ public sealed class TechnologyPrefab : Prefab
     public class TechnologyPrerequisite(XElement element)
     {
         public readonly PropertyConditional.LogicalOperatorType Comparison = element.GetAttributeEnum("comparison", PropertyConditional.LogicalOperatorType.And);
-        public ImmutableArray<Identifier> Identifiers = [..element.GetAttributeIdentifierArray("identifiers", [])];
+        public ImmutableArray<Identifier> Identifiers = [.. element.GetAttributeIdentifierArray("identifiers", [])];
 
         public bool Matches(ResearchManager manager)
         {

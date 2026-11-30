@@ -223,7 +223,7 @@ namespace Barotrauma
 
             foreach (PhysicsBody body in PhysicsBody.ActiveBodyList)
             {
-                body.SetPrevTransform(body.SimPosition, body.Rotation);                
+                body.SetPrevTransform(body.SimPosition, body.Rotation);
             }
 
             MapEntity.UpdateAll((float)deltaTime, Cam);

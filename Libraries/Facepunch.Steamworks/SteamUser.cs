@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -465,13 +465,13 @@ namespace Steamworks
 		public static void EndAuthSession( SteamId steamid ) => Internal?.EndAuthSession( steamid );
 
 
-		/// <summary>
+        /// <summary>
 		/// Does the user own this app (which could be DLC).
 		/// </summary>
-		public static UserHasLicenseForAppResult UserHasLicenseForApp( SteamId steamid, AppId appid )
-		{
-			return Internal?.UserHasLicenseForApp( steamid, appid ) ?? UserHasLicenseForAppResult.NoAuth;
-		}
+        public static UserHasLicenseForAppResult UserHasLicenseForApp(SteamId steamid, AppId appid)
+        {
+            return Internal?.UserHasLicenseForApp(steamid, appid) ?? UserHasLicenseForAppResult.NoAuth;
+        }
 
 		/// <summary>
 		/// Checks if the current users looks like they are behind a NAT device.

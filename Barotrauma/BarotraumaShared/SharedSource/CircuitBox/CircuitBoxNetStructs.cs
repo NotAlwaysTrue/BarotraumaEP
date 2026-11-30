@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Immutable;
@@ -97,8 +97,8 @@ namespace Barotrauma
             Option<ushort> targetId = Option.None;
             if (!string.IsNullOrWhiteSpace(target))
             {
-                targetId = ushort.TryParse(target, out ushort value) ? 
-                    Option.Some(value) : 
+                targetId = ushort.TryParse(target, out ushort value) ?
+                    Option.Some(value) :
                     Option.None;
             }
 

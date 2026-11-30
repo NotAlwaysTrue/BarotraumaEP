@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -22,7 +22,7 @@ namespace Barotrauma.Items.Components
             borderComponent = BorderComponent;
         }
     }
-    
+
     public readonly record struct MiniMapSprite(Sprite? Sprite, Color Color)
     {
         public MiniMapSprite(JobPrefab prefab) : this(prefab.IconSmall, prefab.UIColor)
@@ -656,7 +656,7 @@ namespace Barotrauma.Items.Components
                         dragMapStart = PlayerInput.MousePosition;
                     }
                 }
-                
+
                 if (currentMode != MiniMapMode.HullStatus && Math.Abs(PlayerInput.ScrollWheelSpeed) > 0 && (GUI.IsMouseOn(scissorComponent)))
                 {
                     float newZoom = Math.Clamp(Zoom + PlayerInput.ScrollWheelSpeed / 1000.0f * Zoom, minZoom, maxZoom);
@@ -1303,7 +1303,7 @@ namespace Barotrauma.Items.Components
                         pingCircle.Draw(spriteBatch, electricalFrame.Rect.Location.ToVector2() + blip * Zoom, GUIStyle.Red * alpha, pingCircle.Origin, 0f, spriteScale * scale, SpriteEffects.None);
                     }
                 }
-                if (Character.Controlled is { } character && 
+                if (Character.Controlled is { } character &&
                     miniMapFrame != null && electricalFrame != null)
                 {
                     RectangleF dockedBorders = item.Submarine.GetDockedBorders(allowDifferentTeam: false);

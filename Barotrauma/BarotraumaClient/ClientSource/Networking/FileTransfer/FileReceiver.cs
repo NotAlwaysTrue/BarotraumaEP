@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -202,7 +202,7 @@ namespace Barotrauma.Networking
             activeTransfers = new List<FileTransferIn>();
             finishedTransfers = new List<(int transferId, double finishedTime)>();
         }
-        
+
         public void ReadMessage(IReadMessage inc, GameClient client)
         {
             ArgumentNullException.ThrowIfNull(client);
@@ -321,7 +321,7 @@ namespace Barotrauma.Networking
                         }
                         activeTransfers.Add(newTransfer);
 
-                        client.UpdateFileTransfer(newTransfer, 0, 0); //send acknowledgement packet                        
+                        client.UpdateFileTransfer(newTransfer, 0, 0); //send acknowledgement packet
                     }
                     break;
                 case (byte)FileTransferMessageType.TransferOnSameMachine:
@@ -423,7 +423,7 @@ namespace Barotrauma.Networking
                             return;
                         }
 
-                        client.UpdateFileTransfer(activeTransfer, activeTransfer.Received, activeTransfer.LastSeen,  reliable: activeTransfer.Status == FileTransferStatus.Finished);
+                        client.UpdateFileTransfer(activeTransfer, activeTransfer.Received, activeTransfer.LastSeen, reliable: activeTransfer.Status == FileTransferStatus.Finished);
                         if (activeTransfer.Status == FileTransferStatus.Finished)
                         {
                             activeTransfer.Dispose();

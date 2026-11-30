@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -7,7 +7,7 @@ using System.Text;
 namespace Barotrauma
 {
     /// <summary>
-    /// Removes any quotation characters from the beginning and end of the localized string, supports different 
+    /// Removes any quotation characters from the beginning and end of the localized string, supports different
     /// quotation characters in other languages as well.
     /// </summary>
     public class TrimQuotesLString : LocalizedString
@@ -15,8 +15,8 @@ namespace Barotrauma
         private readonly LocalizedString nestedStr;
 
         /// <summary>
-        /// While this could instead just get the unicode category for the character and check if it's 
-        /// a <see cref="UnicodeCategory.InitialQuotePunctuation"/> or <see cref="UnicodeCategory.FinalQuotePunctuation"/>, 
+        /// While this could instead just get the unicode category for the character and check if it's
+        /// a <see cref="UnicodeCategory.InitialQuotePunctuation"/> or <see cref="UnicodeCategory.FinalQuotePunctuation"/>,
         /// some unicode characters (specifically Low-high) seem to be incorrectly categorized. So I decided
         /// to just build this list of the characters the localization texts use as their main quotation marks.
         /// Single quotes, nested quotes (e.g. ‘ ’, ‚ ‘, 『 』) and title marks (e.g. 《 》) are intentionally left out:

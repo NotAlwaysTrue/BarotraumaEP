@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using FarseerPhysics;
 using FarseerPhysics.Common;
@@ -1090,9 +1090,9 @@ namespace Barotrauma
                     item.LastSubmarineImpactTime = Timing.TotalTimeUnpaused;
                 }
 
-                if (item.body == null || !item.body.Enabled || item.CurrentHull == null || item.body.Mass > impulseMagnitude) 
-                { 
-                    continue; 
+                if (item.body == null || !item.body.Enabled || item.CurrentHull == null || item.body.Mass > impulseMagnitude)
+                {
+                    continue;
                 }
 
                 item.body.ApplyLinearImpulse(impulse, 10.0f);

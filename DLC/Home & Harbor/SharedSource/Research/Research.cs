@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using System.Xml.Linq;
 
 namespace HomeAndHarbor;
@@ -17,7 +17,7 @@ public class Research
     /// </summary>
     public int Progress
     {
-        get { return progress; } 
+        get { return progress; }
         set { progress = Math.Clamp(value, 0, Prefab.Cost); }
     }
     public bool IsFinished => progress >= Prefab.Cost;

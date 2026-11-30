@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using System;
 using System.Globalization;
@@ -169,9 +169,9 @@ namespace Barotrauma.Items.Components
                 lastSentCharge = charge;
             }
 
-            if (item.Connections == null) 
+            if (item.Connections == null)
             {
-                return; 
+                return;
             }
 
             adjustedCapacity = GetCapacity();

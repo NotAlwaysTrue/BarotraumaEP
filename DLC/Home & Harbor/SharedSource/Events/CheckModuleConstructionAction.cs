@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 
 namespace HomeAndHarbor;
 
@@ -23,8 +23,8 @@ class CheckModuleConstructionAction : BinaryOptionAction
     [Serialize(ModuleState.InProgressOrDone, IsPropertySaveable.Yes)]
     public ModuleState State { get; set; }
 
-    public CheckModuleConstructionAction(ScriptedEvent parentEvent, ContentXElement element) : base(parentEvent, element) 
-    { 
+    public CheckModuleConstructionAction(ScriptedEvent parentEvent, ContentXElement element) : base(parentEvent, element)
+    {
         if (Identifier.IsEmpty && Category.IsEmpty)
         {
             DebugConsole.ThrowError($"Error in {nameof(CheckModuleConstructionAction)} in event {ParentEvent?.Prefab?.Identifier.Value ?? "null"} - neither {nameof(Identifier)} or {nameof(Category)} set.");
@@ -43,16 +43,16 @@ class CheckModuleConstructionAction : BinaryOptionAction
 
         bool inProgress = outpostData.PendingOutpostModules.Any(m => PurchasableModuleMatches(m.ModulePrefab));
 
-        bool done = 
-            Level.Loaded.StartOutpost != null && 
+        bool done =
+            Level.Loaded.StartOutpost != null &&
             Level.Loaded.StartOutpost.OutpostModules.Any(m =>
                 FindPurchasableModule(m) is PurchasableOutpostModulePrefab purchasableModule && PurchasableModuleMatches(purchasableModule));
 
         bool PurchasableModuleMatches(PurchasableOutpostModulePrefab? module)
         {
-            return 
+            return
                 module != null &&
-                (Identifier.IsEmpty || module.Identifier == Identifier) && 
+                (Identifier.IsEmpty || module.Identifier == Identifier) &&
                 (Category.IsEmpty || module.Category == Category);
         }
 
@@ -79,7 +79,7 @@ class CheckModuleConstructionAction : BinaryOptionAction
 
     public override string ToDebugString()
     {
-        return 
+        return
             $"{ToolBox.GetDebugSymbol(succeeded.HasValue)} {nameof(CheckModuleConstructionAction)} -> ({(Identifier.IsEmpty ? Category : Identifier)} is {State}" +
             $" Succeeded: {(succeeded.HasValue ? succeeded.Value.ToString() : "not determined").ColorizeObject()})";
     }

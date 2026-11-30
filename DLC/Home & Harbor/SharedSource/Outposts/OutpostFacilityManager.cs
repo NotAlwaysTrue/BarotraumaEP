@@ -1,4 +1,4 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using System.Xml.Linq;
 using Barotrauma;
 using Barotrauma.Items.Components;
@@ -50,13 +50,13 @@ namespace HomeAndHarbor
                 if (itemElement.NameAsIdentifier() == nameof(Item))
                 {
                     Identifier itemIdentifier = itemElement.GetAttributeIdentifier("identifier", Identifier.Empty);
-                    if (!ItemPrefab.Prefabs.TryGet(itemIdentifier, out ItemPrefab? result)) 
+                    if (!ItemPrefab.Prefabs.TryGet(itemIdentifier, out ItemPrefab? result))
                     {
                         DebugConsole.ThrowError($"Error while loading an {nameof(OutpostFacilityManager)} for {debugLogName}: could not find the item {itemIdentifier}.");
                         continue;
                     }
 
-                    if (itemElement.GetAttributeBool(nameof(Item.NonInteractable), false) || 
+                    if (itemElement.GetAttributeBool(nameof(Item.NonInteractable), false) ||
                         itemElement.GetAttributeBool(nameof(Item.HiddenInGame), false))
                     {
                         continue;

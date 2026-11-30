@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using System;
@@ -726,7 +726,7 @@ namespace Barotrauma
                     purchasedItemSwaps.Add(new PurchasedItemSwap(itemToRemove, itemToInstall));
                 }
 
-                if (!Submarine.Unloading && Submarine.MainSub is not { Loading: true } && 
+                if (!Submarine.Unloading && Submarine.MainSub is not { Loading: true } &&
                     ShouldApply(NetFlags.UpgradeManager, id, requireUpToDateSave: true))
                 {
                     UpgradeStore.WaitForServerUpdate = false;
@@ -738,7 +738,7 @@ namespace Barotrauma
                         campaign.UpgradeManager.PurchaseItemSwap(purchasedItemSwap.ItemToRemove, purchasedItemSwap.ItemToInstall, isNetworkMessage: true);
                     }
 
-                    // Drop swaps the server no longer has (e.g. cancelled by another client). 
+                    // Drop swaps the server no longer has (e.g. cancelled by another client).
                     // Must happen before resetting PendingItemSwap below, otherwise the stale swaps would keep the items' pending swaps alive.
                     campaign.UpgradeManager.PurchasedItemSwaps.RemoveAll(swap => !purchasedItemSwaps.Contains(swap));
 

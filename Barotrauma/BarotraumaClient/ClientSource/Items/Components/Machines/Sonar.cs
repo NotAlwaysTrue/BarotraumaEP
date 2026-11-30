@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
@@ -517,7 +517,7 @@ namespace Barotrauma.Items.Components
             }
 
             Steering steering = item.GetComponent<Steering>();
-            if (sonarView.Rect.Contains(PlayerInput.MousePosition) && 
+            if (sonarView.Rect.Contains(PlayerInput.MousePosition) &&
                 (GUI.MouseOn == null || GUI.IsMouseOn(sonarView) || GUI.MouseOn == steering?.GuiFrame || (steering?.GuiFrame?.IsParentOf(GUI.MouseOn) ?? false)))
             {
                 float scrollSpeed = PlayerInput.ScrollWheelSpeed / 1000.0f;
@@ -1283,7 +1283,7 @@ namespace Barotrauma.Items.Components
                 }
 
                 //don't show docking ports between different parts of an outpost (e.g. between the outpost and the "extension piece" below the airlock)
-                if (dockingPort.Item.Submarine?.Info is { IsOutpost: true } && dockingPort.Docked && 
+                if (dockingPort.Item.Submarine?.Info is { IsOutpost: true } && dockingPort.Docked &&
                     dockingPort.DockingTarget?.Item.Submarine?.Info is { IsOutpost: true })
                 {
                     continue;

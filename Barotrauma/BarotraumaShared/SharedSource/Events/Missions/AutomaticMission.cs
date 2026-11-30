@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
@@ -144,7 +144,7 @@ namespace Barotrauma
                 criteria: (Location l) => true,
                 connectionCriteria: (LocationConnection lc) => lc == locationConnection);
             if (distanceToCurrentLocation > MaxDistanceFromCurrentLocation) { return false; }
-            
+
             return true;
         }
         private static List<Mission> CreateForLevel(CampaignMode campaignMode, Either<Location, LocationConnection> locationOrConnection)
@@ -201,7 +201,7 @@ namespace Barotrauma
                     MaxProbability,
                     MathUtils.InverseLerp(MinReputation, MaxReputation, faction.Reputation.Value));
             if (rand.NextDouble() > probability) { return null; }
-            
+
             var missionPrefabs = MissionPrefab.Prefabs.Where(m => m.Tags.Contains(MissionTag)).OrderBy(m => m.UintIdentifier);
             if (missionPrefabs.Any())
             {
@@ -243,7 +243,7 @@ namespace Barotrauma
                     else if (!missionSuitableForFirstLocation && !missionSuitableForSecondLocation)
                     {
                         return null;
-                    } 
+                    }
                     //mission suitable for either location: choose the direction randomly
                     else if (missionSuitableForFirstLocation && missionSuitableForSecondLocation && rand.NextDouble() < 0.5f)
                     {

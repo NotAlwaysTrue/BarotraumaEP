@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
@@ -207,12 +207,12 @@ namespace Barotrauma
         {
             if (character?.Inventory == null || character.Removed) { return false; }
 
-            if (HideHUD || 
-                IsCampaignInterfaceOpen || 
-                ConversationAction.FadeScreenToBlack || 
-                (Screen.Selected is GameScreen { ForceFadeToBlack: true })) 
-            { 
-                return false; 
+            if (HideHUD ||
+                IsCampaignInterfaceOpen ||
+                ConversationAction.FadeScreenToBlack ||
+                (Screen.Selected is GameScreen { ForceFadeToBlack: true }))
+            {
+                return false;
             }
 
             if (Character.Controlled != null && character == Character.Controlled.SelectedCharacter)
@@ -627,7 +627,7 @@ namespace Barotrauma
 
             if (!HideHUD)
             {
-                if (character.SelectedItem != null && 
+                if (character.SelectedItem != null &&
                     (character.CanInteractWith(character.SelectedItem) || Screen.Selected == GameMain.SubEditorScreen))
                 {
                     character.SelectedItem.DrawHUD(spriteBatch, cam, character);

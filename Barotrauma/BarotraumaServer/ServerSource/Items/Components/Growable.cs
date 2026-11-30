@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using System;
 
 namespace Barotrauma.Items.Components
@@ -13,14 +13,14 @@ namespace Barotrauma.Items.Components
             /// Should the vines added by this event appear at full size immediately (see <see cref="GrowVinesImmediately"/>)?
             /// </summary>
             public readonly bool GrowImmediately;
-            
+
             public EventData(int offset, bool growImmediately = false)
             {
                 Offset = offset;
                 GrowImmediately = growImmediately;
             }
         }
-        
+
         private const float ServerUpdateDelay = 1.0f;
         private float serverUpdateTimer;
 
@@ -43,7 +43,7 @@ namespace Barotrauma.Items.Components
         public void ServerEventWrite(IWriteMessage msg, Client c, NetEntityEvent.IData extraData = null)
         {
             msg.WriteRangedSingle(Health, 0f, MaxHealth, 8);
-            
+
             if (TryExtractEventData(extraData, out EventData eventData))
             {
                 int offset = eventData.Offset;

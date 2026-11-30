@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -464,9 +464,9 @@ namespace Barotrauma
             if (toolTip.IsNullOrEmpty())
             {
                 toolTip = TextManager.Get(
-                    $"{propertyTag}.description", 
-                    $"{propertyTag}.tooltip", 
-                    $"{fallbackTag}.description", 
+                    $"{propertyTag}.description",
+                    $"{propertyTag}.tooltip",
+                    $"{fallbackTag}.description",
                     $"sp.{fallbackTag}.description");
             }
             if (toolTip.IsNullOrEmpty())

@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Xml.Linq;
@@ -15,7 +15,7 @@ namespace Barotrauma
         [Serialize("", IsPropertySaveable.Yes, description: "Identifier used to group this log entry with others in the event log, and to determine which icon/name is shown for the group. If empty, defaults to the identifier of the event this action is placed in. Also determines which entries get removed when Remove is set to true.")]
         public Identifier EventIdentifier { get; set; }
 
-        [Serialize("", IsPropertySaveable.Yes, description: "Identifier of the entry. If there's already an entry with the same id, it gets overwritten. "+
+        [Serialize("", IsPropertySaveable.Yes, description: "Identifier of the entry. If there's already an entry with the same id, it gets overwritten. " +
             "Can contain the same variables as the text (e.g. [location2]), which can be used to keep the entries of different instances of the same mission separate.")]
         public Identifier Id { get; set; }
 

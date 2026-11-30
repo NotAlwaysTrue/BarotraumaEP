@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
@@ -18,7 +18,7 @@ namespace Barotrauma
         /// </summary>
         Patrol,
         /// <summary>
-        /// The submarine travels from one end of the level to another. 
+        /// The submarine travels from one end of the level to another.
         /// If the mission has a time limit, the spawn position depends on the progress of the mission (the closer the mission is to reaching the time limit, the closer to the destination the sub spawns).
         /// </summary>
         Transport,
@@ -42,7 +42,7 @@ namespace Barotrauma
             /// </summary>
             Hide,
             /// <summary>
-            /// Shows an approximate position of the mission submarine 
+            /// Shows an approximate position of the mission submarine
             /// (either the patrol positions of the submarine, the position where it was last spotted at, or the exact position if it's within sonar range).
             /// </summary>
             Approximate,
@@ -62,7 +62,7 @@ namespace Barotrauma
         private SonarBehavior sonarMarkerBehavior;
 
         /// <summary>
-        /// Similar to <see cref="MissionPrefab.DisallowMissionsOfSameType"/>, but this doesn't prevent the mission from unlocking in the same level, 
+        /// Similar to <see cref="MissionPrefab.DisallowMissionsOfSameType"/>, but this doesn't prevent the mission from unlocking in the same level,
         /// only from spawning the submarine if a mission of the same type already spawned one (= i.e. can be used to make sure there's only one extra sub in the level).
         /// </summary>
         public readonly bool DisallowSubSpawnWithMissionsOfSameType;
@@ -80,13 +80,13 @@ namespace Barotrauma
         const int SubmarineFoundState = 1;
         const int CompletedState = 2;
 
-        public SubmarineInfo MissionSubInfo { get; private set;}
+        public SubmarineInfo MissionSubInfo { get; private set; }
         public Submarine MissionSub { get; private set; }
 
         private readonly List<ItemContainer> cargoContainersInSub = new List<ItemContainer>();
 
         private LevelData levelData;
-        
+
         private readonly ContentXElement submarineTypeConfig;
         private readonly ContentXElement characterTypeConfig;
         private readonly ContentXElement submarineWallModifierConfig;
@@ -107,14 +107,14 @@ namespace Barotrauma
         private Identifier factionIdentifier;
 
         public Identifier Faction => factionIdentifier;
-        
+
         // Update the last sighting periodically so that the players can find the target sub even if they have lost the track of it.
         private const float SubmarineSightingUpdateFrequency = 30;
         private float submarineSightingUpdateTimer;
         private Vector2? lastSighting;
 
         private Vector2 spawnPos;
-        
+
         // these values could also be defined within the mission XML
         private const float RandomnessModifier = 25;
         private const float ShipRandomnessModifier = 15;
@@ -199,7 +199,7 @@ namespace Barotrauma
             get
             {
                 if (inSonarRange || sonarMarkerBehavior == SonarBehavior.Hide || MissionSub == null) { yield break; }
-                if (sonarMarkerBehavior == SonarBehavior.Accurate || 
+                if (sonarMarkerBehavior == SonarBehavior.Accurate ||
                     //on transport missions, there's no patrol positions to show (the sub travels from start to end)
                     //so let's just show the position of the sub
                     EncounterType == EncounterType.Transport)
@@ -284,8 +284,8 @@ namespace Barotrauma
                     }
                 }
             }
-            
-            
+
+
             //make sure all defined character types can be found from human prefabs
             if (characterTypeConfig != null)
             {
@@ -314,7 +314,7 @@ namespace Barotrauma
         {
             return Math.Max((int)Math.Round(minAmount + (maxAmount - minAmount) * (levelDifficulty + MathHelper.Lerp(-RandomnessModifier, RandomnessModifier, (float)rand.NextDouble())) / MaxDifficulty), minAmount);
         }
-        
+
         private SubmarineInfo LoadSubmarineInfo()
         {
             SubmarineInfo submarineInfo;
@@ -350,7 +350,7 @@ namespace Barotrauma
                 submarineInfo = new SubmarineInfo(contentFile.Path.Value);
             }
             return submarineInfo;
-            
+
             SubmarineInfo GetRandomDifficultyModifiedSubmarine(float levelDifficulty, float randomnessModifier)
             {
                 Random rand = new MTRandom(ToolBox.StringToInt(levelData.Seed));
@@ -362,9 +362,9 @@ namespace Barotrauma
                 {
                     if (subInfo.AISubmarineInfo.Commonness <= 0.0f) { continue; }
                     if (!Prefab.Tags.Any(subInfo.AISubmarineInfo.MissionTags.Contains)) { continue; }
-                    float applicabilityValue = 
+                    float applicabilityValue =
                         GetDifficultyModifiedValue(subInfo.AISubmarineInfo.PreferredDifficulty, levelDifficulty, randomnessModifier, rand)
-                        / Math.Max( 0, subInfo.AISubmarineInfo.Commonness);
+                        / Math.Max(0, subInfo.AISubmarineInfo.Commonness);
                     if (applicabilityValue < bestValue)
                     {
                         bestSubmarine = subInfo;
@@ -391,7 +391,7 @@ namespace Barotrauma
                 float commonness = element.GetAttributeFloat("commonness", 100f);
                 if (commonness <= 0.0f) { continue; }
 
-                float applicabilityValue = 
+                float applicabilityValue =
                     GetDifficultyModifiedValue(element.GetAttributeFloat(0f, "preferreddifficulty"), levelDifficulty, randomnessModifier, rand)
                         / Math.Max(0, commonness);
                 if (applicabilityValue < bestValue)
@@ -423,7 +423,7 @@ namespace Barotrauma
             int spawnMargin = 0;
 
             var spawnPointType = GetSpawnPointType();
-            if (spawnPointType is Level.PositionType.Cave or Level.PositionType.AbyssCave && 
+            if (spawnPointType is Level.PositionType.Cave or Level.PositionType.AbyssCave &&
                 Level.Loaded.Caves.Count > 0)
             {
                 //choose a random cave and take it's start position
@@ -449,7 +449,7 @@ namespace Barotrauma
                 case EncounterType.Patrol:
                     spawnMargin = 500;
                     Vector2 patrolPos = GetMainPathPosition(Level.Loaded.EndPosition, minDistFromOutposts);
-                    if (Level.Loaded.TryGetInterestingPositionAwayFromPoint(useSyncedRand: true, Level.PositionType.MainPath, minDistFromSubs, out var potentialPatrolPos, preferredSpawnPos, 
+                    if (Level.Loaded.TryGetInterestingPositionAwayFromPoint(useSyncedRand: true, Level.PositionType.MainPath, minDistFromSubs, out var potentialPatrolPos, preferredSpawnPos,
                             minDistFromPoint: Math.Min(level.Size.X * 0.25f, 10000f)))
                     {
                         patrolPos = potentialPatrolPos.Position.ToVector2();
@@ -460,7 +460,7 @@ namespace Barotrauma
                     }
                     patrolPos = MissionSub.FindSpawnPos(patrolPos, subSize);
                     patrolPositions.Add(patrolPos);
-                    patrolPositions.Add(preferredSpawnPos);   
+                    patrolPositions.Add(preferredSpawnPos);
                     if (!IsClient)
                     {
                         PathFinder pathFinder = new PathFinder(WayPoint.WayPointList, false);
@@ -541,7 +541,7 @@ namespace Barotrauma
             }
 
             preferredSpawnPos = MissionSub.FindSpawnPos(preferredSpawnPos, new Point(subSize.X + spawnMargin, subSize.Y + spawnMargin), verticalMoveDir: -1);
-            
+
             Level.PositionType GetSpawnPointType() => EncounterType switch
             {
                 EncounterType.Cave => Level.PositionType.Cave,
@@ -561,9 +561,9 @@ namespace Barotrauma
             if (subSpawnDisallowed) { return; }
             if (MissionSub == null)
             {
-                DebugConsole.ThrowError(MissionSub == null ? 
+                DebugConsole.ThrowError(MissionSub == null ?
                         $"Error in {nameof(SubmarineEncounterMission)}: sub was not created (MissionSub == null)." :
-                        $"Error in {nameof(SubmarineEncounterMission)}: sub was not created.", 
+                        $"Error in {nameof(SubmarineEncounterMission)}: sub was not created.",
                     contentPackage: Prefab.ContentPackage);
                 return;
             }
@@ -635,7 +635,7 @@ namespace Barotrauma
 
             if (characterConfig == null)
             {
-                DebugConsole.ThrowError($"Failed to initialize characters for Submarine encounter mission {Prefab.Identifier}. Character config not found.", 
+                DebugConsole.ThrowError($"Failed to initialize characters for Submarine encounter mission {Prefab.Identifier}. Character config not found.",
                     contentPackage: Prefab.ContentPackage);
                 return;
             }
@@ -665,12 +665,12 @@ namespace Barotrauma
                 int maxAmount = element.GetAttributeInt("maxamount", 0);
                 // it is possible to get more than the "max" amount of characters if the modified difficulty is high enough; this is intentional
                 // if necessary, another "hard max" value could be used to clamp the value for performance/gameplay concerns
-                int amountCreated = minAmount == 0 && maxAmount == 0 ? 
+                int amountCreated = minAmount == 0 && maxAmount == 0 ?
                     //default to 1 character if amount is not defined
                     1 :
                     //otherwise choose a value between min and max based on difficulty
                     GetDifficultyModifiedAmount(minAmount, maxAmount, enemyCreationDifficulty, rand);
-                
+
                 for (int i = 0; i < amountCreated; i++)
                 {
                     HumanPrefab humanPrefab = null;
@@ -695,7 +695,7 @@ namespace Barotrauma
                     }
 
                     if (humanPrefab == null) { continue; }
-                    
+
                     Character spawnedCharacter = CreateHuman(humanPrefab, characters, characterItems, MissionSub, Team);
                     if (element.GetAttribute("color") != null)
                     {
@@ -715,7 +715,7 @@ namespace Barotrauma
                         if (subElement.NameAsIdentifier() == "statuseffect")
                         {
                             var newEffect = StatusEffect.Load(subElement, parentDebugName: Prefab.Name.Value);
-                            newEffect?.Apply(newEffect.Type, 1.0f, spawnedCharacter, spawnedCharacter);                            
+                            newEffect?.Apply(newEffect.Type, 1.0f, spawnedCharacter, spawnedCharacter);
                         }
                     }
 
@@ -819,7 +819,7 @@ namespace Barotrauma
                 DisallowSubSpawnWithMissionsOfSameType && GameMain.GameSession != null &&
                 GameMain.GameSession.GameMode.Missions.Any(m => m != this &&
                     // there's another mission of the same type in the level
-                    m is SubmarineEncounterMission otherMission && otherMission.Prefab.Type == Prefab.Type && 
+                    m is SubmarineEncounterMission otherMission && otherMission.Prefab.Type == Prefab.Type &&
                     //which has either already spawned the sub, or has unlocked earlier than this one (meaning it should take priority)
                     (otherMission.MissionSub != null || otherMission.WorldStepsSinceUnlocked > WorldStepsSinceUnlocked || !otherMission.DisallowSubSpawnWithMissionsOfSameType));
 
@@ -844,7 +844,7 @@ namespace Barotrauma
                 MissionSubInfo = submarineInfo;
                 MissionSub = new Submarine(MissionSubInfo);
                 Submarine.AnotherMainSub ??= MissionSub;
-                
+
                 if (submarineWallModifierConfig != null)
                 {
                     float submarineHealthMultiplier = submarineWallModifierConfig.GetAttributeFloat("HealthMultiplier", 1.0f);
@@ -982,7 +982,7 @@ namespace Barotrauma
                 throw new Exception($"characters.Count > 0 ({characters.Count})");
 #else
                 DebugConsole.AddWarning("Character list was not empty at the start of a submarine encounter mission. The mission instance may not have been ended correctly on previous rounds.");
-                characters.Clear();            
+                characters.Clear();
 #endif
             }
 
@@ -1116,7 +1116,7 @@ namespace Barotrauma
                                 patrolPositions.RemoveAt(i);
                             }
                         }
-                        if (!subCurrentlyHidden && 
+                        if (!subCurrentlyHidden &&
                             (inSonarRange || (EncounterType == EncounterType.Patrol && patrolPositions.None())))
                         {
                             // Spotted or no patrol positions left.
@@ -1293,7 +1293,7 @@ namespace Barotrauma
 
             //monster targeting the mission sub, give rep for attacking it / helping the mission sub
             if (attackedCharacter.AIController is EnemyAIController enemyAi &&
-                enemyAi.TryGetAttackTarget(out Entity attackTarget) && 
+                enemyAi.TryGetAttackTarget(out Entity attackTarget) &&
                 attackTarget.Submarine == MissionSub)
             {
                 float reputationGain = attackResult.Damage * Reputation.ReputationGainPerDamageToAttackingMonster;
@@ -1318,7 +1318,7 @@ namespace Barotrauma
             //sub failed to load (e.g. TryLoadSubmarine wasn't called for this mission): don't let the empty crew count as eliminated
             if (MissionSub == null) { return false; }
 
-            if (CheckMissionResultCondition(FailureCondition, MissionSub, characters) || 
+            if (CheckMissionResultCondition(FailureCondition, MissionSub, characters) ||
                 FailureCondition == MissionResultCondition.Always)
             {
                 failed = true;

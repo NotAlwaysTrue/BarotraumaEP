@@ -1,4 +1,4 @@
-﻿using Barotrauma.Items.Components;
+using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using System.Linq;
 
@@ -58,8 +58,8 @@ namespace Barotrauma
             {
                 if (target != null && target is ISpeakable speakable)
                 {
-                    speakable.ForceSay(messageToSay, 
-                        sayInRadio: SayInRadio, 
+                    speakable.ForceSay(messageToSay,
+                        sayInRadio: SayInRadio,
                         ForceSayOptions);
                 }
             }

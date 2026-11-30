@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System.Diagnostics;
 
 namespace Barotrauma
@@ -19,7 +19,7 @@ namespace Barotrauma
             {
                 case ReputationAction.ReputationType.Faction:
                 {
-                    Faction? faction = campaignMode.GetFaction(Identifier);
+                        Faction? faction = campaignMode.GetFaction(Identifier);
                     if (faction != null) { return faction.Reputation.Value; }
                     break;
                 }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -10,8 +10,8 @@ namespace Barotrauma
         public SubactionGroup Failure = null;
         protected bool? succeeded = null;
 
-        public override Mission ParentMission 
-        { 
+        public override Mission ParentMission
+        {
             get => base.ParentMission;
             set
             {
@@ -100,7 +100,7 @@ namespace Barotrauma
         public override void Reset(bool shouldEndConversations = true)
         {
             Success?.Reset(shouldEndConversations);
-            Failure?.Reset(shouldEndConversations); 
+            Failure?.Reset(shouldEndConversations);
             succeeded = null;
         }
 

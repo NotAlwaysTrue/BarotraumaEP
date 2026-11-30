@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Items.Components;
 using System.Xml.Linq;
 
@@ -174,7 +174,7 @@ namespace HomeAndHarbor
                 isActiveRefreshTimer = IsActiveRefreshIntervalSeconds;
                 RefreshIsActive();
             }
-            
+
             // Recalculate the output projection after loading and whenever the plant has grown
             if (growable.Vines.Count != vineCountAmountsCalculatedFrom)
             {

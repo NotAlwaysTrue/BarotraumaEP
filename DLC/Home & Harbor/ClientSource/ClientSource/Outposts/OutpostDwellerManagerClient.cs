@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 
 namespace HomeAndHarbor;
 
@@ -85,7 +85,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
             DebugConsole.ThrowError($"Failed to read {nameof(WorkstationAssignmentData)}, could not find a character with the ID {data.CharacterID}.");
             return;
         }
-        
+
         PersistentOutpostData.GetPersistentOutpostData(location).DwellerManager
             .AssignCharacterToWorkstation(character, data.WorkstationId, createNetworkEvent: false);
     }
@@ -219,7 +219,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
                 workstation.ClearAllAssignments();
             }
         }
-        
+
         if (GameMain.GameSession?.StartLocation is { } location)
         {
             var outpostData = PersistentOutpostData.GetPersistentOutpostData(location);

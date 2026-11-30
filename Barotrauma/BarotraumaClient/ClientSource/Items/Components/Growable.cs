@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -166,7 +166,7 @@ namespace Barotrauma.Items.Components
         public void ClientEventRead(IReadMessage msg, float sendingTime)
         {
             Health = msg.ReadRangedSingle(0, MaxHealth, 8);
-            
+
             int startOffset = msg.ReadRangedInteger(-1, MaximumVines);
             if (startOffset > -1)
             {
@@ -228,10 +228,10 @@ namespace Barotrauma.Items.Components
             GUILayoutGroup content = new GUILayoutGroup(new RectTransform(new Vector2(1f, 0.85f), msgBox.Content.RectTransform)) { Stretch = true };
             GUINumberInput seedInput = CreateIntEntry("Random Seed", seed, content.RectTransform);
             GUINumberInput vineTileSizeInput = CreateIntEntry("Vine Tile Size", VineTileSize, content.RectTransform);
-            GUINumberInput[] leafScaleRangeInput = CreateMinMaxEntry("Leaf Scale Range", new []{ MinLeafScale, MaxLeafScale }, 2.0f, content.RectTransform);
-            GUINumberInput[] flowerScaleRangeInput = CreateMinMaxEntry("Flower Scale Range", new []{ MinFlowerScale, MaxFlowerScale }, 2.0f, content.RectTransform);
-            GUINumberInput[] leafRotationRangeInput = CreateMinMaxEntry("Leaf Rotation Range", new []{ MinLeafRotation, MaxLeafRotation }, 360f, content.RectTransform, min: -360f);
-            GUINumberInput[] flowerRotationRangeInput = CreateMinMaxEntry("Flower Rotation Range", new []{ MinFlowerRotation, MaxFlowerRotation }, max: 360f, content.RectTransform, min: -360f);
+            GUINumberInput[] leafScaleRangeInput = CreateMinMaxEntry("Leaf Scale Range", new[] { MinLeafScale, MaxLeafScale }, 2.0f, content.RectTransform);
+            GUINumberInput[] flowerScaleRangeInput = CreateMinMaxEntry("Flower Scale Range", new[] { MinFlowerScale, MaxFlowerScale }, 2.0f, content.RectTransform);
+            GUINumberInput[] leafRotationRangeInput = CreateMinMaxEntry("Leaf Rotation Range", new[] { MinLeafRotation, MaxLeafRotation }, 360f, content.RectTransform, min: -360f);
+            GUINumberInput[] flowerRotationRangeInput = CreateMinMaxEntry("Flower Rotation Range", new[] { MinFlowerRotation, MaxFlowerRotation }, max: 360f, content.RectTransform, min: -360f);
             GUINumberInput vineCountInput = CreateIntEntry("Vine Count", MaximumVines, content.RectTransform);
             GUINumberInput vineScaleInput = CreateFloatEntry("Vine Scale", VineScale, content.RectTransform);
             GUINumberInput flowerInput = CreateIntEntry("Flower Quantity", FlowerQuantity, content.RectTransform);

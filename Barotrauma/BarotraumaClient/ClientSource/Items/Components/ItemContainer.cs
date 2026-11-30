@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
@@ -207,7 +207,7 @@ namespace Barotrauma.Items.Components
                 {
                     IgnoreLayoutGroups = true
                 };
-            
+
             //show what kind of container this is (based on the container tag) underneath the label
             //(the text is fixed until RefreshGUIIfOutdated rebuilds the GUI if any of the tags change)
             LocalizedString containerTypeText = GetContainerTypeText();
@@ -222,7 +222,7 @@ namespace Barotrauma.Items.Components
                     IgnoreLayoutGroups = true,
                     CanBeFocused = false
                 };
-                
+
                 RichString containerTypeDescription = null;
                 var matchingTags = ContainerTagPrefab.GetDistinctDisplayedTags(Item);
                 // If there's just one description, show it without the tag heading because it's displayed on the window already
@@ -230,7 +230,7 @@ namespace Barotrauma.Items.Components
                 {
                     if (!matchingTags[0].Description.IsNullOrEmpty())
                     {
-                        
+
                         containerTypeDescription = matchingTags[0].Description;
                     }
                 }
@@ -361,7 +361,7 @@ namespace Barotrauma.Items.Components
                 else
                 {
                     // If the label doesn't fit neatly on the same line with the buttons, move it below them.
-                    // This looks better especially with single-column containers, rather than just pushing them wider to fit everything. 
+                    // This looks better especially with single-column containers, rather than just pushing them wider to fit everything.
                     label.RectTransform.AbsoluteOffset = new Point(0, buttonSize);
                 }
                 containerTypeBlock?.CalculateHeightFromText();

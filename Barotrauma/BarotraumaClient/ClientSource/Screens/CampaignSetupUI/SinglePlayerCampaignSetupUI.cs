@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.IO;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
@@ -538,7 +538,7 @@ namespace Barotrauma
                 var textBlock = new GUITextBlock(new RectTransform(new Vector2(1, 0.15f), subList.Content.RectTransform) { MinSize = new Point(0, 30) },
                     sub.DisplayName.Value, ContentPackage.GetAccentColor(subPackage), style: "ListBoxElement")
                     {
-                        ToolTip = LocalizedString.JoinIfNotNullOrEmpty("\n", sub.Description, ContentPackage.GetToolTip(subPackage)),
+                    ToolTip = LocalizedString.JoinIfNotNullOrEmpty("\n", sub.Description, ContentPackage.GetToolTip(subPackage)),
                         UserData = sub
                     };
                 textBlock.Text = ToolBox.LimitString(sub.DisplayName.Value, textBlock.Font, (int)(textBlock.Rect.Width - 65 - textBlock.Padding.X - textBlock.Padding.Z));
@@ -638,9 +638,9 @@ namespace Barotrauma
                     continue;
                 }
 
-                if (docRoot.GetAttributeBool("ismultiplayer", defaultValue: false)) 
-                { 
-                    continue; 
+                if (docRoot.GetAttributeBool("ismultiplayer", defaultValue: false))
+                {
+                    continue;
                 }
 
                 CreateSaveElement(saveInfo, docRoot);

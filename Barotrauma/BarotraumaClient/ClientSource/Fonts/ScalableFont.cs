@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Threading;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -680,7 +680,7 @@ namespace Barotrauma
                     else if (TextManager.IconRange.Contains(charIndex) && iconFont != null)
                     {
                         GlyphData iconGlyph = iconFont.GetGlyphData(charIndex);
-                        float scale =  LineHeight / iconFont.LineHeight;
+                        float scale = LineHeight / iconFont.LineHeight;
                         iconFont.DrawChar(sb, italics, iconGlyph, currentPos, scale);
                         advance = iconGlyph.Advance * scale;
                     }
@@ -715,7 +715,7 @@ namespace Barotrauma
             float top = (float)gd.TexCoords.Top / tex.Height;
             float right = (float)gd.TexCoords.Right / tex.Width;
 
-            quadVertices[0].Position = new Vector3(currentPos + gd.DrawOffset * scale + (bottomItalicOffset, gd.TexCoords.Height * scale ), 0.0f);
+            quadVertices[0].Position = new Vector3(currentPos + gd.DrawOffset * scale + (bottomItalicOffset, gd.TexCoords.Height * scale), 0.0f);
             quadVertices[0].TextureCoordinate = new Vector2(left, bottom);
 
             quadVertices[1].Position = new Vector3(currentPos + gd.DrawOffset * scale + (topItalicOffset, 0.0f), 0.0f);

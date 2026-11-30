@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 
 namespace HomeAndHarbor;
 
@@ -9,9 +9,9 @@ public class DlcEndingAction : EventAction
 
     private bool isFinished;
 
-    public DlcEndingAction(ScriptedEvent parentEvent, ContentXElement element) : base(parentEvent, element) 
-    { 
-        
+    public DlcEndingAction(ScriptedEvent parentEvent, ContentXElement element) : base(parentEvent, element)
+    {
+
     }
 
     public override bool IsFinished(ref string goTo)

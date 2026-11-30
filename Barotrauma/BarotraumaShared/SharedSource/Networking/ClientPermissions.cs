@@ -42,7 +42,7 @@ namespace Barotrauma.Networking
         public readonly ClientPermissions Permissions;
         public readonly HashSet<DebugConsole.Command> PermittedCommands;
         public readonly bool IsCustom;
-        
+
         public PermissionPreset(XElement element) : this(element, isCustom: false)
         {
         }
