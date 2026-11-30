@@ -50,6 +50,7 @@ namespace Barotrauma
         static void Main(string[] args)
         {
             using var threadManager = ThreadManager.Initialize(args);
+            using var parallelPatches = new Plugins.ParallelHarmonyPatches();
             AppDomain currentDomain = AppDomain.CurrentDomain;
             currentDomain.ProcessExit += OnProcessExit;
 #if !DEBUG
