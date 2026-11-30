@@ -754,10 +754,18 @@ namespace Barotrauma.Sounds
                 if (!canStartChannelWork || GameMain.IsExiting) { return; }
                 if (channelWork == null)
                 {
+                    var threads = ThreadManager.Instance;
+                    if (Thread.CurrentThread != threads.MainThread)
+                    {
+                        // Callers may still hold a channel lock when asking to start streaming.
+                        threads.TryPostToMainThread(InitUpdateChannelThread);
+                        return;
+                    }
+
                     var wake = new AutoResetEvent(false);
                     try
                     {
-                        channelWork = ThreadManager.Instance.StartScopedThread("SoundManager.UpdateChannels", stopping => UpdateChannels(stopping, wake));
+                        channelWork = threads.StartScopedThread("SoundManager.UpdateChannels", stopping => UpdateChannels(stopping, wake));
                     }
                     catch
                     {

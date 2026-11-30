@@ -9,6 +9,7 @@ namespace Barotrauma;
 
 public sealed class ThreadManager : IDisposable
 {
+    [ThreadStatic] private static bool executingRuntimeParallelWork;
     private static ThreadManager? current;
     public static ThreadManager? Current => Volatile.Read(ref current);
     public static ThreadManager Instance => Current ?? throw new InvalidOperationException("ThreadManager is not initialized.");
@@ -59,6 +60,7 @@ public sealed class ThreadManager : IDisposable
 
     public WorkScope StartScopedThread(string name, Action<CancellationToken> action, bool background = true)
     {
+        EnsureMainThread();
         var scope = CreateScope(name);
         try
         {
@@ -109,6 +111,12 @@ public sealed class ThreadManager : IDisposable
             }
             action();
             return true;
+        }
+
+        // The main thread waits for every iteration before it can process its queue again.
+        if (CoreWorkers.IsComputeWorker || executingRuntimeParallelWork)
+        {
+            throw new InvalidOperationException("Parallel work cannot synchronously invoke the main thread. Use TryPostToMainThread instead.");
         }
 
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -206,9 +214,11 @@ public sealed class ThreadManager : IDisposable
         }
     }
 
-    private void EnsureMainThread()
+    private void EnsureMainThread() => EnsureMainThread(MainThread);
+
+    private static void EnsureMainThread(Thread mainThread)
     {
-        if (Thread.CurrentThread != MainThread)
+        if (Thread.CurrentThread != mainThread)
         {
             throw new InvalidOperationException("This operation belongs to the registered main thread.");
         }
@@ -228,6 +238,7 @@ public sealed class ThreadManager : IDisposable
         private readonly CancellationTokenSource stop = new CancellationTokenSource();
         private readonly Dictionary<Task, Task> tasks = new();
         private readonly ThreadManager? manager;
+        private readonly Thread ownerThread;
         private Task? stopCompletion;
         private int finalized;
 
@@ -241,11 +252,13 @@ public sealed class ThreadManager : IDisposable
         {
             Name = name;
             this.manager = manager;
+            ownerThread = manager?.MainThread ?? Current?.MainThread ?? Thread.CurrentThread;
             Stopping = stop.Token;
         }
 
         public Thread StartThread(string name, Action<CancellationToken> action, bool background = true)
         {
+            EnsureMainThread(manager?.MainThread ?? Current?.MainThread ?? ownerThread);
             lock (gate)
             {
                 ObjectDisposedException.ThrowIf(stopCompletion != null, this);
@@ -319,13 +332,15 @@ public sealed class ThreadManager : IDisposable
 
         public void RunParallel(string name, int start, int end, Action<int> action)
         {
+            EnsureMainThread(manager?.MainThread ?? Current?.MainThread ?? ownerThread);
+            ArgumentNullException.ThrowIfNull(action);
             var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             Schedule(name, () => completion.Task);
             try
             {
                 if (manager is null)
                 {
-                    Parallel.For(start, end, new ParallelOptions { CancellationToken = Stopping }, action);
+                    Parallel.For(start, end, new ParallelOptions { CancellationToken = Stopping }, ExecuteRuntimeIteration);
                 }
                 else
                 {
@@ -336,6 +351,20 @@ public sealed class ThreadManager : IDisposable
             {
                 // The caller receives loop exceptions directly. Shutdown only waits for the loop to exit.
                 completion.SetResult();
+            }
+
+            void ExecuteRuntimeIteration(int index)
+            {
+                bool previous = executingRuntimeParallelWork;
+                executingRuntimeParallelWork = true;
+                try
+                {
+                    action(index);
+                }
+                finally
+                {
+                    executingRuntimeParallelWork = previous;
+                }
             }
         }
 

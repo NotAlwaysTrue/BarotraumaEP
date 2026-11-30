@@ -103,6 +103,7 @@ internal sealed class CoreWorkers : IDisposable
     }
 
     [ThreadStatic] private static bool onComputeWorker;
+    internal static bool IsComputeWorker => onComputeWorker;
     private readonly object gate = new();
     private readonly Lane[] lanes;
     private readonly Lane[] dedicatedLanes;
@@ -184,15 +185,8 @@ internal sealed class CoreWorkers : IDisposable
 
     internal void Run(int start, int end, Action<int> action, CancellationToken token)
     {
-        ArgumentNullException.ThrowIfNull(action);
         token.ThrowIfCancellationRequested();
         if (start >= end) { return; }
-        // A worker waiting for a nested batch on its own queue would deadlock.
-        if (onComputeWorker)
-        {
-            for (int i = start; i < end; i++) { token.ThrowIfCancellationRequested(); action(i); }
-            return;
-        }
         Batch batch;
         lock (gate)
         {
