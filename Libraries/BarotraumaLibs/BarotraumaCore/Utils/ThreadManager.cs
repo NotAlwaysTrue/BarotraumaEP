@@ -18,6 +18,7 @@ public sealed class ThreadManager : IDisposable
     private readonly Queue<Action> mainQueue = new Queue<Action>();
     private readonly HashSet<WorkScope> scopes = new HashSet<WorkScope>();
     private readonly CoreWorkers workers;
+    private readonly ParallelPatchExecutor patches;
     private bool stopping;
     private bool dispatchClosed;
 
@@ -31,6 +32,7 @@ public sealed class ThreadManager : IDisposable
         StartupWarning = warning;
         if (warning != null) { Console.Error.WriteLine($"Warning: {warning}"); }
         workers = new CoreWorkers(cores, automatic);
+        patches = new ParallelPatchExecutor(workers);
         Process = CreateScope("Process");
     }
 
@@ -89,6 +91,10 @@ public sealed class ThreadManager : IDisposable
 
     public void InvokeOnMainThread(Action action)
     {
+        if (ParallelPatchExecutor.OnExecutor)
+        {
+            throw new InvalidOperationException("A parallel patch cannot wait for the main thread. Use TryPostToMainThread to queue work.");
+        }
         if (Thread.CurrentThread == MainThread)
         {
             action();
@@ -103,6 +109,8 @@ public sealed class ThreadManager : IDisposable
 
     public bool TryInvokeOnMainThread(Action action)
     {
+        // The main thread may be joining the parallel update that owns this callback.
+        if (ParallelPatchExecutor.OnExecutor) { return false; }
         if (Thread.CurrentThread == MainThread)
         {
             lock (gate)
@@ -185,6 +193,7 @@ public sealed class ThreadManager : IDisposable
         {
             scope.FinishStop(pumpServices);
         }
+        patches.Dispose();
         workers.Dispose();
 
         while (true)
@@ -223,6 +232,27 @@ public sealed class ThreadManager : IDisposable
             throw new InvalidOperationException("This operation belongs to the registered main thread.");
         }
     }
+
+    public static bool ShouldDispatchParallelPatch => ParallelPatchExecutor.Caller != null;
+
+    // Also used by long-lived calculation threads that perform work outside RunParallel.
+    public readonly ref struct ParallelUpdate
+    {
+        private readonly ParallelPatchExecutor? previous;
+
+        internal ParallelUpdate(ParallelPatchExecutor? executor)
+        {
+            previous = ParallelPatchExecutor.Caller;
+            ParallelPatchExecutor.Caller = ParallelPatchExecutor.OnExecutor ? null : executor;
+        }
+
+        public void Dispose() => ParallelPatchExecutor.Caller = previous;
+    }
+
+    public ParallelUpdate EnterParallelUpdate() => new(patches);
+
+    public static void InvokeParallelPatch(Action<nint> callback, nint frame) =>
+        ParallelPatchExecutor.Caller!.Invoke(callback, frame);
 
     private void RemoveScope(WorkScope scope)
     {
@@ -333,19 +363,35 @@ public sealed class ThreadManager : IDisposable
 
         public void RunParallel(string name, int start, int end, Action<int> action)
         {
-            EnsureMainThread(manager?.MainThread ?? Current?.MainThread ?? ownerThread);
+            bool onPatchExecutor = ParallelPatchExecutor.OnExecutor;
+            if (!onPatchExecutor)
+            {
+                EnsureMainThread(manager?.MainThread ?? Current?.MainThread ?? ownerThread);
+            }
             ArgumentNullException.ThrowIfNull(action);
             var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             Schedule(name, () => completion.Task);
             try
             {
-                if (manager is null)
+                if (onPatchExecutor)
                 {
-                    Parallel.For(start, end, new ParallelOptions { CancellationToken = Stopping }, ExecuteRuntimeIteration);
+                    Stopping.ThrowIfCancellationRequested();
+                    for (int i = start; i < end; i++)
+                    {
+                        Stopping.ThrowIfCancellationRequested();
+                        action(i);
+                    }
+                    return;
+                }
+                if (manager is not null)
+                {
+                    manager.workers.Run(start, end, action, Stopping, manager.patches);
                 }
                 else
                 {
-                    manager.workers.Run(start, end, action, Stopping);
+                    var executor = (manager ?? Current)?.patches;
+                    var options = new ParallelOptions { CancellationToken = Stopping };
+                    Parallel.For(start, end, options, index => ExecuteRuntimeIteration(index, executor));
                 }
             }
             finally
@@ -354,8 +400,9 @@ public sealed class ThreadManager : IDisposable
                 completion.SetResult();
             }
 
-            void ExecuteRuntimeIteration(int index)
+            void ExecuteRuntimeIteration(int index, ParallelPatchExecutor? executor)
             {
+                using var update = new ParallelUpdate(executor);
                 bool previous = executingRuntimeParallelWork;
                 executingRuntimeParallelWork = true;
                 try
