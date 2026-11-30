@@ -94,8 +94,6 @@ namespace Barotrauma.Lights
 
             AmbientLight = new Color(20, 20, 20, 255);
 
-            ThreadManager.Instance.Process.StartThread("LightManager.Raycast", UpdateRayCasts);
-
             visionCircle = Sprite.LoadTexture("Content/Lights/visioncircle.png");
             highlightRaster = Sprite.LoadTexture("Content/UI/HighlightRaster.png");
             gapGlowTexture = Sprite.LoadTexture("Content/Lights/pointlight_rays.png");
@@ -118,6 +116,8 @@ namespace Barotrauma.Lights
                         TextureEnabled = true,
                         Texture = LightSource.LightTexture
                     };
+
+                ThreadManager.Instance.Process.StartThread("LightManager.Raycast", UpdateRayCasts);
             });
         }
 

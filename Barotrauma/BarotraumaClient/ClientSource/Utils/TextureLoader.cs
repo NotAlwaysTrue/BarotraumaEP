@@ -45,17 +45,16 @@ namespace Barotrauma
         {
             var output = new byte[width * height];
             int blockCount = width * height / 16;
-            if (System.Threading.Thread.CurrentThread == GameMain.MainThread)
+            if (ThreadManager.Current is { } threads && System.Threading.Thread.CurrentThread == threads.MainThread)
             {
-                // Pool workers can be waiting for the main thread to process queued work.
+                threads.Process.RunParallel("DXT5 texture compression", 0, blockCount, CompressBlock);
+            }
+            else
+            {
                 for (int i = 0; i < blockCount; i++)
                 {
                     CompressBlock(i);
                 }
-            }
-            else
-            {
-                ThreadManager.Instance.Process.RunParallel("DXT5 texture compression", 0, blockCount, CompressBlock);
             }
             return output;
 
