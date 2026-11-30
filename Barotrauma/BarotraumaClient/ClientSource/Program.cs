@@ -39,6 +39,7 @@ namespace Barotrauma
         static void Main(string[] args)
         {
             using var threadManager = ThreadManager.Initialize(args);
+            using var parallelPatches = new Plugins.ParallelHarmonyPatches();
             string executableDir = "";
 
 #if !DEBUG

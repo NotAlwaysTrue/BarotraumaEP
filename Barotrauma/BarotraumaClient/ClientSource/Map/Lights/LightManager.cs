@@ -230,7 +230,11 @@ namespace Barotrauma.Lights
                     continue;
                 }
 
-                try { task.Calculate(); }
+                try
+                {
+                    using var update = ThreadManager.Instance.EnterParallelUpdate();
+                    task.Calculate();
+                }
                 finally
                 {
                     lock (pendingRayCasts) { scheduledRayCasts.Remove(task.LightSource); }
