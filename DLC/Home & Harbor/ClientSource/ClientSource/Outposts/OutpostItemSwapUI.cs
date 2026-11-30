@@ -1,4 +1,4 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using Barotrauma;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
@@ -27,7 +27,7 @@ namespace HomeAndHarbor
         private readonly OutpostBuilderUI builderUi;
 
         private static Md5Hash? prevContentPackagesHash;
-        private static IReadOnlyDictionary<ItemPrefab, ImmutableArray<ItemPrefab>> availableSwapsCache = 
+        private static IReadOnlyDictionary<ItemPrefab, ImmutableArray<ItemPrefab>> availableSwapsCache =
             new Dictionary<ItemPrefab, ImmutableArray<ItemPrefab>>();
 
         public OutpostItemSwapUI(OutpostBuilderUI builderUi, GUIComponent swapParent)
@@ -378,9 +378,9 @@ namespace HomeAndHarbor
 
                     if (!FindSwappableItems(prefab, out List<ItemPrefab> availableReplacements)) { continue; }
 
-                    newCache[prefab] = [..availableReplacements];
+                    newCache[prefab] = [.. availableReplacements];
                 }
-                
+
                 availableSwapsCache = newCache; // A single atomic operation to avoid issues with threads
             }
         }
@@ -398,7 +398,7 @@ namespace HomeAndHarbor
         private static bool FindSwappableItems(ItemPrefab itemPrefab, out List<ItemPrefab> availableReplacements)
         {
             availableReplacements = [];
-            
+
             if (itemPrefab.SwappableItem == null) { return false; }
 
             // Add the hardpoint as a valid replacement

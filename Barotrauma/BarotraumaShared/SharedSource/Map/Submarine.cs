@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.IO;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
@@ -26,7 +26,7 @@ namespace Barotrauma
         public SubmarineInfo Info { get; private set; }
 
         public CharacterTeamType TeamID { get; set; } = CharacterTeamType.None;
-        
+
         public Identifier Faction;
 
         public static ImmutableArray<SubItemSwapPerk> GetSubItemSwapPerksFromTeamPerks(ImmutableArray<DisembarkPerkPrefab> teamPerks)
@@ -73,7 +73,7 @@ namespace Barotrauma
             get { return MainSubs[0]; }
             set { MainSubs[0] = value; }
         }
-        
+
         /// <summary>
         /// In PvP, the sub of the second player; in sub vs sub missions, the enemy sub.
         /// </summary>
@@ -82,7 +82,7 @@ namespace Barotrauma
             get { return MainSubs[1]; }
             set { MainSubs[1] = value; }
         }
-        
+
         private static readonly List<Submarine> loaded = new List<Submarine>();
 
         private readonly Identifier upgradeEventIdentifier;
@@ -521,8 +521,8 @@ namespace Barotrauma
             Rectangle dockedBorders = Borders;
             checkSubmarineBorders.Add(this);
             var connectedSubs = DockedTo.Where(s => 
-                !checkSubmarineBorders.Contains(s) && 
-                (!s.Info.IsOutpost || !ignoreOutposts) && 
+                !checkSubmarineBorders.Contains(s) &&
+                (!s.Info.IsOutpost || !ignoreOutposts) &&
                 (allowDifferentTeam || s.TeamID == TeamID));
             foreach (Submarine dockedSub in connectedSubs)
             {
@@ -1346,7 +1346,7 @@ namespace Barotrauma
         {
             RefreshConnectedSubs();
 
-            if (Screen.Selected is not { IsEditor: true }) 
+            if (Screen.Selected is not { IsEditor: true })
             {
                 foreach (var layer in layerPositionModifiers)
                 {
@@ -2069,7 +2069,7 @@ namespace Barotrauma
         }
 
         /// <summary>
-        /// Resets the cached crush depth calculated by the <see cref="RealWorldCrushDepth"/> getter. 
+        /// Resets the cached crush depth calculated by the <see cref="RealWorldCrushDepth"/> getter.
         /// Call this to force it to be recalculated when it's next accessed.
         /// </summary>
         public void ResetCachedCrushDepth()

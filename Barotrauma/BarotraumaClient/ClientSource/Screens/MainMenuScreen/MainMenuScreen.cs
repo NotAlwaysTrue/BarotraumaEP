@@ -1256,7 +1256,7 @@ namespace Barotrauma
         {
 #if UNSTABLE
             if (backgroundSprite == null)
-{
+            {
                 backgroundSprite = new Sprite("Content/UnstableBackground.png", sourceRectangle: null);
                 return;
             }
@@ -1349,7 +1349,7 @@ namespace Barotrauma
             }
 
             selectedSub = new SubmarineInfo(Path.Combine(SaveUtil.TempPath, selectedSub.Name + ".sub"));
-            
+
             GameMain.GameSession = new GameSession(selectedSub, CampaignDataPath.CreateRegular(savePath), GameModePreset.SinglePlayerCampaign, settings, mapSeed);
             GameMain.GameSession.CrewManager.ClearCharacterInfos();
             foreach (var characterInfo in campaignSetupUI.CharacterMenus.Select(m => m.CharacterInfo))

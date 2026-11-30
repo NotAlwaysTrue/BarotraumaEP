@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma.Extensions;
 using System.Linq;
 using System.Collections.Generic;
@@ -24,7 +24,7 @@ namespace Barotrauma
         public bool EvaluateCombatPriority { get; set; }
 
         /// <summary>
-        /// Should the objective go through all items it can find, trying to choose the best one 
+        /// Should the objective go through all items it can find, trying to choose the best one
         /// (i.e. the one that's easiest to reach and best for combat when <see cref="EvaluateCombatPriority"/> is true),
         /// or settle for the first suitable item it can find?
         /// </summary>

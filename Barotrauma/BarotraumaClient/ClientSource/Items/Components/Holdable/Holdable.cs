@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -95,12 +95,12 @@ namespace Barotrauma.Items.Components
                     }
                 }
 
-                sprite.Draw(spriteBatch, 
+                sprite.Draw(spriteBatch,
                     pos: attachPos.FlipY(),
                     color: toAttach.SpriteColor.Multiply(indicatorColor) * alpha,
-                    rotate: 0f, 
-                    scale: toAttach.Scale, 
-                    spriteEffect: currentHorizontalFlipState ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 
+                    rotate: 0f,
+                    scale: toAttach.Scale,
+                    spriteEffect: currentHorizontalFlipState ? SpriteEffects.FlipHorizontally : SpriteEffects.None,
                     depth: item.GetDrawDepth(previewDepth, sprite));
             }
             else
@@ -165,9 +165,9 @@ namespace Barotrauma.Items.Components
 
             if (AllowInGameSpriteDepthEditing)
             {
-                inGameText += 
+                inGameText +=
                     TextManager.ParseInputTypes(
-                        TextManager.GetWithVariable("Holdable.SpriteDepth", "[SpriteDepth]", 
+                        TextManager.GetWithVariable("Holdable.SpriteDepth", "[SpriteDepth]",
                         Math.Round(item.SpriteDepth, 2).ToString()))
                     .Value;
             }
@@ -189,13 +189,13 @@ namespace Barotrauma.Items.Components
             if (!inGameText.IsNullOrEmpty())
             {
                 var richString = RichString.Rich(inGameText);
-                GUI.DrawStringWithColors(spriteBatch, 
-                    pos: Screen.Selected.Cam.WorldToScreen(new Vector2(attachPos.X - 2, attachPos.Y - GUI.yScale * 30f)), 
+                GUI.DrawStringWithColors(spriteBatch,
+                    pos: Screen.Selected.Cam.WorldToScreen(new Vector2(attachPos.X - 2, attachPos.Y - GUI.yScale * 30f)),
                     text: richString.SanitizedValue,
                     richTextData: richString.RichTextData,
                     color: GUIStyle.TextColorNormal,
-                    backgroundColor: Color.Black * 0.7f, 
-                    backgroundPadding: 2, 
+                    backgroundColor: Color.Black * 0.7f,
+                    backgroundPadding: 2,
                     font: GUIStyle.SmallFont);
             }
         }

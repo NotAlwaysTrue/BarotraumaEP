@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 
 namespace Barotrauma
 {
@@ -119,7 +119,7 @@ namespace Barotrauma
             switch (state)
             {
                 case 0:
-                    if (item.ParentInventory != null) { item.body.BodyType = FarseerPhysics.BodyType.Dynamic; }                
+                    if (item.ParentInventory != null) { item.body.BodyType = FarseerPhysics.BodyType.Dynamic; }
                     if (item.CurrentHull == null) return;
 
                     state = 1;

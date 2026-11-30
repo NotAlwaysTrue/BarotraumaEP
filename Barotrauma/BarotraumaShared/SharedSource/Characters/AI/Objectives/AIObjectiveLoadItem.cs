@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using System;
@@ -134,13 +134,13 @@ namespace Barotrauma
                             {
                                 foreach (var prefab in potentialContainablePrefabs)
                                 {
-                                    if (CheckPrefab(prefab, () => (prefab.Tags.Contains(target) || prefab.Identifier == target) && 
+                                    if (CheckPrefab(prefab, () => (prefab.Tags.Contains(target) || prefab.Identifier == target) &&
                                         (statusEffect.MatchesTagConditionals(prefab))) == CheckStatus.Finished)
                                     {
-                                        return CheckStatus.Finished; 
+                                        return CheckStatus.Finished;
                                     }
                                 }
-                            }            
+                            }
                             CheckStatus CheckPrefab(ItemPrefab prefab, Func<bool> isValid)
                             {
                                 if (validContainableItemIdentifiers.Contains(prefab.Identifier)) { return CheckStatus.Unfinished; }

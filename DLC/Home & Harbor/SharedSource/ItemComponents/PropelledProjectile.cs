@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using FarseerPhysics.Dynamics;
@@ -91,7 +91,7 @@ internal partial class PropelledProjectile(Item item, ContentXElement element) :
         float newRotationRad = MathUtils.CurveAngle(item.body.Rotation, targetRotation, Math.Min(trackingSpeedRad * deltaTime, 1.0f));
         item.body.SmoothRotate(newRotationRad);
     }
-#endregion Tracking
+    #endregion Tracking
 
     #region Oscillation
 
@@ -116,7 +116,7 @@ internal partial class PropelledProjectile(Item item, ContentXElement element) :
     {
         //initialize to a random value so not every missile oscillates in sync
         //clients should not do this, they set the correct value in ClientEventRead!
-        if (GameMain.NetworkMember is not { IsClient: true})
+        if (GameMain.NetworkMember is not { IsClient: true })
         {
             oscillationTimer = Rand.Range(0.0f, 100.0f);
         }

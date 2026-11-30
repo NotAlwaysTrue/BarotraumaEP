@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using System.Collections.Generic;
@@ -17,8 +17,8 @@ namespace Barotrauma
         public const float WaterPlantsThreshold = 0.5f;
 
         /// <summary>
-        /// How high the plants' relative water amount needs to be for bots to stop watering them 
-        /// (using the same threshold for starting and stopping would mean the bot just goes and 
+        /// How high the plants' relative water amount needs to be for bots to stop watering them
+        /// (using the same threshold for starting and stopping would mean the bot just goes and
         /// drops a tiny bit of water on the plant, and then a few seconds later it drops below the threshold again and needs more water)
         /// </summary>
         public const float WaterPlantsThresholdHigh = 0.75f;
@@ -48,8 +48,8 @@ namespace Barotrauma
 
         protected override bool RequireReports => false;
 
-        public override bool IsDuplicate<T>(T otherObjective) => 
-            otherObjective is AIObjectiveGardening gardeningObjective && 
+        public override bool IsDuplicate<T>(T otherObjective) =>
+            otherObjective is AIObjectiveGardening gardeningObjective &&
             objectiveManager.IsOrder(gardeningObjective) == objectiveManager.IsOrder(this);
 
         public AIObjectiveGardening(Character character, AIObjectiveManager objectiveManager, float priorityModifier = 1)
@@ -61,7 +61,8 @@ namespace Barotrauma
         protected override bool IsValidTarget(Item item)
         {
             if (HumanAIController == null) { return false; }
-            if (!ViableForGardening(item, character, HumanAIController)) { return false; };
+            if (!ViableForGardening(item, character, HumanAIController)) { return false; }
+            ;
             return true;
         }
 
@@ -83,7 +84,7 @@ namespace Barotrauma
         {
             return (planter.NormalizedWaterLevel - growable.TooDryThreshold) / (growable.OverwaterThreshold - growable.TooDryThreshold);
         }
-        
+
         /// <summary>
         /// Get the planter's fertilizer level relative to the minimum and maximum thresholds of what's growing in it.
         /// </summary>
@@ -100,7 +101,7 @@ namespace Barotrauma
             {
                 return 0;
             }
-            return Targets.Sum(t => GetTargetPriority(t, character));            
+            return Targets.Sum(t => GetTargetPriority(t, character));
         }
 
         public static float GetTargetPriority(Item item, Character character)
@@ -108,7 +109,7 @@ namespace Barotrauma
             const float RemoveDecayedPlantPriority = AIObjectiveManager.LowestOrderPriority;
 
             var planter = item.GetComponent<Planter>();
-            if (planter.GrowableSeeds.None(s => s!= null))
+            if (planter.GrowableSeeds.None(s => s != null))
             {
                 return PlantSeedPriority;
             }
@@ -172,6 +173,6 @@ namespace Barotrauma
         public static bool IsValidTarget(Item item, Character character)
         {
             return AIObjectiveGardeningSpecificPlant.IsValidTarget(item, character);
-        }        
+        }
     }
 }

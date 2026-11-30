@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using HarmonyLib;
 
 namespace Barotrauma.Plugins
@@ -65,9 +65,9 @@ namespace Barotrauma.Plugins
         /// <code>
         /// public static class MyPatches
         /// {
-        ///     public static void KillPostfix(Character __instance) 
-        ///     { 
-        ///         /* Do something */ 
+        ///     public static void KillPostfix(Character __instance)
+        ///     {
+        ///         /* Do something */
         ///     }
         /// }
         /// </code>

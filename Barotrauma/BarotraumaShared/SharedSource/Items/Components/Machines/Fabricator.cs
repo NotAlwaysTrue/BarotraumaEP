@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using System;
@@ -11,7 +11,7 @@ using Barotrauma.Abilities;
 using System.Xml;
 
 namespace Barotrauma.Items.Components
-{   
+{
     public partial class Fabricator : Powered, IServerSerializable, IClientSerializable
     {
         private ImmutableDictionary<uint, FabricationRecipe> fabricationRecipes; //this is not readonly because tutorials fuck this up!!!!
@@ -100,7 +100,7 @@ namespace Barotrauma.Items.Components
         /// <summary>
         /// Fabricators rely on setting <see cref="Repairable.LastActiveTime"/> to make the item deteriorate during fabrication.
         /// </summary>
-        public override bool ShouldCauseDeterioration => false; 
+        public override bool ShouldCauseDeterioration => false;
 
         public Fabricator(Item item, ContentXElement element)
             : base(item, element)

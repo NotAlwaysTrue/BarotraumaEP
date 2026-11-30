@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using Barotrauma.Networking;
 using System.Collections.Generic;
@@ -27,7 +27,7 @@ namespace Barotrauma.Plugins
 
 #if CLIENT
         /// <summary>
-        /// If not null, the default setting UI creation for this plugin is overriden and the specified delegate will be called instead. 
+        /// If not null, the default setting UI creation for this plugin is overriden and the specified delegate will be called instead.
         /// This is useful if you want to completely take control over the UI of your plugin settings.
         /// </summary>
         /// <remarks>
@@ -111,7 +111,7 @@ namespace Barotrauma.Plugins
         /// </summary>
         SettingSyncMode SyncMode { get; }
         /// <summary>
-        /// Determines if this setting can be set, on the server-side it's used to verify if a client is 
+        /// Determines if this setting can be set, on the server-side it's used to verify if a client is
         /// indeed allowed to change this setting and on the client-side it's used to gray out the UI and prevent user interaction.
         /// </summary>
         SettingIsAllowedToSetDelegate IsAllowedToSet { get; }

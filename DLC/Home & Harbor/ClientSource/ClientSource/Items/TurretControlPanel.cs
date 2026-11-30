@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
@@ -84,7 +84,7 @@ namespace HomeAndHarbor
 
             new GUICustomComponent(new RectTransform(new Vector2(0.4f, 1.0f), content.RectTransform, Anchor.Center), onDraw: DrawRotationWidget, onUpdate: UpdateRotationWidget);
 
-            var rightContent = new GUILayoutGroup(new RectTransform(new Vector2(0.6f, 0.75f), content.RectTransform, Anchor.CenterRight), 
+            var rightContent = new GUILayoutGroup(new RectTransform(new Vector2(0.6f, 0.75f), content.RectTransform, Anchor.CenterRight),
                 isHorizontal: false, childAnchor: ShowBatteryState ? Anchor.TopCenter : Anchor.Center)
             {
                 Stretch = true,

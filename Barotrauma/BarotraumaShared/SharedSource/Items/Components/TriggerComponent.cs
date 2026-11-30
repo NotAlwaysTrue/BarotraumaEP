@@ -1,4 +1,4 @@
-﻿using FarseerPhysics;
+using FarseerPhysics;
 using FarseerPhysics.Dynamics;
 using FarseerPhysics.Dynamics.Contacts;
 using Microsoft.Xna.Framework;
@@ -12,7 +12,7 @@ using Barotrauma.Networking;
 
 namespace Barotrauma.Items.Components
 {
-    public partial class TriggerComponent : ItemComponent 
+    public partial class TriggerComponent : ItemComponent
     {
         [Editable, Serialize(0f, IsPropertySaveable.Yes, description: "The maximum amount of force applied to the triggering entitites.", alwaysUseInstanceValues: true)]
         public float Force { get; set; }

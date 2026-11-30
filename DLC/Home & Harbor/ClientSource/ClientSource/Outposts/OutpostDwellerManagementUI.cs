@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System.Collections.Immutable;
 using Barotrauma;
@@ -18,7 +18,7 @@ internal class OutpostDwellerManagementUI
     private GUIListBox? crewListBox;
     private GUIFrame? characterPreviewFrame;
     internal static GUIMessageBox? workstationAssignmentPopup;
-    
+
     private Character? workstationAssignmentCharacter;
     private GUIListBox? workstationAssignmentListBox;
     private ImmutableDictionary<MapEntity, MiniMapGUIComponent>? workstationMinimapComponents;
@@ -30,7 +30,7 @@ internal class OutpostDwellerManagementUI
     private float hoverPulseTimer;
 
     /// <summary>
-    /// Buttonns used to move crew members to outpost dwellers. 
+    /// Buttonns used to move crew members to outpost dwellers.
     /// We keep track of these because they need to be disabled when there's only one crew member left, and re-enabled when it's above 1 again.
     /// </summary>
     private readonly Dictionary<Character, GUIButton> moveToOutpostButtons = [];
@@ -44,7 +44,7 @@ internal class OutpostDwellerManagementUI
 
         Identifier eventIdentifier = nameof(OutpostDwellerManagementUI).ToIdentifier();
 
-        outpostData.DwellerManager.OnDwellerWorkstationChanged.RegisterOverwriteExisting(eventIdentifier, e => 
+        outpostData.DwellerManager.OnDwellerWorkstationChanged.RegisterOverwriteExisting(eventIdentifier, e =>
         {
             UpdateDwellerInList(e.Character);
             // Always update the workstation list when any assignment changes, the change might be relevant for other characters' assignment choices
@@ -96,12 +96,12 @@ internal class OutpostDwellerManagementUI
             workstationPopupSkillColumn.Recalculate();
         }
     }
-    
+
     public void RefreshAll()
     {
         RefreshDwellersList();
         RefreshCrewList();
-        
+
         // Refresh workstation popup if it's open
         if (workstationAssignmentPopup != null && workstationAssignmentCharacter != null)
         {
@@ -113,20 +113,20 @@ internal class OutpostDwellerManagementUI
     {
         if (!outpostData.IsPlayerOwned) { return false; }
         if (!GameMain.IsMultiplayer) { return true; }
-        
+
         return OutpostBuilder.AllowedToManageOutpost();
     }
 
     private void CreateUI() // copied more or less from HRManagerUI
     {
         int panelMaxWidth = (int)(GUI.xScale * (GUI.HorizontalAspectRatio < 1.4f ? 650 : 560));
-        
+
         // Left panel (Dwellers)
         var dwellersContainer = new GUILayoutGroup(new RectTransform(new Vector2(1.0f, 1f), parent.RectTransform)
-            {
-                // Wider than the right side panel
-                MaxSize = new Point((int)(panelMaxWidth * 1.5f), parent.Rect.Height)
-            })
+        {
+            // Wider than the right side panel
+            MaxSize = new Point((int)(panelMaxWidth * 1.5f), parent.Rect.Height)
+        })
         {
             Stretch = true,
             RelativeSpacing = 0.01f
@@ -151,9 +151,9 @@ internal class OutpostDwellerManagementUI
 
         // Right panel (Crew)
         var crewMainGroup = new GUILayoutGroup(new RectTransform(new Vector2(0.29f, 1f), parent.RectTransform, anchor: Anchor.TopRight)
-            {
-                MaxSize = new Point((int)(panelMaxWidth * 1.2f), parent.Rect.Height)
-            })
+        {
+            MaxSize = new Point((int)(panelMaxWidth * 1.2f), parent.Rect.Height)
+        })
         {
             Stretch = true,
             RelativeSpacing = 0.02f
@@ -176,7 +176,7 @@ internal class OutpostDwellerManagementUI
             text: string.Empty,
             textAlignment: Alignment.CenterRight)
         {
-            TextGetter = () => 
+            TextGetter = () =>
             {
                 int crewSize = GameSession.GetSessionCrewCharacters(CharacterType.Both).Count;
                 return TextManager.GetWithVariables("crewsize",
@@ -184,7 +184,7 @@ internal class OutpostDwellerManagementUI
                     ("[max]", CrewManager.MaxCrewSize.ToString()));
             }
         };
-        
+
         crewListBox = new GUIListBox(new RectTransform(new Vector2(1.0f, 16 * height), crewGroup.RectTransform), style: "GUIListBoxNoBorder")
         {
             CurrentSelectMode = GUIListBox.SelectMode.None,
@@ -420,7 +420,7 @@ internal class OutpostDwellerManagementUI
         {
             UserData = character.Info
         };
-        
+
         var rowGroup = new GUILayoutGroup(new RectTransform(new Vector2(0.95f, 0.95f), rowFrame.RectTransform, anchor: Anchor.Center),
             isHorizontal: true,
             childAnchor: Anchor.CenterLeft)
@@ -428,7 +428,7 @@ internal class OutpostDwellerManagementUI
             AbsoluteSpacing = 1,
             Stretch = true
         };
-        
+
         bool canManage = CanManageDwellers();
 
         // Move to outpost button (leftmost, before character info, to align with the "direction" of the action, and be symmetrical with the move to crew button in the dweller list)
@@ -441,10 +441,10 @@ internal class OutpostDwellerManagementUI
             style: "DwellerUIMoveToOutpostButton")
         {
             ToolTip = canManage ? TextManager.Get("dwellerui.movetooutpost") : TextManager.Get("dwellerui.nopermission"),
-            UserData = character, 
+            UserData = character,
             // Don't show for player characters, or if there's only one crew member remaining
             Enabled = canManage,
-            OnClicked = (_, userdata) => 
+            OnClicked = (_, userdata) =>
             {
                 if (userdata is Character c)
                 {
@@ -478,7 +478,7 @@ internal class OutpostDwellerManagementUI
         if (dwellersListBox == null) { return; }
 
         dwellersListBox.Content.ClearChildren();
-        
+
         foreach (var character in GetSortedDwellerCharacters())
         {
             CreateDwellerRow(character, dwellersListBox);
@@ -511,13 +511,13 @@ internal class OutpostDwellerManagementUI
             AbsoluteSpacing = 1,
             Stretch = true
         };
-        
+
         // Start with the same basic info as in the other listings (left-aligned), then add the stuff specific to this list to the end of the row
         float portraitWidth = (0.8f * rowGroup.Rect.Height) / rowGroup.Rect.Width;
         CreatePortraitColumn(character, rowGroup, portraitWidth);
         var nameAndJobColumn = CreateNameAndJobColumn(character, rowGroup, 0.45f - portraitWidth);
         CreateSkillColumn(character, rowGroup, width: 0.1f);
-        
+
         // Spacer
         new GUIFrame(new RectTransform(new Vector2(0.025f, 1.0f), rowGroup.RectTransform),
             style: null)
@@ -531,7 +531,7 @@ internal class OutpostDwellerManagementUI
         Color indicatorColor = assignedWorkstation?.IndicatorColor ?? GUIStyle.TextColorDim * 0.5f; // default to dim grey for no workstation
         Color panelForeground = indicatorColor * 0.66f;
         Color panelBackground = indicatorColor * 0.33f;
-        
+
         var workstationPanelOutlineFrame = new GUIFrame(new RectTransform(new Vector2(0.35f, 1.0f), rowGroup.RectTransform),
             style: null)
         {
@@ -560,7 +560,7 @@ internal class OutpostDwellerManagementUI
         {
             CanBeFocused = false
         };
-        
+
         // Column with a mini-panel for workstation info and buttons
         var buttonAreaFrame = new GUIFrame(new RectTransform(new Vector2(1.0f, 0.67f), workstationPanelGroup.RectTransform), style: null)
         {
@@ -685,7 +685,7 @@ internal class OutpostDwellerManagementUI
             {
                 CanBeFocused = false
             };
-            
+
             new GUIButton(new RectTransform(buttonSize, twoButtonContainer.RectTransform, Anchor.CenterLeft),
                 style: "DwellerUIWorkstationChangeAssignmentButton")
             {
@@ -701,7 +701,7 @@ internal class OutpostDwellerManagementUI
                     return true;
                 }
             };
-            
+
             new GUIButton(new RectTransform(buttonSize, twoButtonContainer.RectTransform, Anchor.CenterRight),
                 style: "DwellerUIWorkstationUnassignButton")
             {
@@ -727,16 +727,16 @@ internal class OutpostDwellerManagementUI
             // This means unassigning, so there's no need to check workstation capacity
             confirm = false;
         }
-        
+
         if (!confirm) // either confirmation isn't needed/wanted, or it has already been received
         {
             outpostData.DwellerManager.AssignCharacterToWorkstation(character, newWorkstationId);
-            
+
             // UI will be updated via events in both SP and MP
-            
+
             return;
         }
-        
+
         if (WorkstationComponent.FindWorkstationWithID(newWorkstationId) is WorkstationComponent workstation &&
             workstation.AssignedNPCCount >= workstation.MaxAssignedNPCs)
         {
@@ -747,7 +747,7 @@ internal class OutpostDwellerManagementUI
                 workstationAssignmentPopup?.Close();
                 workstationAssignmentPopup = null;
             }
-            
+
             var confirmation = new GUIMessageBox(
                 TextManager.Get("dwellerui.assignworkstation"),
                 TextManager.GetWithVariables("dwellerui.workstationfullconfirm",
@@ -757,12 +757,12 @@ internal class OutpostDwellerManagementUI
             {
                 UserData = "verificationprompt" // handles esc automatically
             };
-            
-            confirmation.Buttons[0].OnClicked = (_, _) => 
+
+            confirmation.Buttons[0].OnClicked = (_, _) =>
             {
                 AssignCharacterToWorkstation(character, newWorkstationId, confirm: false);
                 confirmation.Close();
-                
+
                 // Reopen workstation popup if it was open before
                 if (hadWorkstationPopupOpen)
                 {
@@ -770,11 +770,11 @@ internal class OutpostDwellerManagementUI
                 }
                 return true;
             };
-            
-            confirmation.Buttons[1].OnClicked = (_, _) => 
+
+            confirmation.Buttons[1].OnClicked = (_, _) =>
             {
                 confirmation.Close();
-                
+
                 // Reopen workstation popup if it was open before
                 if (hadWorkstationPopupOpen)
                 {
@@ -792,11 +792,11 @@ internal class OutpostDwellerManagementUI
     private void ShowWorkstationSelectionPopup(Character character)
     {
         workstationAssignmentCharacter = character;
-        
+
         workstationAssignmentPopup = new GUIMessageBox(
             headerText: "",
             text: "",
-            buttons: [ TextManager.Get("close") ],
+            buttons: [TextManager.Get("close")],
             minSize: new Point(GUI.IntScale(1150), GUI.IntScale(700)));
         workstationAssignmentPopup.Buttons[0].OnClicked = (_, _) =>
         {
@@ -818,21 +818,21 @@ internal class OutpostDwellerManagementUI
             Stretch = true,
             RelativeSpacing = 0.02f
         };
-        
+
         var horizontalContainer = new GUILayoutGroup(new RectTransform(new Vector2(1.0f, 1.0f), mainLayout.RectTransform),
             isHorizontal: true)
         {
             Stretch = true,
             RelativeSpacing = 0.02f
         };
-        
+
         // Left side of the panel
         var leftSideContainer = new GUILayoutGroup(new RectTransform(new Vector2(0.426f, 1.0f), horizontalContainer.RectTransform))
         {
             Stretch = true,
             RelativeSpacing = 0.02f
         };
-        
+
         // Character info row
         var characterInfoFrame = new GUIFrame(new RectTransform(new Vector2(1.0f, 0.15f), leftSideContainer.RectTransform),
             style: "InnerFrameDark",
@@ -858,7 +858,7 @@ internal class OutpostDwellerManagementUI
         characterInfoGroup.Recalculate();
         nameAndJobColumn.NameBlock.Text = ToolBox.LimitString(nameAndJobColumn.NameBlock.Text, nameAndJobColumn.NameBlock.Font, nameAndJobColumn.NameBlock.Rect.Width);
         nameAndJobColumn.JobBlock.Text = ToolBox.LimitString(nameAndJobColumn.JobBlock.Text, nameAndJobColumn.JobBlock.Font, nameAndJobColumn.JobBlock.Rect.Width);
-        
+
         minimapContainer = new GUIFrame(new RectTransform(new Vector2(1.0f, 0.83f), leftSideContainer.RectTransform, scaleBasis: ScaleBasis.Smallest),
             style: "InnerFrameDark",
             color: Color.Black);
@@ -868,20 +868,20 @@ internal class OutpostDwellerManagementUI
             color: Color.Black);
 
         // Right side of the panel
-        workstationAssignmentListBox = new GUIListBox(new RectTransform(new Vector2(0.98f,0.98f), listBoxContainer.RectTransform, Anchor.Center), style: "GUIListBoxNoBorder")
+        workstationAssignmentListBox = new GUIListBox(new RectTransform(new Vector2(0.98f, 0.98f), listBoxContainer.RectTransform, Anchor.Center), style: "GUIListBoxNoBorder")
         {
             CurrentSelectMode = GUIListBox.SelectMode.None
         };
-        
+
         // Populate with data
         RefreshWorkstationList();
         RefreshWorkstationMinimap(minimapContainer);
     }
-    
+
     private void RefreshWorkstationList()
     {
         if (workstationAssignmentCharacter == null || workstationAssignmentListBox == null) { return; }
-        
+
         var availableWorkstations = WorkstationComponent.WorkstationComponents
             .Where(w => w.Item?.Submarine == outpost)
             .OrderBy(w => w.MenuOrder)
@@ -904,7 +904,7 @@ internal class OutpostDwellerManagementUI
             CreateWorkstationRow(workstation, workstationAssignmentListBox);
         }
     }
-    
+
     private void RefreshWorkstationMinimap(GUIFrame container)
     {
         if (workstationAssignmentCharacter == null || workstationAssignmentListBox == null) { return; }
@@ -986,7 +986,7 @@ internal class OutpostDwellerManagementUI
                     float sineWave = (float)Math.Sin(hoverPulseTimer * MathHelper.TwoPi * 0.67f);
 
                     Rectangle baseRect = minimapComponent.RectComponent.Rect;
-                    
+
                     // Calculate max scale based on minimap size, so the highlighting is the same regardless of the relative size of the markers
                     float targetMaxSize = Math.Min(minimapContainer.Rect.Width, minimapContainer.Rect.Height) * 0.06f; // 6% of minimap size
                     float currentSize = Math.Max(baseRect.Width, baseRect.Height);
@@ -1016,7 +1016,7 @@ internal class OutpostDwellerManagementUI
             CanBeFocused = false
         };
     }
-    
+
     private void CreateWorkstationRow(WorkstationComponent workstation, GUIListBox targetListBox)
     {
         var workstationRow = new GUIFrame(new RectTransform(new Point(targetListBox.Content.Rect.Width, GUI.IntScale(40)), targetListBox.Content.RectTransform),
@@ -1028,14 +1028,14 @@ internal class OutpostDwellerManagementUI
             AbsoluteSpacing = GUI.IntScale(5),
             Stretch = true
         };
-        
+
         // Checkmark column
         var checkmarkColumn = new GUIFrame(new RectTransform(new Vector2(0.08f, 1.0f), workstationRowGroup.RectTransform),
             style: null)
         {
             CanBeFocused = false
         };
-        
+
         // Skill column: the workstation's skill and the selected character's level in it
         CreateWorkstationSkillColumn(workstation, workstationRowGroup, width: 0.12f);
 
@@ -1109,7 +1109,7 @@ internal class OutpostDwellerManagementUI
         {
             // Layout groups aren't focusable by default, but the tooltip needs it
             CanBeFocused = true,
-            ToolTip = RichString.Rich(tooltip )           
+            ToolTip = RichString.Rich(tooltip)
         };
         var skillIcon = new GUIImage(new RectTransform(Vector2.One, skillGroup.RectTransform, scaleBasis: ScaleBasis.Smallest),
             skill.Icon,
@@ -1129,8 +1129,8 @@ internal class OutpostDwellerManagementUI
             CanBeFocused = false
         };
     }
-    
-    
+
+
     private void UpdateWorkstationRowData(GUIFrame rowFrame, WorkstationComponent workstation)
     {
         if (workstationAssignmentCharacter == null) { return; }
@@ -1139,7 +1139,7 @@ internal class OutpostDwellerManagementUI
         int currentWorkstationId = outpostData.DwellerManager.FindDwellerInfo(workstationAssignmentCharacter)?.AssignedWorkstationId ?? 0;
         bool assignedToThis = workstation.UniqueId != 0 && currentWorkstationId == workstation.UniqueId;
         bool canManage = CanManageDwellers();
-        
+
         // Update the checkmark
         rowData.CheckmarkColumn.ClearChildren();
 
@@ -1152,7 +1152,7 @@ internal class OutpostDwellerManagementUI
                 CanBeFocused = false
             };
         }
-        
+
         // Update the occupancy text
         rowData.OccupancyText.Text = TextManager.GetWithVariables("dwellerui.workstationoccupancy",
             ("[current]", workstation.AssignedNPCCount.ToString()),
@@ -1169,24 +1169,24 @@ internal class OutpostDwellerManagementUI
 
     private void AskMoveCrewToOutpost(Character character)
     {
-        var confirmation = new GUIMessageBox(TextManager.Get("dwellerui.movetooutpost"), 
+        var confirmation = new GUIMessageBox(TextManager.Get("dwellerui.movetooutpost"),
             text: TextManager.GetWithVariable("dwellerui.movetooutpostconfirm", "[character]", character.Info.DisplayName),
             buttons: [TextManager.Get("yes"), TextManager.Get("no")])
         {
             UserData = "verificationprompt" // handles esc automatically
         };
 
-        confirmation.Buttons[0].OnClicked = (_, _) => 
+        confirmation.Buttons[0].OnClicked = (_, _) =>
         {
             outpostData.DwellerManager.MoveCrewMemberToDweller(character);
-            
+
             // UI will be updated via events in both SP and MP
-            
+
             confirmation.Close();
             return true;
         };
 
-        confirmation.Buttons[1].OnClicked = (_, _) => 
+        confirmation.Buttons[1].OnClicked = (_, _) =>
         {
             confirmation.Close();
             return true;
@@ -1213,10 +1213,10 @@ internal class OutpostDwellerManagementUI
     private void ResetMinimapMarkers()
     {
         if (workstationMinimapComponents == null) { return; }
-        
+
         var workstations = WorkstationComponent.WorkstationComponents
             .Where(w => w.Item?.Submarine == outpost);
-            
+
         foreach (var workstation in workstations)
         {
             if (workstation.Item != null && workstationMinimapComponents.TryGetValue(workstation.Item, out var minimapComponent))
@@ -1235,7 +1235,7 @@ internal class OutpostDwellerManagementUI
             var errorDialog = new GUIMessageBox(TextManager.Get("dwellerui.movetocrew"),
                 TextManager.Get("dwellerui.crewisfull"),
                 buttons: [TextManager.Get("ok")]);
-            errorDialog.Buttons[0].OnClicked = (_, _) => 
+            errorDialog.Buttons[0].OnClicked = (_, _) =>
             {
                 errorDialog.Close();
                 return true;
@@ -1243,14 +1243,14 @@ internal class OutpostDwellerManagementUI
             return;
         }
 
-        var confirmation = new GUIMessageBox(TextManager.Get("dwellerui.movetocrew"), 
+        var confirmation = new GUIMessageBox(TextManager.Get("dwellerui.movetocrew"),
             text: TextManager.GetWithVariable("dwellerui.movetocrewconfirm", "[character]", character.Info.DisplayName),
             buttons: [TextManager.Get("yes"), TextManager.Get("no")])
         {
             UserData = "verificationprompt" // handles esc automatically
         };
 
-        confirmation.Buttons[0].OnClicked = (_, _) => 
+        confirmation.Buttons[0].OnClicked = (_, _) =>
         {
             outpostData.DwellerManager.MoveDwellerToCrewMember(character);
 
@@ -1260,7 +1260,7 @@ internal class OutpostDwellerManagementUI
             return true;
         };
 
-        confirmation.Buttons[1].OnClicked = (_, _) => 
+        confirmation.Buttons[1].OnClicked = (_, _) =>
         {
             confirmation.Close();
             return true;
@@ -1272,12 +1272,12 @@ internal class OutpostDwellerManagementUI
     private void CreateCharacterPreviewFrame(GUIListBox sourceListBox, GUIFrame characterFrame, CharacterInfo characterInfo)
     {
         var frameSize = new Point(GUI.IntScale(300), GUI.IntScale(350));
-        
+
         // Determine offsets based on which list this box is opening from, the left or the right side one
         var pivot = sourceListBox == dwellersListBox ? Pivot.TopLeft : Pivot.TopRight;
         var absoluteOffset = new Point(
-            pivot == Pivot.TopLeft 
-                ? sourceListBox.Parent.Parent.Rect.Right + GUI.IntScale(1) 
+            pivot == Pivot.TopLeft
+                ? sourceListBox.Parent.Parent.Rect.Right + GUI.IntScale(1)
                 : sourceListBox.Parent.Parent.Rect.Left - GUI.IntScale(28), // For TopRight pivot, this positions the right edge of popup
             characterFrame.Rect.Top);
         if (GameMain.GraphicsHeight - (absoluteOffset.Y + frameSize.Y) < 0)
@@ -1285,16 +1285,16 @@ internal class OutpostDwellerManagementUI
             pivot = sourceListBox == dwellersListBox ? Pivot.BottomLeft : Pivot.BottomRight;
             absoluteOffset.Y = characterFrame.Rect.Bottom;
         }
-        
+
         characterPreviewFrame = new GUIFrame(new RectTransform(frameSize, parent: popupParent.RectTransform, pivot: pivot)
-            {
-                AbsoluteOffset = absoluteOffset
-            },
+        {
+            AbsoluteOffset = absoluteOffset
+        },
             style: "InnerFrame")
         {
             UserData = characterInfo
         };
-        
+
         var mainGroup = new GUILayoutGroup(new RectTransform(new Vector2(0.95f), characterPreviewFrame.RectTransform, anchor: Anchor.Center))
         {
             RelativeSpacing = 0.01f,
@@ -1396,11 +1396,11 @@ internal class OutpostDwellerManagementUI
     }
 
     private delegate void RowCreationDelegate(Character character, GUIListBox listBox);
-    
+
     private GUIFrame? FindCharacterRow(GUIListBox listBox, Character character)
     {
         if (character.Info == null) { return null; }
-        
+
         return listBox.Content.Children
             .OfType<GUIFrame>()
             .FirstOrDefault(frame =>
@@ -1414,7 +1414,7 @@ internal class OutpostDwellerManagementUI
             });
     }
 
-    private void AddCharacterToList(GUIListBox? targetListBox, Character character, RowCreationDelegate createRow, 
+    private void AddCharacterToList(GUIListBox? targetListBox, Character character, RowCreationDelegate createRow,
                                    IEnumerable<Character>? sortOrder = null)
     {
         if (targetListBox == null || FindCharacterRow(targetListBox, character) != null) { return; }
@@ -1425,7 +1425,7 @@ internal class OutpostDwellerManagementUI
             var sortedList = sortOrder.ToList();
             targetIndex = sortedList.IndexOf(character);
         }
-        
+
         // If we need to insert at a specific position, we need to temporarily move existing items
         if (targetIndex >= 0 && targetIndex < targetListBox.Content.CountChildren)
         {
@@ -1435,16 +1435,16 @@ internal class OutpostDwellerManagementUI
             {
                 itemsToMove.Add(targetListBox.Content.GetChild(i));
             }
-            
+
             // Remove items that need to be repositioned
             foreach (var item in itemsToMove)
             {
                 targetListBox.Content.RemoveChild(item);
             }
-            
+
             // Create the new row at the correct position (which is now at the end)
             createRow(character, targetListBox);
-            
+
             // Re-add the moved items after the new one
             foreach (var item in itemsToMove)
             {
@@ -1456,14 +1456,14 @@ internal class OutpostDwellerManagementUI
             // The simplest case, just add to the end
             createRow(character, targetListBox);
         }
-        
+
         targetListBox.Content.RectTransform.RecalculateChildren(resize: true);
     }
 
     private void RemoveCharacterFromList(GUIListBox? targetListBox, Character character)
     {
         if (targetListBox == null) { return; }
-        
+
         var existingRow = FindCharacterRow(targetListBox, character);
         if (existingRow != null)
         {
@@ -1497,7 +1497,7 @@ internal class OutpostDwellerManagementUI
     public void UpdateDwellerInList(Character character)
     {
         if (dwellersListBox == null) { return; }
-        
+
         var existingRow = FindCharacterRow(dwellersListBox, character);
         if (existingRow != null)
         {
@@ -1563,7 +1563,7 @@ internal class OutpostDwellerManagementUI
             button.Visible = !character.IsPlayer && GameSession.GetSessionCrewCharacters(CharacterType.Both).Count > 1;
         }
     }
-    
+
     public void UpdateWorkstationInPopup(WorkstationComponent? workstation)
     {
         if (workstationAssignmentListBox != null && workstation != null)

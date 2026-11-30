@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Particles;
 using Barotrauma.SpriteDeformations;
@@ -274,7 +274,7 @@ namespace Barotrauma
                         //when alive/conscious, we let the client predict this based on their inputs
                         if (!Character.AllowInput)
                         {
-                           character.AnimController.IgnorePlatforms = serverPos.IgnorePlatforms;
+                            character.AnimController.IgnorePlatforms = serverPos.IgnorePlatforms;
                         }
 
                         for (int i = localPosIndex; i < character.MemLocalState.Count; i++)
@@ -511,7 +511,7 @@ namespace Barotrauma
         {
             bool prostheticInLimb =
                 character.Inventory != null &&
-                character.Inventory.AllItems.Any(it => 
+                character.Inventory.AllItems.Any(it =>
                     it.GetComponents<Wearable>().Any(w => w.ProstheticForLimbs.Contains(limbJoint.LimbA) || w.ProstheticForLimbs.Contains(limbJoint.LimbB)));
             //if a prosthetic is currently worn on the limb (server is just notifying us of the limb being considered severed?)
             //no need to do any of the visual/audio effects of severing
@@ -556,7 +556,7 @@ namespace Barotrauma
                 //only draw the collider in simple physics mode
                 Collider.UpdateDrawPosition();
                 Collider.DebugDraw(spriteBatch, Character.IsPlayer ? Color.Cyan : Color.Magenta);
-                return; 
+                return;
             }
 
             Collider.UpdateDrawPosition();

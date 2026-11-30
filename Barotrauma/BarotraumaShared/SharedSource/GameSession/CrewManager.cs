@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 #if CLIENT
 using Barotrauma.Tutorials;
 #endif
@@ -249,7 +249,7 @@ namespace Barotrauma
                     AddCurrentOrderIcon(character, order);
                 }
             }
-            
+
             foreach (var crewChangedHook in PluginData.GetHooks<PluginCrewChangedDelegate>())
             {
                 crewChangedHook(character, isAdded: true);
@@ -270,7 +270,7 @@ namespace Barotrauma
             }
             if (createNetworkEvent && GameMain.NetworkMember != null && GameMain.NetworkMember.IsServer)
             {
-                GameMain.NetworkMember.CreateEntityEvent(character, new Character.AddToCrewEventData(character.TeamID, character.Inventory.FindAllItems(recursive: true)));                
+                GameMain.NetworkMember.CreateEntityEvent(character, new Character.AddToCrewEventData(character.TeamID, character.Inventory.FindAllItems(recursive: true)));
             }
         }
 
@@ -342,7 +342,7 @@ namespace Barotrauma
             {
                 ResetCrewListIndex(character);
             }
-            
+
             foreach (var crewChangedHook in PluginData.GetHooks<PluginCrewChangedDelegate>())
             {
                 crewChangedHook(character, isAdded: false);
@@ -358,7 +358,7 @@ namespace Barotrauma
                 {
                     GameMain.NetworkMember.CreateEntityEvent(character, new Character.RemoveFromCrewEventData(character.TeamID, character.Inventory.FindAllItems(recursive: true)));
                 }
-            }            
+            }
         }
 
         public void AddCharacterInfo(CharacterInfo characterInfo)
@@ -400,7 +400,7 @@ namespace Barotrauma
 
             List<WayPoint> spawnWaypoints = null;
             List<WayPoint> mainSubWaypoints = WayPoint.SelectCrewSpawnPoints(characterInfos, Submarine.MainSub).ToList();
-            
+
             if (Level.Loaded != null && Level.Loaded.ShouldSpawnCrewInsideOutpost(CharacterTeamType.Team1, isInitialSpawn: true))
             {
                 spawnWaypoints = GetOutpostSpawnpoints(CharacterTeamType.Team1).ToList();
@@ -714,7 +714,7 @@ namespace Barotrauma
         partial void UpdateProjectSpecific(float deltaTime);
 
         /// <summary>
-        /// Restores the crew-wide orders (e.g. ignore orders) after loading a campaign save. There's no corresponding save method, since the 
+        /// Restores the crew-wide orders (e.g. ignore orders) after loading a campaign save. There's no corresponding save method, since the
         /// ignored status is saved on the entities themselves (<see cref="Item.OrderedToBeIgnored"/>, <see cref="WallSection.OrderedToBeIgnored"/>).
         /// Character-specific orders are saved and loaded separately in <see cref="CharacterInfo.SaveOrderData()"/>.
         /// </summary>
@@ -737,9 +737,9 @@ namespace Barotrauma
             if (!OrderPrefab.Prefabs.TryGet(Tags.IgnoreThis, out OrderPrefab ignorePrefab)) { return; }
             foreach (Item item in Item.ItemList.ToList())
             {
-                if (!item.OrderedToBeIgnored || item.Removed) 
-                { 
-                    continue; 
+                if (!item.OrderedToBeIgnored || item.Removed)
+                {
+                    continue;
                 }
 
                 AddOrder(new Order(ignorePrefab, item, targetItem: null), null);
@@ -748,9 +748,9 @@ namespace Barotrauma
             {
                 for (int i = 0; i < wall.SectionCount; i++)
                 {
-                    if (!wall.Sections[i].OrderedToBeIgnored) 
-                    { 
-                        continue; 
+                    if (!wall.Sections[i].OrderedToBeIgnored)
+                    {
+                        continue;
                     }
 
                     AddOrder(new Order(ignorePrefab, wall, i), null);

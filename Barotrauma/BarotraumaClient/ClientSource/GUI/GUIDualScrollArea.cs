@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 
@@ -55,7 +55,7 @@ namespace Barotrauma
                     || changed == VerticalScrollBar.RectTransform
                     || changed == HorizontalScrollBar.RectTransform) { return; }
 
-               throw new InvalidOperationException($"Children were added to {nameof(GUIDualScrollArea)}. Add them to {nameof(GUIDualScrollArea)}.{nameof(Content)} instead.");
+                throw new InvalidOperationException($"Children were added to {nameof(GUIDualScrollArea)}. Add them to {nameof(GUIDualScrollArea)}.{nameof(Content)} instead.");
             };
             Content.RectTransform.SizeChanged += Recalculate;
             Content.RectTransform.ScaleChanged += Recalculate;
@@ -163,7 +163,7 @@ namespace Barotrauma
         {
             Vector2 newOffset = Content.RectTransform.AbsoluteOffset.ToVector2() + offset;
 
-            newOffset = Vector2.Clamp(newOffset, min: -(childTotalRect.Size.ToVector2() - ScrollAreaRect.Size.ToVector2()) , max: Vector2.Zero);
+            newOffset = Vector2.Clamp(newOffset, min: -(childTotalRect.Size.ToVector2() - ScrollAreaRect.Size.ToVector2()), max: Vector2.Zero);
             Content.RectTransform.AbsoluteOffset = newOffset.ToPoint();
 
             HorizontalScrollBar.BarScroll = newOffset.X / -(childTotalRect.Width - Content.Rect.Width);

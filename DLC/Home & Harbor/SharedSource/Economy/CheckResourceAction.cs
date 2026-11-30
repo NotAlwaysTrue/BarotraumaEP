@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma;
 using System;
 
@@ -31,7 +31,7 @@ public class CheckResourceAction : BinaryOptionAction
     [Serialize(Target.CurrentLocation, IsPropertySaveable.Yes)]
     public Target TargetLocation { get; set; }
 
-    [Serialize(false, IsPropertySaveable.Yes, description: "Should ItemResources be refreshed to match the items currently in the outpost before the check? "+
+    [Serialize(false, IsPropertySaveable.Yes, description: "Should ItemResources be refreshed to match the items currently in the outpost before the check? " +
         "Normally they're only updated when leaving the outpost, so the items brought to/taken from the outpost during the round aren't taken into account otherwise.")]
     public bool RecountOutpostItems { get; set; }
 
@@ -39,7 +39,7 @@ public class CheckResourceAction : BinaryOptionAction
 
     private readonly Either<float, Identifier> comparisonValue = 0f;
 
-    public CheckResourceAction(ScriptedEvent parentEvent, ContentXElement element) : base(parentEvent, element) 
+    public CheckResourceAction(ScriptedEvent parentEvent, ContentXElement element) : base(parentEvent, element)
     {
         string? hasResourceStatusIndicatorStr = element.GetAttributeString(nameof(HasResourceStatusIndicator), string.Empty);
         if (!hasResourceStatusIndicatorStr.IsNullOrEmpty())
@@ -48,14 +48,14 @@ public class CheckResourceAction : BinaryOptionAction
             if (Operator is not (PropertyConditional.ComparisonOperatorType.NotEquals or PropertyConditional.ComparisonOperatorType.Equals) || strValue.IsNullOrEmpty())
             {
                 DebugConsole.ThrowError(
-                    $"Error in scripted event \"{parentEvent.Prefab.Identifier}\". Invalid value for \"{HasResourceStatusIndicator}\" in {nameof(CheckResourceAction)}:"+
+                    $"Error in scripted event \"{parentEvent.Prefab.Identifier}\". Invalid value for \"{HasResourceStatusIndicator}\" in {nameof(CheckResourceAction)}:" +
                     " it should be the identifier of a resource status indicator, or a not-operator (!, neq) followed by the identifier.");
             }
             else
             {
                 HasResourceStatusIndicator = strValue.ToIdentifier();
             }
-            return; 
+            return;
         }
 
         if (string.IsNullOrEmpty(Condition))
@@ -111,7 +111,7 @@ public class CheckResourceAction : BinaryOptionAction
         {
             outpostData.ResourceManager?.SyncResourcesWithLoadedOutpostItems();
         }
-        if (!HasResourceStatusIndicator.IsEmpty) 
+        if (!HasResourceStatusIndicator.IsEmpty)
         {
             if (outpostData.ResourceManager == null) { return false; }
             return

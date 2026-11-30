@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System.Xml.Linq;
 using System.Linq;
 using Barotrauma.Extensions;
@@ -18,8 +18,8 @@ namespace Barotrauma
         /// Reference to the xml element from where the sprite was created. Can be null if the sprite was not defined in xml!
         /// </summary>
         public ContentXElement SourceElement { get; private set; }
-        
-        public static readonly string[] SpriteElementNames = 
+
+        public static readonly string[] SpriteElementNames =
         {
             "Sprite",
             "DeformableSprite",
@@ -162,8 +162,8 @@ namespace Barotrauma
 #if CLIENT
             else if (!File.Exists(FilePath.Value))
             {
-                DebugConsole.AddSafeError($"Could not find the sprite defined in '{SourceElement.Element}', file: {element.Document?.BaseUri ?? "unknown"}!", 
-                    contentPackage: element.ContentPackage);                
+                DebugConsole.AddSafeError($"Could not find the sprite defined in '{SourceElement.Element}', file: {element.Document?.BaseUri ?? "unknown"}!",
+                    contentPackage: element.ContentPackage);
             }
 #endif
             if (shouldReturn) { return; }

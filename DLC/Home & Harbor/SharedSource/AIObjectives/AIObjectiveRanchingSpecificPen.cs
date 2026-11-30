@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Plugins;
 using Barotrauma;
@@ -29,7 +29,7 @@ namespace HomeAndHarbor
     {
         /// <summary>
         /// If there's multiple pens within this distance, they are considered to be equally likely to be chosen for ranching,
-        /// this is to avoid ranchers from only prioritizing the pen that is closest to them, instead of all the different 
+        /// this is to avoid ranchers from only prioritizing the pen that is closest to them, instead of all the different
         /// pens that are in the ranching module.
         /// </summary>
         private const float ClosestPenDistanceToleranceSquared = 10000.0f;
@@ -113,7 +113,7 @@ namespace HomeAndHarbor
                 Character? randomPet = unhappyPets.GetRandomUnsynced();
 
                 var goToObjective = new AIObjectiveGoTo(randomPet, character, objectiveManager);
-                goToObjective.Completed += () => 
+                goToObjective.Completed += () =>
                 {
                     if (randomPet?.AIController is EnemyAIController { } enemyAIController)
                     {

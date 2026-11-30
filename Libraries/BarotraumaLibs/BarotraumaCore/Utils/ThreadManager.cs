@@ -283,7 +283,8 @@ public sealed class ThreadManager : IDisposable
                         release?.Invoke();
                         exited.SetResult();
                     }
-                }) { Name = name, IsBackground = background };
+                })
+                { Name = name, IsBackground = background };
 
                 // Shutdown takes this same lock before collecting the work it must wait for.
                 thread.Start();

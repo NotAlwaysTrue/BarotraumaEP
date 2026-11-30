@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -489,7 +489,7 @@ namespace Barotrauma
         private void CreateCrewListFrame(GUIFrame crewFrame)
         {
             crew = GameMain.GameSession?.CrewManager?.GetCharacters() ?? new List<Character>() { TestScreen.dummyCharacter};
-            teamIDs = 
+            teamIDs =
                 GameMain.GameSession?.GameMode is PvPMode ?
                     crew.Select(c => c.TeamID).Distinct().ToList() :
                     new List<CharacterTeamType>() { CharacterTeamType.Team1 };
@@ -1766,9 +1766,9 @@ namespace Barotrauma
                     textContent.AddRange(mission.ShownMessages);
 
                     RoundSummary.CreateMissionEntry(
-                        missionList.Content, 
-                        mission.NameWithContentPackage, 
-                        textContent, 
+                        missionList.Content,
+                        mission.NameWithContentPackage,
+                        textContent,
                         mission.Difficulty ?? 0, 
                         mission.Prefab.Icon, mission.Prefab.IconColor,
                         mission.GetDifficultyToolTipText(),
@@ -1852,7 +1852,7 @@ namespace Barotrauma
 
             GUITextBlock.AutoScaleAndNormalize(worldStepLabel, worldStepCounter, worldStepRemainingCounter);
 
-            return (backgroundFrame as GUIComponent) ?? (worldStepContainer as GUIComponent) ;
+            return (backgroundFrame as GUIComponent) ?? (worldStepContainer as GUIComponent);
         }
 
         private static void CreateSubmarineInfo(GUIFrame infoFrame, Submarine sub)

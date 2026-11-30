@@ -1,4 +1,4 @@
-﻿using Barotrauma.Abilities;
+using Barotrauma.Abilities;
 using Barotrauma.Extensions;
 using Barotrauma.IO;
 using Barotrauma.Items.Components;
@@ -639,8 +639,8 @@ namespace Barotrauma.Items.Components
                 if (!character.AnimController.GetConnectedLimbs(limb).Contains(character.AnimController.MainLimb))
                 {
                     DebugConsole.AddWarning(
-                        $"Failed to equip a prosthetic. The limb {limbType} replaced by the prosthetic are not connected to the main limb."+
-                        " This can happen e.g. if equipping an arm prosthetic for the forearm when the shoulder has been severed, and probably a problem with how the joints or the prosthetics have been configured: "+
+                        $"Failed to equip a prosthetic. The limb {limbType} replaced by the prosthetic are not connected to the main limb." +
+                        " This can happen e.g. if equipping an arm prosthetic for the forearm when the shoulder has been severed, and probably a problem with how the joints or the prosthetics have been configured: " +
                         " Only joints that can be fixed by equipping a prosthetic should be severable.");
                     Drop(dropper: null);
                     return false;
@@ -657,12 +657,12 @@ namespace Barotrauma.Items.Components
 #if SERVER
             GameMain.NetworkMember?.CreateEntityEvent(character, new Character.CharacterStatusEventData(forceAfflictionData: false, forceLimbSeveringData: true, disableSeverEffects: true));
 #endif
-            return true;        
+            return true;
         }
 
         private void UnequipProsthetic(Character character)
         {
-            //create a new list out of prostheticForLimbs because it can get modified as a result of unequipping prosthetics inside the loop 
+            //create a new list out of prostheticForLimbs because it can get modified as a result of unequipping prosthetics inside the loop
             foreach (var limbWithProsthetic in prostheticForLimbs.ToList())
             {
                 //only "re-sever" the limb if there's no other prostheses worn on it
@@ -689,7 +689,7 @@ namespace Barotrauma.Items.Components
             prostheticForLimbs.Clear();
 
 #if SERVER
-            GameMain.NetworkMember?.CreateEntityEvent(character, new Character.CharacterStatusEventData(forceAfflictionData: false, forceLimbSeveringData: true, disableSeverEffects: true));            
+            GameMain.NetworkMember?.CreateEntityEvent(character, new Character.CharacterStatusEventData(forceAfflictionData: false, forceLimbSeveringData: true, disableSeverEffects: true));
 #endif
         }
 
@@ -709,7 +709,7 @@ namespace Barotrauma.Items.Components
             if (picker == null) { return; }
 
             bool isProsthesis = prostheticForLimbs.Any();
-            UnequipProsthetic(character);            
+            UnequipProsthetic(character);
 
             for (int i = 0; i < wearableSprites.Length; i++)
             {

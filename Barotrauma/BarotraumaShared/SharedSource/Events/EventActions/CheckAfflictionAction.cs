@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System.Collections.Generic;
 using System.Linq;
 
@@ -24,9 +24,9 @@ namespace Barotrauma
         [Serialize(true, IsPropertySaveable.Yes, "When set to false, limb-specific afflictions are ignored when not checking a specific limb.")]
         public bool AllowLimbAfflictions { get; set; }
 
-        [Serialize(0.0f, IsPropertySaveable.Yes, 
-            "Minimum strength of the affliction. "+
-            "If 0, the affliction must have a strength above 0 (= the affliction must exist). "+
+        [Serialize(0.0f, IsPropertySaveable.Yes,
+            "Minimum strength of the affliction. " +
+            "If 0, the affliction must have a strength above 0 (= the affliction must exist). " +
             "If larger than 0, the affliction must be equal to or larger than this.")]
         public float MinStrength { get; set; }
 

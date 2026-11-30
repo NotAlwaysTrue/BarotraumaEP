@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
@@ -39,20 +39,20 @@ partial class PurchasableOutpostModulePrefab : Prefab
 
     [Serialize(defaultValue: "", isSaveable: IsPropertySaveable.Yes)]
     public Identifier Category { get; set; }
-    
+
     [Serialize(defaultValue: int.MaxValue, isSaveable: IsPropertySaveable.Yes)]
     public int MaxCountPerCategory { get; set; }
-    
+
     [Serialize(defaultValue: 4, isSaveable: IsPropertySaveable.Yes, description: "Amount of world steps it takes for the module to be built.")]
     public int TimeStepsToBuild { get; set; }
 
-    [Serialize(defaultValue: true, isSaveable: IsPropertySaveable.Yes, description: 
-        "Is the module sold / possible to purchase for your outpost?"+
+    [Serialize(defaultValue: true, isSaveable: IsPropertySaveable.Yes, description:
+        "Is the module sold / possible to purchase for your outpost?" +
         " Useful for configuring information about pre-made NPC outpost modules for showing in the outpost building UI, without making the module purchaseable.")]
     public bool Sold { get; set; }
 
     [Serialize(defaultValue: "", isSaveable: IsPropertySaveable.Yes, description:
-        "If set, the outpost's secondary faction is changed to this faction when the module is added to the outpost (e.g. to unlock the stores and hires of that faction)."+
+        "If set, the outpost's secondary faction is changed to this faction when the module is added to the outpost (e.g. to unlock the stores and hires of that faction)." +
         " The secondary faction is cleared when the module is removed (unless some other module in the outpost also sets a secondary faction).")]
     public Identifier OutpostSecondaryFaction { get; set; }
 
@@ -80,7 +80,7 @@ partial class PurchasableOutpostModulePrefab : Prefab
     public readonly SubmarineInfo OutpostInfo;
     public readonly Identifier RequiredResearch;
 
-    public PurchasableOutpostModulePrefab(ContentFile file, ContentXElement element) : 
+    public PurchasableOutpostModulePrefab(ContentFile file, ContentXElement element) :
         base(file, element.GetAttributeIdentifier("identifier", Identifier.Empty))
     {
         SerializableProperty.DeserializeProperties(this, element);
@@ -91,9 +91,9 @@ partial class PurchasableOutpostModulePrefab : Prefab
         {
             DebugConsole.AddWarning($"Potential error in {nameof(PurchasableOutpostModulePrefab)}: name defined as {nameTag} but a matching text could not be found.");
         }
-        
+
         var descriptionTag = element.GetAttributeIdentifier("description", Identifier.Empty);
-        OverrideDescription = descriptionTag.IsEmpty ? LocalizedString.EmptyString : TextManager.Get(descriptionTag); 
+        OverrideDescription = descriptionTag.IsEmpty ? LocalizedString.EmptyString : TextManager.Get(descriptionTag);
         if (!descriptionTag.IsEmpty && OverrideDescription.Value.IsNullOrEmpty())
         {
             DebugConsole.AddWarning($"Potential error in {nameof(PurchasableOutpostModulePrefab)}: description defined as {descriptionTag} but a matching text could not be found.");
@@ -164,7 +164,7 @@ partial class PurchasableOutpostModulePrefab : Prefab
     }
 
     /// <summary>
-    /// Initializes the <see cref="OutpostFacilities"/>, i.e. determines what kind of devices/installations are present on the module. 
+    /// Initializes the <see cref="OutpostFacilities"/>, i.e. determines what kind of devices/installations are present on the module.
     /// Must be done after all content has been loaded, so all the item prefabs that might be present in the module have been loaded and are available for use.
     /// </summary>
     public void InitializeFacilities()
@@ -185,8 +185,8 @@ partial class PurchasableOutpostModulePrefab : Prefab
         {
             Rectangle rect = subElement.GetAttributeRect("rect", Rectangle.Empty);
             if (rect == Rectangle.Empty) { continue; }
-            if (subElement.NameAsIdentifier() == "Hull") 
-            { 
+            if (subElement.NameAsIdentifier() == "Hull")
+            {
                 hullRects.Add(rect);
             }
             entityRects.Add(rect);
@@ -204,7 +204,7 @@ partial class PurchasableOutpostModulePrefab : Prefab
         int maxHullX = hullRects.Max(r => r.Right);
         int maxHullY = hullRects.Max(r => r.Y);
 
-        HullBounds = new Rectangle(minHullX, minHullY, maxHullX - minHullX, maxHullY - minHullY);        
+        HullBounds = new Rectangle(minHullX, minHullY, maxHullX - minHullX, maxHullY - minHullY);
 
         Vector2 center = new Vector2(minHullX + maxHullX, minHullY + maxHullY) / 2.0f;
         center.X -= center.X % Submarine.GridSize.X;
@@ -236,7 +236,7 @@ partial class PurchasableOutpostModulePrefab : Prefab
 
             PlacedModule.GapInfo gap = new PlacedModule.GapInfo(subElement);
             Gaps.Add(new GapPositionInfo(
-                new Rectangle(gapRect.Location - center.ToPoint(), gapRect.Size), 
+                new Rectangle(gapRect.Location - center.ToPoint(), gapRect.Size),
                 GetGapPosition(gapRect, hull1 != default ? hull1 : hull2),
                 subElement.GetAttributeUInt16("id", Entity.NullEntityID)));
         }

@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using Barotrauma.Extensions;
 using Barotrauma.IO;
@@ -178,7 +178,7 @@ namespace Barotrauma
         }
 
         public SubmarineInfo SubmarineInfo { get; set; }
-        
+
         public SubmarineInfo? EnemySubInfo { get; }
         
         public SubmarineInfo? ForceOutpostModule;
@@ -649,9 +649,9 @@ namespace Barotrauma
             LevelData = levelData;
 
             Submarine.Unload();
-            
+
             GameMode!.AddExtraMissions(LevelData);
-            
+
             if (GameMode.Missions.Any(m => !m.Prefab.LoadSubmarines))
             {
                 // Some mission is defined to not load any submarines (combat missions in PvP)
@@ -693,9 +693,9 @@ namespace Barotrauma
                     if (mission is SubmarineEncounterMission subEncounterMission)
                     {
                         // In campaign, get the data from the locations, else use the level data stored for the game session.
-                        LevelData? data = mission.OriginLocation?.Connections.FirstOrDefault(c => c.Locations.Contains(mission.Locations[1]))?.LevelData ?? 
+                        LevelData? data = mission.OriginLocation?.Connections.FirstOrDefault(c => c.Locations.Contains(mission.Locations[1]))?.LevelData ??
                                           mission.OriginLocation?.LevelData ?? GameMain.GameSession.LevelData;
-                        
+
                         if (data != null)
                         {
                             subEncounterMission.TryLoadSubmarine(data);
@@ -724,7 +724,7 @@ namespace Barotrauma
                     }
 
                     Wire wire = item.GetComponent<Wire>();
-                    if (wire is { NoAutoLock: false } && wire.Connections.Any(c => c != null)) { wire.Locked = true; }                    
+                    if (wire is { NoAutoLock: false } && wire.Connections.Any(c => c != null)) { wire.Locked = true; }
                 }
             }
 
@@ -1011,7 +1011,7 @@ namespace Barotrauma
                         level.Type == LevelData.LevelType.Outpost &&
                         (locationDisallowsAutoDocking || locationDisallowsAutoDockingOnThisVisit || isOutpostHostile);
 
-                    bool startDocked = 
+                    bool startDocked =
                         forceDocking ||
                             (level.Type == LevelData.LevelType.Outpost && !refuseAutoDocking);
 
@@ -1052,7 +1052,7 @@ namespace Barotrauma
                         else
                         {
                             sub.SetPosition(spawnPos - Vector2.UnitY * 100.0f);
-                        }                        
+                        }
                         sub.NeutralizeBallast();
                         sub.EnableMaintainPosition();
                     }
@@ -1169,7 +1169,7 @@ namespace Barotrauma
                 if (largeEnoughDockingPortExtensions.None())
                 {
                     DebugConsole.AddWarning(
-                        $"Could not find a large enough docking port extension to prevent overlaps between the submarine and the outpost (lowest entity in the outpost: {lowestEntity?.Name ?? "none"})."+
+                        $"Could not find a large enough docking port extension to prevent overlaps between the submarine and the outpost (lowest entity in the outpost: {lowestEntity?.Name ?? "none"})." +
                         " Using the largest one, but there may still be overlaps.");
                     dockingPortExtension =
                         dockingPortExtensions.MaxBy(s => s.Dimensions.Y);
@@ -1309,7 +1309,7 @@ namespace Barotrauma
         private double LastEndRoundErrorMessageTime;
 #endif
 
-        public void EndRound(string endMessage, CampaignMode.TransitionType transitionType = CampaignMode.TransitionType.None, 
+        public void EndRound(string endMessage, CampaignMode.TransitionType transitionType = CampaignMode.TransitionType.None,
             TraitorManager.TraitorResults? traitorResults = null, bool createRoundSummary = true, bool endMissions = true)
         {
             RoundEnding = true;

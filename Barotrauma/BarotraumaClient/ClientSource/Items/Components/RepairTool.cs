@@ -1,4 +1,4 @@
-﻿using Barotrauma.Particles;
+using Barotrauma.Particles;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -54,9 +54,9 @@ namespace Barotrauma.Items.Components
                 }
             }
 
-            var allEmitters = particleEmitters 
-                .Concat(particleEmitterHitItem.Select(kvp => kvp.emitter)) 
-                .Concat(particleEmitterHitStructure) 
+            var allEmitters = particleEmitters
+                .Concat(particleEmitterHitItem.Select(kvp => kvp.emitter))
+                .Concat(particleEmitterHitStructure)
                 .Concat(particleEmitterHitCharacter);
             foreach (var emitter in allEmitters)
             {

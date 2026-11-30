@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
 using System.Collections.Generic;
@@ -34,7 +34,7 @@ namespace Barotrauma
         public void ColorFade(Color from, Color to, float duration, bool ignorePausing = true)
         {
             if (duration <= 0.0f) return;
-            
+
             CoroutineManager.StartCoroutine(UpdateColorFade(from, to, duration, ignorePausing));
         }
 

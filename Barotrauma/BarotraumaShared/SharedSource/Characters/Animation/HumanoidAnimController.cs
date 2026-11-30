@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using FarseerPhysics;
@@ -361,7 +361,7 @@ namespace Barotrauma
                     midPos += Vector2.Transform(new Vector2(-0.3f * Dir, -0.2f), torsoTransform);
                     if (rightHand != null)
                     {
-                        rightHand.Disabled = true; 
+                        rightHand.Disabled = true;
                         HandIK(rightHand, midPos, CurrentAnimationParams.ArmIKStrength, CurrentAnimationParams.HandIKStrength);
                     }
                     if (leftHand != null)
@@ -529,11 +529,11 @@ namespace Barotrauma
 
             bool rightFootSevered = GetLimb(LimbType.RightFoot, excludeSevered: false) is { IsSevered: true };
             bool leftFootSevered = GetLimb(LimbType.LeftFoot, excludeSevered: false) is { IsSevered: true };
-            bool footSevered  = rightFootSevered || leftFootSevered;
+            bool footSevered = rightFootSevered || leftFootSevered;
 
-            float moveDownAmountBySeveredLegs = 
-                legSevered ? 
-                    lowerLegLength : 
+            float moveDownAmountBySeveredLegs =
+                legSevered ?
+                    lowerLegLength :
                     (footSevered ? lowerLegLength * 0.2f : 0.0f);
 
             bool onSlopeThatMakesSlow = Math.Abs(floorNormal.X) > SlowlyWalkableSlopeNormalX;
@@ -781,7 +781,7 @@ namespace Barotrauma
                             foot.DebugRefPos = colliderPos;
                             foot.DebugTargetPos = colliderPos + footPos;
                             MoveLimb(foot, colliderPos + footPos, currentGroundedParams.FootMoveStrength);
-                            FootIK(foot, colliderPos + footPos, 
+                            FootIK(foot, colliderPos + footPos,
                                 currentGroundedParams.LegBendTorque, currentGroundedParams.FootTorque, currentGroundedParams.FootAngleInRadians);
                         }
                     }
@@ -1541,9 +1541,9 @@ namespace Barotrauma
                             targetSimPos -= character.Submarine.SimPosition;
                         }
                         var body = Submarine.CheckVisibility(sourceSimPos, targetSimPos, ignoreSubs: true);
-                        if (body != null && 
-                            !(body.UserData is Item item && 
-                            item.GetComponent<SelectiveColliderComponent>() is { } selectiveCollider && 
+                        if (body != null &&
+                            !(body.UserData is Item item &&
+                            item.GetComponent<SelectiveColliderComponent>() is { } selectiveCollider &&
                             selectiveCollider.ColliderEnabled))
                         {
                             character.DeselectCharacter();

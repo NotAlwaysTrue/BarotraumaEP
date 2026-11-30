@@ -216,43 +216,43 @@ namespace Barotrauma
             switch (command.PermissionOperation)
             {
                 case "preset":
-                {
-                    var preset = string.IsNullOrWhiteSpace(command.PermissionPresetId) ? null :
-                        PermissionPreset.List.Find(entry => entry.Identifier == command.PermissionPresetId);
-                    if (preset == null || (preset.Permissions & ~ClientPermissions.All) != 0)
                     {
-                        return Failure(HttpStatusCode.BadRequest, "Select an available permission preset.");
+                        var preset = string.IsNullOrWhiteSpace(command.PermissionPresetId) ? null :
+                            PermissionPreset.List.Find(entry => entry.Identifier == command.PermissionPresetId);
+                        if (preset == null || (preset.Permissions & ~ClientPermissions.All) != 0)
+                        {
+                            return Failure(HttpStatusCode.BadRequest, "Select an available permission preset.");
+                        }
+                        permissions = preset.IsCustom ? permissions | preset.Permissions : preset.Permissions;
+                        if (!preset.IsCustom) { allowedCommands.Clear(); }
+                        allowedCommands.UnionWith(preset.PermittedCommands);
+                        break;
                     }
-                    permissions = preset.IsCustom ? permissions | preset.Permissions : preset.Permissions;
-                    if (!preset.IsCustom) { allowedCommands.Clear(); }
-                    allowedCommands.UnionWith(preset.PermittedCommands);
-                    break;
-                }
                 case "addPermission":
                 case "removePermission":
-                {
-                    if (command.Permissions is not ClientPermissions permission || !PermissionChoices.Any(choice => choice.Value == (int)permission))
                     {
-                        return Failure(HttpStatusCode.BadRequest, "Invalid player permission.");
+                        if (command.Permissions is not ClientPermissions permission || !PermissionChoices.Any(choice => choice.Value == (int)permission))
+                        {
+                            return Failure(HttpStatusCode.BadRequest, "Invalid player permission.");
+                        }
+                        permissions = command.PermissionOperation == "addPermission" ? permissions | permission : permissions & ~permission;
+                        break;
                     }
-                    permissions = command.PermissionOperation == "addPermission" ? permissions | permission : permissions & ~permission;
-                    break;
-                }
                 case "addCommand":
                 case "removeCommand":
-                {
-                    if (command.ConsoleCommands is not [string name] || name.Length is 0 or > 100 || DebugConsole.FindCommand(name) is not { } consoleCommand)
                     {
-                        return Failure(HttpStatusCode.BadRequest, "Select a registered console command.");
+                        if (command.ConsoleCommands is not [string name] || name.Length is 0 or > 100 || DebugConsole.FindCommand(name) is not { } consoleCommand)
+                        {
+                            return Failure(HttpStatusCode.BadRequest, "Select a registered console command.");
+                        }
+                        if (command.PermissionOperation == "addCommand")
+                        {
+                            permissions |= ClientPermissions.ConsoleCommands;
+                            allowedCommands.Add(consoleCommand);
+                        }
+                        else { allowedCommands.Remove(consoleCommand); }
+                        break;
                     }
-                    if (command.PermissionOperation == "addCommand")
-                    {
-                        permissions |= ClientPermissions.ConsoleCommands;
-                        allowedCommands.Add(consoleCommand);
-                    }
-                    else { allowedCommands.Remove(consoleCommand); }
-                    break;
-                }
                 case "addAll":
                     permissions = ClientPermissions.All;
                     allowedCommands.UnionWith(DebugConsole.Commands);

@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -120,16 +120,16 @@ namespace Barotrauma
 
             // Submarine buying tab
             tabs[(int)CampaignMode.InteractionType.PurchaseSub] = new GUIFrame(new RectTransform(Vector2.One, container.RectTransform, Anchor.TopLeft), color: Color.Black * 0.9f);
-                        
+
             submarineSelection = null;
 
             tabs[(int)CampaignMode.InteractionType.MedicalClinic] = new GUIFrame(new RectTransform(Vector2.One, container.RectTransform), color: Color.Black * 0.9f);
             MedicalClinic = new MedicalClinicUI(Campaign.MedicalClinic, GetTabContainer(CampaignMode.InteractionType.MedicalClinic));
-            
+
             // mission info -------------------------------------------------------------------------
 
             locationInfoPanel = new GUIFrame(new RectTransform(new Vector2(0.35f, 0.75f), GetTabContainer(CampaignMode.InteractionType.Map).RectTransform, Anchor.CenterRight)
-            { AbsoluteOffset = new Point(GUI.IntScale(10), 0) }, 
+            { AbsoluteOffset = new Point(GUI.IntScale(10), 0) },
                 color: Color.Black * 0.8f)
             {
                 Visible = false
@@ -678,7 +678,7 @@ namespace Barotrauma
                     }
                     break;
             }
-            
+
             foreach (var hook in PluginData.GetHooks<PluginCampaignSelectTabDelegate>())
             {
                 hook(this, selectedTab);

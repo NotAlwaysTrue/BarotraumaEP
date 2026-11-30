@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
@@ -16,7 +16,7 @@ internal sealed partial class SwappableProsthetic : ItemComponent
         }
 
         msg.WriteByte((byte)linkedItems.Count);
-        for (int i = 0; i <  linkedItems.Count; i++)
+        for (int i = 0; i < linkedItems.Count; i++)
         {
             msg.WriteUInt16(linkedItems[i].ID);
         }

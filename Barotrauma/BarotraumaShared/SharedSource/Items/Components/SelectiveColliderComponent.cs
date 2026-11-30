@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using Barotrauma.Extensions;
 using FarseerPhysics;
@@ -41,7 +41,7 @@ public class SelectiveColliderComponent : ItemComponent
 
     private bool colliderEnabled = true;
     /// <summary>
-    /// Can be used by status effects to enable/disable the collider. 
+    /// Can be used by status effects to enable/disable the collider.
     /// </summary>
     /// <remarks>
     /// If this item has a Holdable component, the collider must be attached to a wall to be enabled.
@@ -164,7 +164,7 @@ public class SelectiveColliderComponent : ItemComponent
 
         if (prevState != collider.Enabled && BlockClosestWayPoint)
         {
-            if (currentWayPoint != null) 
+            if (currentWayPoint != null)
             {
                 currentWayPoint.BlockingItems.Remove(item);
             }
@@ -173,7 +173,7 @@ public class SelectiveColliderComponent : ItemComponent
             {
                 WayPoint? wayPoint = item.Submarine.GetWaypoints(alsoFromConnectedSubs: false)
                     .MinBy(waypoint => Vector2.DistanceSquared(Item.WorldPosition, waypoint.WorldPosition));
-            
+
                 if (wayPoint != null && Vector2.DistanceSquared(Item.WorldPosition, wayPoint.WorldPosition) < ClosestWayPointDistance * ClosestWayPointDistance)
                 {
                     wayPoint.BlockingItems.Add(Item);

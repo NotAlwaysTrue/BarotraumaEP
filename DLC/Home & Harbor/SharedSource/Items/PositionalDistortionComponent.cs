@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -27,8 +27,8 @@ public partial class PositionalDistortionComponent : ItemComponent, IDrawableCom
     [Serialize(defaultValue: 1.0f, IsPropertySaveable.Yes), Editable]
     public float Radius { get; set; }
 
-    public Vector2 DrawSize => 
-        //an arbitrary magic number found by testing, as the actual extents of the distortion effect aren't that well defined 
+    public Vector2 DrawSize =>
+        //an arbitrary magic number found by testing, as the actual extents of the distortion effect aren't that well defined
         Vector2.One * Radius * 10;
 
     public PositionalDistortionComponent(Item item, ContentXElement element) : base(item, element)

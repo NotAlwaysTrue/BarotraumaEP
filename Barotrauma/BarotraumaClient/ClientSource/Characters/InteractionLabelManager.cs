@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -238,8 +238,8 @@ public static class InteractionLabelManager
     internal static void Update(Character character, Camera cam)
     {
         if (RefreshSettings() ||
-            labels.Any(l => l.Item is { Removed: true })) 
-        { 
+            labels.Any(l => l.Item is { Removed: true }))
+        {
             shouldRecalculate = true;
             recalculateEverything = true;
         }

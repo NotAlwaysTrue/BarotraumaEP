@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using Barotrauma;
 
@@ -14,8 +14,8 @@ internal partial class PersistentOutpostData : ISerializableEntity
 
     private static void ClientReadState(PersistentOutpostNetworkData data)
     {
-        if (GameMain.GameSession?.Map is not { } map) 
-        { 
+        if (GameMain.GameSession?.Map is not { } map)
+        {
             DebugConsole.ThrowError($"Failed to read {nameof(PersistentOutpostData)}, map is null.");
             return;
         }

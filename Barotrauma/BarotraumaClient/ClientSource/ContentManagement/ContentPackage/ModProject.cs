@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -40,7 +40,7 @@ namespace Barotrauma
                 ContentName = f switch
                 {
                     DynamicallyLoadedFile dlf => dlf.ContentName,
-                    _                         => Type.Name.RemoveFromEnd("File")
+                    _ => Type.Name.RemoveFromEnd("File")
                 };
             }
 
@@ -181,7 +181,7 @@ namespace Barotrauma
             if (!HasFile(file)) { return; }
 
             Group? group = FindFileGroup(file);
-            if (group  == null)
+            if (group == null)
             {
                 files.Remove(file);
             }
@@ -248,7 +248,7 @@ namespace Barotrauma
             groups.ForEach(f => rootElement.Add(f.ToXElement()));
 
             files.ForEach(f => rootElement.Add(f.ToXElement()));
-            
+
 
             doc.Add(rootElement);
             return doc;

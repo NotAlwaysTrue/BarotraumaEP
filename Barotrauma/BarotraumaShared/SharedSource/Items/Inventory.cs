@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
@@ -591,7 +591,7 @@ namespace Barotrauma
         /// <summary>
         /// If there is room, puts the item in the inventory and returns true, otherwise returns false
         /// </summary>
-        public virtual bool TryPutItem(Item item, Character user, IEnumerable<InvSlotType> allowedSlots = null, bool createNetworkEvent = true, bool ignoreCondition = false, bool triggerOnInsertedEffects = true, 
+        public virtual bool TryPutItem(Item item, Character user, IEnumerable<InvSlotType> allowedSlots = null, bool createNetworkEvent = true, bool ignoreCondition = false, bool triggerOnInsertedEffects = true,
             bool ignoreStuckInHand = false, bool allowReplacingIntactLimb = false)
         {
             if (!ignoreStuckInHand && item.IsStuckInHandSlot) { return false; }
@@ -603,7 +603,7 @@ namespace Barotrauma
             return true;
         }
 
-        public virtual bool TryPutItem(Item item, int i, bool allowSwapping, bool allowCombine, Character user, bool createNetworkEvent = true, bool ignoreCondition = false, bool triggerOnInsertedEffects = true, 
+        public virtual bool TryPutItem(Item item, int i, bool allowSwapping, bool allowCombine, Character user, bool createNetworkEvent = true, bool ignoreCondition = false, bool triggerOnInsertedEffects = true,
             bool ignoreStuckInHand = false, bool allowReplacingIntactLimb = false)
         {
             if (!IsIndexInRange(i))
@@ -652,13 +652,13 @@ namespace Barotrauma
                 var itemInSlot = slots[i].First();
                 if (itemInSlot.OwnInventory != null && 
                     !itemInSlot.OwnInventory.Contains(item) &&
-                    itemInSlot.GetComponent<ItemContainer>()?.GetMaxStackSize(0) == 1 && 
+                    itemInSlot.GetComponent<ItemContainer>()?.GetMaxStackSize(0) == 1 &&
                     itemInSlot.OwnInventory.TrySwapping(0, item, user, createNetworkEvent, swapWholeStack: false, triggerOnInsertedEffects: triggerOnInsertedEffects))
                 {
                     return true;
                 }
                 return
-                    TrySwapping(i, item, user, createNetworkEvent, swapWholeStack: true, triggerOnInsertedEffects: triggerOnInsertedEffects) || 
+                    TrySwapping(i, item, user, createNetworkEvent, swapWholeStack: true, triggerOnInsertedEffects: triggerOnInsertedEffects) ||
                     TrySwapping(i, item, user, createNetworkEvent, swapWholeStack: false, triggerOnInsertedEffects: triggerOnInsertedEffects);
             }
             else
@@ -813,7 +813,7 @@ namespace Barotrauma
                     else
                     {
                         otherIsEquipped = true;
-                    }                
+                    }
                 }
             }
 
@@ -884,7 +884,7 @@ namespace Barotrauma
             if (otherIsEquipped)
             {
                 swapSuccessful =
-                    stackedItems.Distinct().All(stackedItem => 
+                    stackedItems.Distinct().All(stackedItem =>
                         TryPutItem(stackedItem, index, false, false, user, createNetworkEvent, triggerOnInsertedEffects: triggerOnInsertedEffects))
                     &&
                     (existingItems.All(existingItem => otherInventory.TryPutItem(existingItem, otherIndex, false, false, user, createNetworkEvent, triggerOnInsertedEffects: triggerOnInsertedEffects)) ||

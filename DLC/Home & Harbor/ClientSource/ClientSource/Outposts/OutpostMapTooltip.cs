@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Extensions;
 using Barotrauma.Plugins;
 using Microsoft.Xna.Framework;
@@ -213,9 +213,9 @@ namespace HomeAndHarbor
             void CreateTracker(Resource resource)
             {
                 new GUITextBlock(new RectTransform(new Vector2(0.5f, 0.2f), trackedStatsBox.Content.RectTransform)
-                                 {
-                                     MinSize = new Point(15, 15)
-                                 }, RichString.Rich($"{resource.Prefab.Name}: {resource.GetAmountText(withNumber: true)}{GetGain(resource, outpostData)}"))
+                {
+                    MinSize = new Point(15, 15)
+                }, RichString.Rich($"{resource.Prefab.Name}: {resource.GetAmountText(withNumber: true)}{GetGain(resource, outpostData)}"))
                 {
                     TextColor = resource.Hidden ? Color.Magenta : GUIStyle.TextColorNormal
                 };
@@ -246,7 +246,7 @@ namespace HomeAndHarbor
                     {
                         > 0 => "+",
                         < 0 => "-",
-                        _   => string.Empty
+                        _ => string.Empty
                     };
                     return $" {tag}(‖color:{(total > 0 ? "gui.green" : "gui.red")}‖{Math.Abs(total)}‖color:end‖)";
                 }

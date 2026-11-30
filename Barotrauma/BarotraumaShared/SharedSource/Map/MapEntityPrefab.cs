@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -236,9 +236,9 @@ namespace Barotrauma
 
         [Serialize(1f, IsPropertySaveable.Yes), Editable(0.1f, 10f, DecimalCount = 3)]
         public float Scale { get; protected set; }
-        
+
         private readonly ImmutableArray<Identifier> hideLinkedEntities;
-        
+
         public bool ShouldHideLinkedEntity(MapEntity linkedEntity) => hideLinkedEntities != null && linkedEntity.Prefab.Tags.Any(t => hideLinkedEntities.Contains(t));
 
         protected MapEntityPrefab(Identifier identifier) : base(null, identifier) { }
@@ -275,7 +275,7 @@ namespace Barotrauma
             }
             if (hiddenLinkedEntities != null)
             {
-                hideLinkedEntities = hiddenLinkedEntities.ToImmutableArray();   
+                hideLinkedEntities = hiddenLinkedEntities.ToImmutableArray();
             }
         }
 

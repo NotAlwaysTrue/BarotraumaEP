@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -26,7 +26,7 @@ namespace Barotrauma
                 if (type.IsStatic() || type.IsEnum) { continue; }
                 if (type.IsStruct()) { continue; }
                 if (type.GetCustomAttribute<CompilerGeneratedAttribute>() != null) { continue; }
-                ConstructorInfo?    parameterlessCtor = type.GetConstructor(ctorFlags, binder: null, types: [], modifiers: null);
+                ConstructorInfo? parameterlessCtor = type.GetConstructor(ctorFlags, binder: null, types: [], modifiers: null);
 
                 if (parameterlessCtor is null)
                 {

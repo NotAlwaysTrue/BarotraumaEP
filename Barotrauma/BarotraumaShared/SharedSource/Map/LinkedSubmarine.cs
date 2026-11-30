@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using System;
@@ -303,7 +303,7 @@ namespace Barotrauma
 
             DockingPort linkedPort = null;
             DockingPort myPort = null;
-            
+
             MapEntity linkedDockingPortItem = linkedTo.FirstOrDefault(lt => (lt as Item)?.GetComponent<DockingPort>() != null);
             if (linkedDockingPortItem == null)
             {

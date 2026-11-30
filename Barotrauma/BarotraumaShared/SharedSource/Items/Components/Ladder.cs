@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Xml.Linq;
 
 namespace Barotrauma.Items.Components
@@ -18,7 +18,7 @@ namespace Barotrauma.Items.Components
 
         public override bool Select(Character character)
         {
-            if (character == null || character.BothHandsDisabled || character.Removed ) { return false; }
+            if (character == null || character.BothHandsDisabled || character.Removed) { return false; }
             if (!character.CanClimb) { return false; }
             character.AnimController.StartClimbing();
             return true;

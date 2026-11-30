@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using Lidgren.Network;
@@ -446,7 +446,7 @@ namespace Barotrauma
         public void DelayPositionUpdates(float time)
         {
             if (GameMain.Server == null) { return; }
-            DelayPositionUpdatesUntil = (float)NetTime.Now + time;            
+            DelayPositionUpdatesUntil = (float)NetTime.Now + time;
         }
 
         public void ServerWritePosition(ReadWriteMessage tempBuffer, Client c)

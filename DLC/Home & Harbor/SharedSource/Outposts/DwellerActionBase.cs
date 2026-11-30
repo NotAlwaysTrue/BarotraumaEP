@@ -92,7 +92,7 @@ internal abstract class DwellerActionBase(ScriptedEvent parentEvent, ContentXEle
             DebugConsole.AddWarning($"Couldn't find any targets with the given {nameof(TargetTag)} for {GetEventDebugName()}.");
             return Enumerable.Empty<Character>();
         }
-        
+
         // Filter to only valid NPCs
         var validTargets = tagTargets.OfType<Character>()
             .Where(c =>
@@ -105,7 +105,7 @@ internal abstract class DwellerActionBase(ScriptedEvent parentEvent, ContentXEle
 
         return validTargets;
     }
-    
+
     public override string ToDebugString()
     {
         string target = $"Tag: {TargetTag}";

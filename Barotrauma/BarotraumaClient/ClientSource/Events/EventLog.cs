@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using Microsoft.Xna.Framework;
 using System;
@@ -40,7 +40,7 @@ partial class EventLog
         }
     }
 
-    /// <param name="showPersistentLogs">If false, persistent logs aren't shown. 
+    /// <param name="showPersistentLogs">If false, persistent logs aren't shown.
     /// If there's an event that mixes persistent and non-persistent entries, setting this to false will only hide the persistent ones.</param>
     public void CreateEventLogUI(GUIComponent parent, TraitorManager.TraitorResults? traitorResults = null, bool showPersistentLogs = true)
     {
@@ -53,7 +53,7 @@ partial class EventLog
             {
                 continue;
             }
-            
+
             LocalizedString nameString = string.Empty;
             int difficultyIconCount = 0;
             Color iconColor = GUIStyle.Red;

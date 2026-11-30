@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma.Extensions;
 using ICSharpCode.Decompiler.Util;
 using Microsoft.Xna.Framework;
@@ -338,7 +338,7 @@ namespace Barotrauma.Steam
                 => new GUIButton(
                     new RectTransform(Vector2.One, filterContainer!.RectTransform, scaleBasis: ScaleBasis.BothHeight),
                     "", style: style);
-            
+
             new GUITickBox(new RectTransform((0.2f, 1f), filterContainer.RectTransform), TextManager.Get("workshop.autoorder"))
             {
                 ToolTip = TextManager.Get("workshop.autoorder.tip"),
@@ -958,7 +958,7 @@ namespace Barotrauma.Steam
                     OverflowClip = true,
                 };
 
-                var optionalTextBlock = new GUITextBlock(new RectTransform(new Vector2(0.15f, 0.0f), layout.RectTransform), 
+                var optionalTextBlock = new GUITextBlock(new RectTransform(new Vector2(0.15f, 0.0f), layout.RectTransform),
                     TextManager.Get(dependency.IsOptional ? "workshop.optional" : "workshop.required"))
                 {
                     CanBeFocused = true,
@@ -976,11 +976,11 @@ namespace Barotrauma.Steam
                 }
                 else
                 {
-                    orderTextBlock.Text = TextManager.Get(dependency.Order == ContentPackage.Dependency.RelativeOrder.Below ? 
+                    orderTextBlock.Text = TextManager.Get(dependency.Order == ContentPackage.Dependency.RelativeOrder.Below ?
                         "workshop.orderbelow" : "workshop.orderabove");
                     orderTextBlock.ToolTip = TextManager.GetWithVariable(
-                        dependency.Order == ContentPackage.Dependency.RelativeOrder.Below ? 
-                        "workshop.orderbelow.tip" : "workshop.orderabove.tip", 
+                        dependency.Order == ContentPackage.Dependency.RelativeOrder.Below ?
+                        "workshop.orderbelow.tip" : "workshop.orderabove.tip",
                         "[PackageName]", dependencyName);
                 }
 

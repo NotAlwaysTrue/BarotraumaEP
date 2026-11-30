@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using Barotrauma;
 using Barotrauma.Networking;
@@ -9,7 +9,7 @@ internal partial class PersistentOutpostData : ISerializableEntity
 {
     public void ServerWriteState()
     {
-        GameNetwork.Broadcast(Plugin.NetworkHeaders.UpdatePersistentOutpostData, new PersistentOutpostNetworkData(this));        
+        GameNetwork.Broadcast(Plugin.NetworkHeaders.UpdatePersistentOutpostData, new PersistentOutpostNetworkData(this));
     }
 
     public void ServerWriteResources(bool createUINotification)
@@ -17,7 +17,7 @@ internal partial class PersistentOutpostData : ISerializableEntity
         if (ResourceManager != null)
         {
             GameNetwork.Broadcast(Plugin.NetworkHeaders.UpdateResources, new ResourcesNetworkData(this, ResourceManager, createUINotification));
-        }      
+        }
     }
 
     public void ServerWriteState(Client client)

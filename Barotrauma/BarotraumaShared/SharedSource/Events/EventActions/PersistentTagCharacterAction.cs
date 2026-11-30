@@ -1,15 +1,15 @@
-﻿using System.Linq;
+using System.Linq;
 
 namespace Barotrauma
 {
     /// <summary>
-    /// Scripted action that assigns a persistent tag to a character, storing it in the campaign save file so it carries 
-    /// over across campaign rounds. Unlike TagAction, which only marks entities for the duration of the current event, 
+    /// Scripted action that assigns a persistent tag to a character, storing it in the campaign save file so it carries
+    /// over across campaign rounds. Unlike TagAction, which only marks entities for the duration of the current event,
     /// this action writes a long-term tag that can be detected by other events, even if the tag was originally applied elsewhere.
     /// To check for a character with a persistent tag, use persistenttag:foobar for the criteria in a TagAction.
     /// </summary>
     /// <remarks>
-    /// Under the hood this uses CharacterInfo.GetIdentifier to generate the key used for storing the persistent tags, 
+    /// Under the hood this uses CharacterInfo.GetIdentifier to generate the key used for storing the persistent tags,
     /// this key should be unique for each character, unless there's another character with the exact same name, job and appearance.
     /// </remarks>
     public class PersistentTagCharacterAction(ScriptedEvent parentEvent, ContentXElement element) : EventAction(parentEvent, element)

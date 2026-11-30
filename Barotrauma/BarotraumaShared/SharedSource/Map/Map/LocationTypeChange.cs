@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -72,7 +72,7 @@ namespace Barotrauma
 
             public Modifier(ContentXElement element, LocationTypeChange change, string parentDebugName, bool isRootElement = false)
             {
-                RequiredLocations = element.GetAttributeIdentifierArray(nameof(RequiredLocations), 
+                RequiredLocations = element.GetAttributeIdentifierArray(nameof(RequiredLocations),
                     element.GetAttributeIdentifierArray("requiredadjacentlocations", Array.Empty<Identifier>())).ToImmutableArray();
                 RequiredProximity = Math.Max(element.GetAttributeInt(nameof(RequiredProximity), 1), 0);
                 ProximityProbabilityIncrease = element.GetAttributeFloat(nameof(ProximityProbabilityIncrease), 0.0f);
@@ -282,7 +282,7 @@ namespace Barotrauma
             Probability = element.GetAttributeFloat("probability", defaultProbability);
 
             CooldownAfterChange = Math.Max(element.GetAttributeInt("cooldownafterchange", 0), 0);
-            
+
             // Here we reuse the Modifier parsing for the root ChangeTo as well, but they have slightly different requirements
             // for the attributes so we need to forward that information to generate proper warnings
             requirements = new Modifier(element, this, parentDebugName, isRootElement: true);

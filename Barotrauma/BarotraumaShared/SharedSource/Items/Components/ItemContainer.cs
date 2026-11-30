@@ -1,4 +1,4 @@
-﻿using Barotrauma.Abilities;
+using Barotrauma.Abilities;
 using Barotrauma.Extensions;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
@@ -124,7 +124,7 @@ namespace Barotrauma.Items.Components
             get;
             set;
         }
-        
+
         [Serialize(true, IsPropertySaveable.No, description: "Can an item already inside this container be swapped out by dropping another item on it? If false, the contained item needs to be taken out first.")]
         public bool AllowSwappingContainedItems
         {
@@ -472,13 +472,13 @@ namespace Barotrauma.Items.Components
                                 }
                                 if (ShouldApplyEffects(activeContainedItem))
                                 {
-                                    activeContainedItem.StatusEffect.Apply(ActionType.OnInserted, deltaTime: 1, item, targets); 
+                                    activeContainedItem.StatusEffect.Apply(ActionType.OnInserted, deltaTime: 1, item, targets);
                                 }
                             }
                         }
                         if (triggerOnInsertedEffects)
                         {
-                            containedItem.OnInsertedEffectsApplied = true;   
+                            containedItem.OnInsertedEffectsApplied = true;
                         }
                     }
                 }
@@ -1224,11 +1224,11 @@ namespace Barotrauma.Items.Components
                     foreach (ushort id in itemIds[i])
                     {
                         if (Entity.FindEntityByID(id) is not Item item) { continue; }
-                        Inventory.TryPutItem(item, i, 
-                            allowSwapping: false, 
-                            allowCombine: false, 
-                            user: null, 
-                            createNetworkEvent: false, 
+                        Inventory.TryPutItem(item, i,
+                            allowSwapping: false,
+                            allowCombine: false,
+                            user: null,
+                            createNetworkEvent: false,
                             ignoreCondition: true);
                     }
                 }

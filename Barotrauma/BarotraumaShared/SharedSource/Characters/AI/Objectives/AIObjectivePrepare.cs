@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using System;
 using System.Linq;
 using System.Collections.Generic;
@@ -34,7 +34,7 @@ namespace Barotrauma
         public bool EvaluateCombatPriority { get; set; }
         /// <summary>
         /// When enabled, the bot will try to evaluate the suitability of all the items it has access to and fetch the best one.
-        /// Can be used in conjunction with <see cref="EvaluateCombatPriority"/> to make the bot get the best weapon they have access to. 
+        /// Can be used in conjunction with <see cref="EvaluateCombatPriority"/> to make the bot get the best weapon they have access to.
         /// The bot will also consider items in their inventory, and not try to fetch a weapon if they can't find anything better than their current one.
         /// </summary>
         public bool EvaluateAllItems { get; set; }
@@ -127,7 +127,7 @@ namespace Barotrauma
                         {
                             if (!KeepActiveWhenReady &&
                                 //both the optional and mandatory items must be retrieved to consider this objective completed
-                                getMultipleItemsObjective is { IsCompleted: true } && 
+                                getMultipleItemsObjective is { IsCompleted: true } &&
                                 getAllItemsObjective is { IsCompleted: true })
                             {
                                 IsCompleted = true;

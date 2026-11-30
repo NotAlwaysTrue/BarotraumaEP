@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System.Collections.Generic;
 using Barotrauma;
@@ -117,7 +117,7 @@ public static partial class LocationShortcutManager
         // Check if each biome has enough shortcuts
         return shortcutPositionsByBiome.All(kvp => kvp.Value.Count >= MinimumShortcutsPerBiome);
     }
-    
+
     /// <summary>
     /// Check if a shortcut is available (visible and usable) at a location.
     /// </summary>

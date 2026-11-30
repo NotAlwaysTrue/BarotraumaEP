@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using FarseerPhysics;
 using FarseerPhysics.Dynamics;
 using FarseerPhysics.Dynamics.Contacts;
@@ -573,7 +573,7 @@ namespace Barotrauma.Items.Components
 #if SERVER
             //brief delay before we start syncing a launched projectile - otherwise they seem to rubberband a bit backwards after being fired,
             //due to the client-side prediction and the positions reported by the server being a bit behind because of latency
-            //  this workaround means that there is still some rubberbanding, but most often at a point where the projectile 
+            //  this workaround means that there is still some rubberbanding, but most often at a point where the projectile
             //  has already hit something or is further from the character, making it much less noticeable.
             item.DelayPositionUpdates(time: 1.0f);
 #endif
@@ -677,7 +677,7 @@ namespace Barotrauma.Items.Components
             //uses it to determine the direction from which the projectile hit
             item.body.LinearVelocity = dir;
             IsActive = true;
-            
+
             float rayLength = Math.Min(HitScanMaxRange, HitScanAbsoluteMaxRange);
             Vector2 rayStart = simPositon;
             Vector2 rayEnd = rayStart + dir * ConvertUnits.ToSimUnits(rayLength);
@@ -758,7 +758,7 @@ namespace Barotrauma.Items.Components
                         if (Hitscan)
                         {
                             HideItem();
-                        }                        
+                        }
                     }
                     else
                     {
@@ -1380,7 +1380,7 @@ namespace Barotrauma.Items.Components
 
             if (RemoveOnHit)
             {
-                removePending = true; 
+                removePending = true;
                 HideItem();
                 item.body.FarseerBody.Enabled = false;
                 //delete with a brief delay so we don't delete the item
@@ -1452,7 +1452,7 @@ namespace Barotrauma.Items.Components
                     item.body.CollidesWith = Physics.CollisionWall | Physics.CollisionLevel;
                 }
             }
-            if (!Hitscan || 
+            if (!Hitscan ||
                 //only reset the ignored bodies on the last hitscan hit so e.g. shotguns don't start hitting you after the first hitscan fired by the shot
                 currentHitScanIndex >= HitScanCount - 1)
             {

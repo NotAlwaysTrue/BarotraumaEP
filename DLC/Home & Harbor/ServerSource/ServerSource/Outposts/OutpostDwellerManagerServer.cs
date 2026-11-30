@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Networking;
 
 namespace HomeAndHarbor;
@@ -149,7 +149,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
         }
 
         // Actually perform the move (this will broadcast to all clients)
-        outpostData.DwellerManager.MoveCrewMemberToDweller(character); 
+        outpostData.DwellerManager.MoveCrewMemberToDweller(character);
         GameMain.Server?.LogAndSendToChat(TextManager.GetWithVariables("outpostbuilderui.clientmovedcrewtodweller",
             ("[dwellername]", character.DisplayName),
             ("[client]", NetworkMember.ClientLogName(client))));

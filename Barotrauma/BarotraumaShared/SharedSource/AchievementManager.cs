@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using Barotrauma.Steam;
@@ -670,7 +670,7 @@ namespace Barotrauma
                 }
 #endif
                 var charactersInSub = Character.CharacterList.FindAll(c => 
-                    !c.IsDead && 
+                    !c.IsDead &&
                     c.IsOnPlayerTeam &&
                     c.AIController is not EnemyAIController &&
                     (c.Submarine == gameSession.Submarine || gameSession.Submarine.GetConnectedSubs().Contains(c.Submarine) || (Level.Loaded?.EndOutpost != null && c.Submarine == Level.Loaded.EndOutpost)));

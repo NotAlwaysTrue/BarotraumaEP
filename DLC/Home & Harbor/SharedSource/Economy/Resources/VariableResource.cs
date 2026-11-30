@@ -1,4 +1,4 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using System.Xml.Linq;
 using Barotrauma;
 using Microsoft.Xna.Framework;
@@ -133,7 +133,7 @@ namespace HomeAndHarbor.Resources
         }
 
         public override XElement Save()
-       {
+        {
             XElement saveElement = base.Save();
             foreach (var temporaryEffect in temporaryEffects)
             {

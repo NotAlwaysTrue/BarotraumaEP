@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using System.Xml.Linq;
@@ -43,9 +43,9 @@ public class OutpostCreatureManager
         }
 
         OutpostCreatureInfo? outpostCreatureInfo = creatureInfos.FirstOrDefault(info => info.Character == character);
-        if (outpostCreatureInfo != null) 
-        { 
-            return outpostCreatureInfo; 
+        if (outpostCreatureInfo != null)
+        {
+            return outpostCreatureInfo;
         }
 
         outpostCreatureInfo = new OutpostCreatureInfo(character);
@@ -116,7 +116,7 @@ public class OutpostCreatureManager
             WayPoint? spawnPoint = WayPoint.WayPointList.FirstOrDefault(wp => wp.Submarine == outpost && wp.SpawnType == SpawnType.Human);
             if (spawnPoint == null)
             {
-                DebugConsole.ThrowError($"Creature {character} spawned outside hulls, could not find an outpost spawnpoint to reposition it to.");            
+                DebugConsole.ThrowError($"Creature {character} spawned outside hulls, could not find an outpost spawnpoint to reposition it to.");
             }
             else
             {
@@ -130,8 +130,8 @@ public class OutpostCreatureManager
     }
 
     /// <summary>
-    /// Builds a list of valid characters to be saved in this outpost, removes old 
-    /// outpost creature infos that do not contain these characters and creates new 
+    /// Builds a list of valid characters to be saved in this outpost, removes old
+    /// outpost creature infos that do not contain these characters and creates new
     /// ones for new characters.
     /// </summary>
     private void RefreshCreatures()
@@ -140,8 +140,8 @@ public class OutpostCreatureManager
 
         foreach (OutpostCreatureInfo info in creatureInfos.ToList())
         {
-            if (info.Character == null || 
-                info.Character.Removed || 
+            if (info.Character == null ||
+                info.Character.Removed ||
                 !validCreatures.Contains(info.Character))
             {
                 // Creature died, escaped or is in the player sub, remove

@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using FarseerPhysics;
@@ -536,7 +536,7 @@ namespace Barotrauma
                 //keep the "show entities" tickbox in sync
                 GameMain.SubEditorScreen?.ShowEntityType("hull");
             }
-            
+
             if (Info.IsWreck && !IsWarningSuppressed(SubEditorScreen.WarningType.NoSuitableBrainRooms))
             {
                 Point vanillaBrainSize = new Point(204, 204);

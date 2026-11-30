@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using System;
 using System.Linq;
 
@@ -82,7 +82,7 @@ namespace Barotrauma
                     Target.LocationType => campaign.Map.Locations.FirstOrDefault(location => location.Type.Identifier == TargetLocationType),
                     _ => throw new ArgumentOutOfRangeException(nameof(TargetLocation), TargetLocation, null)
                 };
-                if (location != null) 
+                if (location != null)
                 {
                     bool factionChanged = false;
                     bool typeChanged = false;

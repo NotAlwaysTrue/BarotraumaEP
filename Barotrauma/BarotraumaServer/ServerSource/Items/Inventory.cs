@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
@@ -109,7 +109,7 @@ namespace Barotrauma
                 
                 return itemAccessibility;
             }
-            
+
             // More restricted "adding" of handcuffs: we can't allow putting handcuffs on a player just because dragging and dropping is allowed
             bool IsHandcuffingDenied(Item item) =>
                 item.HasTag(Tags.HandLockerItem) &&

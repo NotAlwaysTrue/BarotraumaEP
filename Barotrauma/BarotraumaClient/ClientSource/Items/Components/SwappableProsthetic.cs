@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
@@ -115,7 +115,7 @@ internal sealed partial class SwappableProsthetic : ItemComponent
             {
                 if (linkedItem.GetComponent<Holdable>() is Holdable holdable)
                 {
-                    holdable.InventoryHotkeyTooltip = InventoryHotkeyTooltip;                    
+                    holdable.InventoryHotkeyTooltip = InventoryHotkeyTooltip;
                 }
             }
             setLinkedItemHotkeyTexts = false;

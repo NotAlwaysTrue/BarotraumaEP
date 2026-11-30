@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 
 namespace Barotrauma;
 
@@ -49,10 +49,10 @@ class LayerAction : EventAction
             if (submarine.LayerExists(Layer))
             {
                 submarine.SetLayerEnabled(
-                    layer: Layer, 
-                    enabled: Enabled, 
-                    shakeAmount: ShakeAmount, 
-                    acceleration: Acceleration, 
+                    layer: Layer,
+                    enabled: Enabled,
+                    shakeAmount: ShakeAmount,
+                    acceleration: Acceleration,
                     sendNetworkEvent: true);
 
                 layerFound = true;

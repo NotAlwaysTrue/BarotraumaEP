@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -180,8 +180,8 @@ namespace Barotrauma
                 DebugConsole.ThrowError("Combat missions cannot be played in the single player mode.");
                 return;
             }
-            
-            subs = new [] { Submarine.MainSub, Submarine.AnotherMainSub };
+
+            subs = new[] { Submarine.MainSub, Submarine.AnotherMainSub };
 
             if (Prefab.LoadSubmarines)
             {

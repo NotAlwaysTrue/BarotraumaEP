@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.IO;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
@@ -511,7 +511,7 @@ namespace Barotrauma
         public static void OnSubmarineHelpedAgainstAttacker(Faction submarineOwnerFaction)
         {
             if (!CanDisplayHints()) { return; }
-            DisplayHint("OnSubmarineHelpedAgainstAttacker".ToIdentifier(), 
+            DisplayHint("OnSubmarineHelpedAgainstAttacker".ToIdentifier(),
                 variables: [("[faction]".ToIdentifier(), submarineOwnerFaction.Prefab.Name)]);
         }
 

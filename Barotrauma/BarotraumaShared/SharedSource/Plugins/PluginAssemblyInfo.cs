@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -59,7 +59,7 @@ namespace Barotrauma.Plugins
             AssemblyPath = element.GetAttributeContentPath(nameof(AssemblyPath)) ?? throw new Exception($"Tried to define plugin info without a {nameof(AssemblyPath)}");
 
             Hash = File.Exists(AssemblyPath.FullPath)
-                       ? Md5Hash.CalculateForFile(AssemblyPath.FullPath, Md5Hash.StringHashOptions.BytePerfect) 
+                       ? Md5Hash.CalculateForFile(AssemblyPath.FullPath, Md5Hash.StringHashOptions.BytePerfect)
                        : Md5Hash.Blank;
 
             ContentPackage = element.ContentPackage;

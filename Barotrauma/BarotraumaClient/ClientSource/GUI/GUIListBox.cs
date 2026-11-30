@@ -1,4 +1,4 @@
-﻿using EventInput;
+using EventInput;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
@@ -25,7 +25,7 @@ namespace Barotrauma
         /// Triggers once when hover starts on a list item.
         /// </summary>
         public OnHoverStartedHandler OnHoverStarted;
-        
+
         public delegate bool OnHoverEndedHandler();
         /// <summary>
         /// Triggers once when hover starts on a list item.
@@ -39,7 +39,7 @@ namespace Barotrauma
         public OnSelectedHandler AfterSelected;
 
         private GUIComponent hovered;
-        
+
         public delegate object CheckSelectedHandler();
         public CheckSelectedHandler CheckSelected;
 
@@ -783,7 +783,7 @@ namespace Barotrauma
         private void UpdateChildrenRect()
         {
             if (UpdateDragging()) { return; }
-            
+
             bool wasMouseOverSomething = isMouseOverSomething;
             isMouseOverSomething = false;
 
@@ -798,7 +798,7 @@ namespace Barotrauma
                     }
                 }
             }
-            
+
             alreadySelected.Clear();
             if (SelectTop && Content.Children.Any() && scrollToElement == null)
             {
@@ -862,7 +862,7 @@ namespace Barotrauma
                 {
                     child.State = !child.ExternalHighlight ? ComponentState.None : ComponentState.Hover;
                 }
-                
+
                 if (!isMouseOverSomething && wasMouseOverSomething)
                 {
                     // Reset hover tracking when mouse leaves any of the list elements

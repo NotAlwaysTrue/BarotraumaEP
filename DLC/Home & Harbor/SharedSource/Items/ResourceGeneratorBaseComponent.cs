@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using Barotrauma.Plugins;
@@ -161,9 +161,9 @@ namespace HomeAndHarbor
             // Make sure the clients know about the state of the resource generator
             CoroutineManager.Invoke(() =>
             {
-                if (item.FullyInitialized && !item.Removed) 
-                { 
-                    item.CreateServerEvent(this); 
+                if (item.FullyInitialized && !item.Removed)
+                {
+                    item.CreateServerEvent(this);
                 }
             }, delay: 0.1f);
 #endif

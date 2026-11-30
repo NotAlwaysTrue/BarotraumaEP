@@ -1,4 +1,4 @@
-﻿using Barotrauma.Items.Components;
+using Barotrauma.Items.Components;
 using Barotrauma.Particles;
 using Barotrauma.Sounds;
 using Microsoft.Xna.Framework;
@@ -161,7 +161,7 @@ namespace Barotrauma
                 }
 
                 // Entities in a moving submarine layer give the particles the velocity of the layer, otherwise they would lag behind as the layer moves
-                Vector2 baseVelocity = 
+                Vector2 baseVelocity =
                     entity is MapEntity { Submarine: Submarine sub } mapEntity && !string.IsNullOrEmpty(mapEntity.Layer) ?
                     sub.GetLayerVelocity(mapEntity.Layer.ToIdentifier()) :
                     Vector2.Zero;
@@ -266,7 +266,7 @@ namespace Barotrauma
                 System.Diagnostics.Debug.Assert(
                     soundChannel == null || !soundChannel.IsPlaying || soundChannel.FadingOutAndDisposing || !soundChannel.Looping,
                     "A StatusEffect attempted to play a sound, but an looping sound is already playing. The looping sound should be stopped before playing a new one, or it will keep looping indefinitely.");
-                
+
                 soundChannel = SoundPlayer.PlaySound(selectedSound.Sound, worldPosition, selectedSound.GetSoundVolume(entity as ISerializableEntity), selectedSound.Range, hullGuess: hull, ignoreMuffling: selectedSound.IgnoreMuffling, freqMult: selectedSound.GetRandomFrequencyMultiplier());
                 ignoreMuffling = selectedSound.IgnoreMuffling;
                 if (soundChannel != null)
@@ -309,7 +309,7 @@ namespace Barotrauma
                 }
                 else if (statusEffect.soundEmitter is { Removed: false })
                 {
-                    if (Vector3.DistanceSquared(GameMain.SoundManager.ListenerPosition, new Vector3(statusEffect.soundEmitter.WorldPosition, 0.0f)) > statusEffect.soundChannel.Far * statusEffect.soundChannel.Far *1.1f)
+                    if (Vector3.DistanceSquared(GameMain.SoundManager.ListenerPosition, new Vector3(statusEffect.soundEmitter.WorldPosition, 0.0f)) > statusEffect.soundChannel.Far * statusEffect.soundChannel.Far * 1.1f)
                     {
                         statusEffect.soundChannel.FadeOutAndDispose();
                         statusEffect.soundChannel = null;

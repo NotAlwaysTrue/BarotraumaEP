@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -263,7 +263,7 @@ namespace Barotrauma
                     }
                     else
                     {
-                        return 
+                        return
                             NPCSet.Get(NPCSetIdentifier, NPCIdentifier.Replace("[faction]".ToIdentifier(), faction.Prefab.Identifier), logError: false) ??
                             //try to spawn a coalition NPC if a correct one can't be found
                             NPCSet.Get(NPCSetIdentifier, NPCIdentifier.Replace("[faction]".ToIdentifier(), "coalition".ToIdentifier()), logError: false);
@@ -455,7 +455,7 @@ namespace Barotrauma
 
         public static Vector2 OffsetSpawnPos(Vector2 pos, float randomOffset, Vector2 offset = default)
         {
-            Hull hull = Hull.FindHull(pos);            
+            Hull hull = Hull.FindHull(pos);
             pos += Rand.Vector(randomOffset);
             pos += offset;
             if (hull != null)
@@ -538,7 +538,7 @@ namespace Barotrauma
             return false;
         }
 
-        public static WayPoint GetSpawnPos(SpawnLocationType spawnLocation, SpawnType? spawnPointType, IEnumerable<Identifier> moduleFlags = null, IEnumerable<Identifier> spawnpointTags = null, 
+        public static WayPoint GetSpawnPos(SpawnLocationType spawnLocation, SpawnType? spawnPointType, IEnumerable<Identifier> moduleFlags = null, IEnumerable<Identifier> spawnpointTags = null,
             bool asFarAsPossibleFromAirlock = false, bool requireTaggedSpawnPoint = false, bool allowInPlayerView = true,
             string debugLogName = null, float minDistanceFromOutpost = 0f)
         {
@@ -569,8 +569,8 @@ namespace Barotrauma
                         return false;
                     }
                     return true;
-                });      
-            
+                });
+
             potentialSpawnPoints = potentialSpawnPoints.Where(wp => wp.ConnectedDoor == null && wp.Ladders == null && wp.IsTraversable);
 
             //find spawnpoints with the desired type, or any random spawnpoints if not specified
@@ -601,7 +601,7 @@ namespace Barotrauma
                     potentialSpawnPoints = spawnPointsWithCorrectFlags.ToList();
                 }
                 //"none" seems to be used as "I don't care where this NPC spawns" in the configs, let's not log a warning about a module with the flag "none" not being found
-                else if (moduleFlags.Any( f => f != noneTag))
+                else if (moduleFlags.Any(f => f != noneTag))
                 {
                     DebugConsole.AddWarning($"Could not find any modules with the flag(s) \"{string.Join(", ", moduleFlags)}\" when trying to choose a spawn position for {debugLogName ?? "unknown"}).");
                 }

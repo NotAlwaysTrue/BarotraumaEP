@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using System.Collections.Immutable;
 
 namespace HomeAndHarbor
@@ -19,7 +19,7 @@ namespace HomeAndHarbor
 
         /// <summary>
         /// Should the resource be hidden from the player in menus etc?
-        /// Note that this can be overriden by <see cref="Resource.Hidden"/>, and that should generally be used over this 
+        /// Note that this can be overriden by <see cref="Resource.Hidden"/>, and that should generally be used over this
         /// (unless you're specifically interested in the prefab, or, whether the resource is hidden by default)
         /// </summary>
         public readonly bool Hidden;

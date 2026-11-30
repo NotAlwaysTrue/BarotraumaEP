@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Barotrauma.Networking;
@@ -35,7 +35,7 @@ namespace Barotrauma.Items.Components
         {
             //if the item has multiple wearable components with damage modifiers, only show the modifiers of the first one
             //(e.g. a prosthetic that can be equipped in either arm)
-            bool hasOtherWearableWithDamageModifiers = 
+            bool hasOtherWearableWithDamageModifiers =
                 thisWearable?.item.GetComponent<Wearable>() is Wearable firstWearable &&
                 firstWearable != thisWearable && firstWearable.damageModifiers.Any();
 

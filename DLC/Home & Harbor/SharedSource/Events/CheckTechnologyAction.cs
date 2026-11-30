@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma;
 
 namespace HomeAndHarbor;
@@ -11,7 +11,7 @@ public class CheckTechnologyAction : BinaryOptionAction
     [Serialize("", IsPropertySaveable.Yes, description: "Identifier of the technology to check.")]
     public Identifier TechnologyIdentifier { get; set; } = Identifier.Empty;
 
-    public CheckTechnologyAction(ScriptedEvent parentEvent, ContentXElement element) : base(parentEvent, element) 
+    public CheckTechnologyAction(ScriptedEvent parentEvent, ContentXElement element) : base(parentEvent, element)
     {
         if (string.IsNullOrEmpty(TechnologyIdentifier.Value))
         {

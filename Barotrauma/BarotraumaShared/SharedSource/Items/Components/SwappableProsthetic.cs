@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
@@ -34,8 +34,8 @@ internal sealed partial class SwappableProsthetic : ItemComponent, IServerSerial
     /// <summary>
     /// Can be used by status effects
     /// </summary>
-    public int CurrentMode 
-    { 
+    public int CurrentMode
+    {
         get => Mode;
         set
         {
@@ -47,7 +47,7 @@ internal sealed partial class SwappableProsthetic : ItemComponent, IServerSerial
     }
 
     /// <summary>
-    /// Stores the previously saved <see cref="Mode"/> value so it can be restored after all linked items have been initialized.    
+    /// Stores the previously saved <see cref="Mode"/> value so it can be restored after all linked items have been initialized.
     /// </summary>
     private int? pendingModeSwitch = null;
 
@@ -92,7 +92,7 @@ internal sealed partial class SwappableProsthetic : ItemComponent, IServerSerial
         {
             DebugConsole.AddWarning(
                 $"The item {item.Prefab.Identifier} is configured to always spawn with {itemContainer.SpawnWithId}, even if the item has already been spawned previously."
-                + "You should probably add SpawnWithIdOnce=\"true\" to the item.", 
+                + "You should probably add SpawnWithIdOnce=\"true\" to the item.",
                     contentPackage: item.ContentPackage);
         }
     }
@@ -272,7 +272,7 @@ internal sealed partial class SwappableProsthetic : ItemComponent, IServerSerial
 
     /// <summary>
     /// Restricts the linked items to the hand slot(s) the prosthetic is currently attached to, so that eg. bots don't
-    /// attempt to equip the tool of a right arm prosthetic in the left hand. Always re-derived from the original slots. 
+    /// attempt to equip the tool of a right arm prosthetic in the left hand. Always re-derived from the original slots.
     /// Only hands need this for now, as they're the only limb type with both a prosthetic slot and a slot for holding items.
     /// </summary>
     /// <param name="handSlotsToRestrictTo">The hand slot(s) to restrict the items to, or <see cref="InvSlotType.None"/> to restore the slots defined in the items' XML.</param>
@@ -375,14 +375,14 @@ internal sealed partial class SwappableProsthetic : ItemComponent, IServerSerial
         Item? currItem = currMode == 0 ? null : linkedItems[currMode - 1];
         Item? nextItem = newMode == 0 ? null : linkedItems[newMode - 1];
 
-        if (nextItem != null && !TryClearHandSlotsForItem(wearer, nextItem, prostheticHandSlots)) 
-        { 
-            return false; 
+        if (nextItem != null && !TryClearHandSlotsForItem(wearer, nextItem, prostheticHandSlots))
+        {
+            return false;
         }
 
-        if (currItem != null && !item.OwnInventory.TryPutItem(currItem, wearer, ignoreStuckInHand: true, createNetworkEvent: false)) 
-        { 
-            return false; 
+        if (currItem != null && !item.OwnInventory.TryPutItem(currItem, wearer, ignoreStuckInHand: true, createNetworkEvent: false))
+        {
+            return false;
         }
 
         if (nextItem != null && !nextItem.Removed)
@@ -431,7 +431,7 @@ internal sealed partial class SwappableProsthetic : ItemComponent, IServerSerial
         if (Mode != 0)
         {
             Mode = 0;
-        
+
             if (createNetworkEvent)
             {
 #if SERVER

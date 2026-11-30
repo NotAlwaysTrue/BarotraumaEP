@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
@@ -460,11 +460,11 @@ namespace Barotrauma.Items.Components
                     Vector2 cornerOffset =
                         new Vector2(controlledSub.Borders.Width * x, controlledSub.Borders.Height * y) / 2.0f;
                     Vector2 cornerPos = ConvertUnits.ToSimUnits(cornerOffset * 1.1f + controlledSub.WorldPosition);
-                    if (Submarine.PickBody(cornerPos, cornerPos + diff, 
+                    if (Submarine.PickBody(cornerPos, cornerPos + diff,
                         ignoredBodies: item.Submarine?.PhysicsBody?.FarseerBody.ToEnumerable(),
                         collisionCategory: Physics.CollisionLevel | Physics.CollisionWall) == null)
-                    { 
-                        continue; 
+                    {
+                        continue;
                     }
                     return false;
                 }
@@ -621,8 +621,8 @@ namespace Barotrauma.Items.Components
                     continue;
                 }
                 Vector2 normalizedDiff = Vector2.Normalize(diff);
-                float dot = controlledSub.Velocity == Vector2.Zero ? 
-                    0.0f : 
+                float dot = controlledSub.Velocity == Vector2.Zero ?
+                    0.0f :
                     Vector2.Dot(Vector2.Normalize(controlledSub.Velocity), -normalizedDiff);
                 if (dot < 0.0f)
                 {

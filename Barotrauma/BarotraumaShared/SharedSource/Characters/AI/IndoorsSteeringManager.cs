@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using System;
@@ -208,9 +208,9 @@ namespace Barotrauma
                     Vector2 currentPos = host.SimPosition;
                     pathFinder.InsideSubmarine = character.Submarine != null && !character.Submarine.Info.IsRuin;
                     pathFinder.ApplyPenaltyToOutsideNodes = character.Submarine != null && !character.IsProtectedFromPressure;
-                    var newPath = pathFinder.FindPath(currentPos, target, character.Submarine, "(Character: " + character.Name + ")", minGapSize, 
-                        startNodeFilter, endNodeFilter, nodeFilter, 
-                        checkVisibility: checkVisibility, outsideNodePenalty: outsideNodePenalty, 
+                    var newPath = pathFinder.FindPath(currentPos, target, character.Submarine, "(Character: " + character.Name + ")", minGapSize,
+                        startNodeFilter, endNodeFilter, nodeFilter,
+                        checkVisibility: checkVisibility, outsideNodePenalty: outsideNodePenalty,
                         currentStairs: character.AnimController?.Stairs,
                         currentPath: currentPath,
                         startHull: character.CurrentHull);
@@ -831,8 +831,8 @@ namespace Barotrauma
                     {
                         if (character.AIController is HumanAIController humanAI)
                         {
-                            bool keepDoorsClosed = 
-                                character.IsBot && (door.Item.Submarine != null && character.IsOnFriendlyTeam(door.Item.Submarine.TeamID)) || 
+                            bool keepDoorsClosed =
+                                character.IsBot && (door.Item.Submarine != null && character.IsOnFriendlyTeam(door.Item.Submarine.TeamID)) ||
                                 character.Params.AI != null && character.Params.AI.KeepDoorsClosed;
                             if (!keepDoorsClosed) { return; }
                             bool isInAirlock = door.Item.CurrentHull is { IsWetRoom: true } || character.CurrentHull is { IsWetRoom: true };

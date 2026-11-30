@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma.Extensions;
 using Barotrauma.Plugins;
 using Microsoft.Xna.Framework;
@@ -190,7 +190,7 @@ namespace Barotrauma.Steam
 
         public void ApplyButtonPressed()
         {
-            List<ContentPackage> enableContentPackages = 
+            List<ContentPackage> enableContentPackages =
                 enabledRegularModsList.Content.Children
                 .Select(static c => c.UserData as ContentPackage)
                 .OfType<ContentPackage>()
@@ -241,17 +241,17 @@ namespace Barotrauma.Steam
         }
 
         /// <summary>
-        /// Checks the content packages to see if they can safely have their files updated, if not 
-        /// this function will return false and show a popup to the user. Content packages are 
-        /// considered safe to have their files updated if they don't contain a plugin or if the 
+        /// Checks the content packages to see if they can safely have their files updated, if not
+        /// this function will return false and show a popup to the user. Content packages are
+        /// considered safe to have their files updated if they don't contain a plugin or if the
         /// plugin is completely unloaded.
         /// </summary>
         public static bool CheckIfCanSafelyUpdateFiles(IEnumerable<ContentPackage> contentPackages)
         {
             List<ContentPackage> contentPackagesUnloading = contentPackages
-                .Where(package => 
+                .Where(package =>
                 // Get packages with plugins that are either still unloading or currently active.
-                (package.GetFiles<PluginInfoFile>().Any() && ContentPackageManager.EnabledPackages.All.Contains(package)) || 
+                (package.GetFiles<PluginInfoFile>().Any() && ContentPackageManager.EnabledPackages.All.Contains(package)) ||
                 package.GetFiles<PluginInfoFile>().Any(PluginLoader.IsPluginFileUnloading))
                 .ToList();
 
@@ -319,7 +319,7 @@ namespace Barotrauma.Steam
                 Stretch = true
             };
 
-            new GUITextBlock(new RectTransform(new Vector2(1.0f, 0.0f), msgBoxLayout.RectTransform), TextManager.Get("PluginUnload.Header"), 
+            new GUITextBlock(new RectTransform(new Vector2(1.0f, 0.0f), msgBoxLayout.RectTransform), TextManager.Get("PluginUnload.Header"),
                 font: GUIStyle.SubHeadingFont, wrap: true, textAlignment: Alignment.Center);
 
             GUIListBox packageListBox = new GUIListBox(new RectTransform(new Vector2(1.0f, 0.4f), msgBoxLayout.RectTransform))
@@ -697,7 +697,7 @@ namespace Barotrauma.Steam
 
                     string clientServerLabel = $"codemodwarning.assembly{(
                         pluginInfo.Targets.HasFlag(PluginTargets.Any) ? "shared" :
-                        pluginInfo.Targets.HasFlag(PluginTargets.Client) ? "client" : "server" )}";
+                        pluginInfo.Targets.HasFlag(PluginTargets.Client) ? "client" : "server")}";
 
                     GUIColor labelColor = pluginInfo.Targets.HasFlag(PluginTargets.Any) ? GUIStyle.Yellow :
                         pluginInfo.Targets.HasFlag(PluginTargets.Client) ? GUIStyle.Orange : GUIStyle.Blue;

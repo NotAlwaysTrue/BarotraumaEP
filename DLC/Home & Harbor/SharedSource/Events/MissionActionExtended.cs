@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using Barotrauma;
 
@@ -20,8 +20,8 @@ class MissionActionExtended : EventAction
 
     private readonly MissionAction missionAction;
 
-    public MissionActionExtended(ScriptedEvent parentEvent, ContentXElement element) : base(parentEvent, element) 
-    { 
+    public MissionActionExtended(ScriptedEvent parentEvent, ContentXElement element) : base(parentEvent, element)
+    {
         missionAction = new MissionAction(parentEvent, element);
         missionAction.LocationPredicate += IsLocationValid;
         missionAction.OnMissionUnlocked += OnMissionUnlocked;
@@ -34,7 +34,7 @@ class MissionActionExtended : EventAction
 
     private bool IsLocationValid(Location location)
     {
-        PersistentOutpostData outpostData = PersistentOutpostData.GetPersistentOutpostData(location);        
+        PersistentOutpostData outpostData = PersistentOutpostData.GetPersistentOutpostData(location);
         if (RequirePlayerOwned && !outpostData.IsPlayerOwned) { return false; }
         if (RequireShortcut && !outpostData.HasShortcut) { return false; }
         return true;

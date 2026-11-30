@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.IO;
 using Barotrauma.Items.Components;
 using Barotrauma.Plugins;
@@ -1938,7 +1938,7 @@ namespace Barotrauma.Networking
             }
         }
 
-        public IEnumerable<CoroutineStatus> EndGame(string endMessage, 
+        public IEnumerable<CoroutineStatus> EndGame(string endMessage,
             CampaignMode.TransitionType transitionType = CampaignMode.TransitionType.None, TraitorManager.TraitorResults? traitorResults = null,
             int? forceWorldStepCount = null)
         {
