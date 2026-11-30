@@ -55,7 +55,7 @@ internal sealed class CoreWorkers : IDisposable
         }
     }
 
-    private sealed class Batch(int start, int end, int workers, Action<int> action, CancellationToken token)
+    private sealed class Batch(int start, int end, int workers, Action<int> action, CancellationToken token, ParallelPatchExecutor patches)
     {
         private int remaining = workers;
         private readonly TaskCompletionSource completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -82,6 +82,7 @@ internal sealed class CoreWorkers : IDisposable
 
         private void Run()
         {
+            using var update = new ThreadManager.ParallelUpdate(patches);
             while (Volatile.Read(ref failures) == null && !token.IsCancellationRequested)
             {
                 long first = Interlocked.Add(ref next, chunk) - chunk;
@@ -206,7 +207,7 @@ internal sealed class CoreWorkers : IDisposable
         if (!hybrid) { computeLanes = lanes.Where(l => l == lanes[0] || l.Dedicated == 0).ToArray(); }
     }
 
-    internal void Run(int start, int end, Action<int> action, CancellationToken token)
+    internal void Run(int start, int end, Action<int> action, CancellationToken token, ParallelPatchExecutor patches)
     {
         ArgumentNullException.ThrowIfNull(action);
         token.ThrowIfCancellationRequested();
@@ -222,7 +223,7 @@ internal sealed class CoreWorkers : IDisposable
         {
             int count = (int)Math.Min((long)end - start, computeLanes.Length);
             for (int i = 0; i < count; i++) { computeLanes[i].Start(this); }
-            batch = new Batch(start, end, count, action, token);
+            batch = new Batch(start, end, count, action, token, patches);
             for (int i = 0; i < count; i++) { computeLanes[i].Enqueue(batch); }
         }
         batch.Wait();
