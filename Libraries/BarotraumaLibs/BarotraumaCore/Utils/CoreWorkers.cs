@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
@@ -15,59 +14,99 @@ internal sealed class CoreWorkers : IDisposable
     {
         internal readonly PhysicalCore Core = core;
         internal int Dedicated;
-        private BlockingCollection<Batch>? queue;
+        private SemaphoreSlim? wake;
+        private Batch? pending;
         private Thread? thread;
+        private bool stopping;
 
         // Called under the allocator lock. Report an affinity failure before accepting a batch.
         internal void Start()
         {
             if (thread != null) { return; }
             var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            var jobs = new BlockingCollection<Batch>();
+            var signal = new SemaphoreSlim(0, 1);
+            stopping = false;
             var worker = new Thread(() =>
             {
                 try { Core.Bind(); }
                 catch (Exception error) { ready.SetException(error); return; }
                 onComputeWorker = true;
                 ready.SetResult();
-                foreach (Batch job in jobs.GetConsumingEnumerable()) { job.Execute(); }
-            }) { IsBackground = true, Name = $"EP compute (core {Core.Id})" };
+                while (true)
+                {
+                    signal.Wait();
+                    Batch? batch = Interlocked.Exchange(ref pending, null);
+                    if (Volatile.Read(ref stopping)) { return; }
+                    batch?.Execute();
+                }
+            })
+            {
+                IsBackground = true,
+                Name = $"EP compute (core {Core.Id})"
+            };
             try
             {
                 worker.UnsafeStart();
                 ready.Task.GetAwaiter().GetResult();
             }
-            catch { jobs.Dispose(); throw; }
-            queue = jobs;
+            catch
+            {
+                Volatile.Write(ref stopping, true);
+                signal.Release();
+                if (worker.IsAlive) { worker.Join(); }
+                signal.Dispose();
+                throw;
+            }
+            wake = signal;
             thread = worker;
         }
 
-        internal void Enqueue(Batch batch) => queue!.Add(batch);
+        internal void Enqueue(Batch batch)
+        {
+            // The owner submits batches synchronously. By the next submission, any unread
+            // notification belongs to a completed batch that this lane never joined.
+            if (Interlocked.Exchange(ref pending, batch) == null) { wake!.Release(); }
+        }
 
         internal void Stop()
         {
             if (thread == null) { return; }
-            queue!.CompleteAdding();
+            Volatile.Write(ref stopping, true);
+            if (wake!.CurrentCount == 0) { wake.Release(); }
             thread.Join();
-            queue.Dispose();
+            wake.Dispose();
         }
     }
 
     private sealed class Batch(int start, int end, int workers, Action<int> action, CancellationToken token, ParallelPatchExecutor patches)
     {
-        private int remaining = workers;
+        private const int Finished = -1;
+        private int participants;
         private readonly TaskCompletionSource completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly ExecutionContext? context = ExecutionContext.Capture();
         private readonly int chunk = (int)Math.Clamp(((long)end - start) / (workers * 8L), 1, 64);
         private long next = start;
         private List<Exception>? failures;
 
+        internal bool IsFinished => Volatile.Read(ref participants) == Finished;
+
         internal void Execute()
         {
+            // Publish participation before taking work. A worker notified after all chunks
+            // were claimed can leave without making the caller wait for it.
+            int count = Volatile.Read(ref participants);
+            while (true)
+            {
+                if (count == Finished || Volatile.Read(ref next) >= end) { return; }
+                int observed = Interlocked.CompareExchange(ref participants, count + 1, count);
+                if (observed == count) { break; }
+                count = observed;
+            }
+
             try
             {
                 if (context == null) { Run(); }
-                else { ExecutionContext.Run(context, static b => ((Batch)b!).Run(), this); }
+                else { ExecutionContext.Run(context, static state => ((Batch)state!).Run(), this); }
             }
             catch (Exception error)
             {
@@ -75,7 +114,20 @@ internal sealed class CoreWorkers : IDisposable
             }
             finally
             {
-                if (Interlocked.Decrement(ref remaining) == 0) { completed.SetResult(); }
+                // Every participant leaves after work is exhausted, canceled, or failed.
+                // Close registration atomically when the last one leaves.
+                count = Volatile.Read(ref participants);
+                while (true)
+                {
+                    int remaining = count == 1 ? Finished : count - 1;
+                    int observed = Interlocked.CompareExchange(ref participants, remaining, count);
+                    if (observed == count)
+                    {
+                        if (remaining == Finished) { completed.SetResult(); }
+                        break;
+                    }
+                    count = observed;
+                }
             }
         }
 
@@ -93,13 +145,19 @@ internal sealed class CoreWorkers : IDisposable
 
         internal void Wait()
         {
-            completed.Task.GetAwaiter().GetResult();
+            bool interrupted = false;
+            while (!completed.Task.IsCompleted)
+            {
+                try { completed.Task.GetAwaiter().GetResult(); }
+                catch (ThreadInterruptedException) { interrupted = true; }
+            }
             if (failures != null && !(token.IsCancellationRequested &&
                 failures.All(e => e is OperationCanceledException canceled && canceled.CancellationToken == token)))
             {
                 throw new AggregateException(failures);
             }
             token.ThrowIfCancellationRequested();
+            if (interrupted) { throw new ThreadInterruptedException(); }
         }
     }
 
@@ -194,7 +252,10 @@ internal sealed class CoreWorkers : IDisposable
             int count = (int)Math.Min((long)end - start, computeLanes.Length);
             for (int i = 0; i < count; i++) { computeLanes[i].Start(); }
             batch = new Batch(start, end, count, action, token, patches);
-            for (int i = 0; i < count; i++) { computeLanes[i].Enqueue(batch); }
+            for (int i = 0; i < count && !batch.IsFinished; i++)
+            {
+                computeLanes[i].Enqueue(batch);
+            }
         }
         batch.Wait();
     }
