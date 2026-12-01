@@ -3324,6 +3324,7 @@ namespace Barotrauma
             // Cached along with the radius it was calculated for, because different target params can use different radii.
             int groupSize = 0;
             float? groupSizeRadius = null;
+            Dictionary<AITarget, int> friendlyTargetCounts = null, swarmTargetCounts = null;
             bool isCharacterInside = Character.CurrentHull != null;
             bool tryToGetInside =
                 Character.AnimController.CanEnterSubmarine == CanEnterSubmarine.True ||
@@ -3586,19 +3587,10 @@ namespace Barotrauma
                                 }
                                 break;
                         }
-                        if (targetItem.HasTag(Tags.GuardianShelter))
+                        // A guardian pod is occupied if any other friendly character is targeting it.
+                        if (targetItem.HasTag(Tags.GuardianShelter) && FriendlyTargetCount(aiTarget) > 0)
                         {
-                            // Ignore guardian pods completely, if they are targeted by someone else (is or will be occupied).  
-                            bool ignore = false;
-                            foreach (Character otherCharacter in Character.CharacterList)
-                            {
-                                if (otherCharacter == Character) { continue; }
-                                if (otherCharacter.AIController?.SelectedAiTarget != aiTarget) { continue; }
-                                if (!Character.IsFriendly(otherCharacter)) { continue; }
-                                ignore = true;
-                                break;
-                            }
-                            if (ignore) { continue; }
+                            continue;
                         }
                     }
                     matchingTargetParams = targetParams;
@@ -3762,27 +3754,17 @@ namespace Barotrauma
                 if (valueModifier == 0.0f) { continue; }
                 if (matchingTargetParams.Tag != Tags.Decoy)
                 {
-                    if (SwarmBehavior != null && SwarmBehavior.Members.Any())
+                    int attackers;
+                    if (SwarmBehavior?.Members is { Count: > 0 } members)
                     {
-                        // Halve the priority for each swarm mate targeting the same target -> reduces stacking
-                        foreach (AICharacter otherCharacter in SwarmBehavior.Members)
-                        {
-                            if (otherCharacter == Character) { continue; }
-                            if (otherCharacter.AIController?.SelectedAiTarget != aiTarget) { continue; }
-                            valueModifier /= 2;
-                        }
+                        swarmTargetCounts ??= CountTargets(members, requireFriendly: false);
+                        attackers = swarmTargetCounts.GetValueOrDefault(aiTarget);
                     }
                     else
                     {
-                        // The same as above, but using all the friendly characters in the level.
-                        foreach (Character otherCharacter in Character.CharacterList)
-                        {
-                            if (otherCharacter == Character) { continue; }
-                            if (otherCharacter.AIController?.SelectedAiTarget != aiTarget) { continue; }
-                            if (!Character.IsFriendly(otherCharacter)) { continue; }
-                            valueModifier /= 2;
-                        }
+                        attackers = FriendlyTargetCount(aiTarget);
                     }
+                    for (int i = 0; i < attackers; i++) { valueModifier /= 2; }
                 }
                 #endregion
                 
@@ -4034,6 +4016,24 @@ namespace Barotrauma
                 UpdateWallTarget(requiredHoleCount);
             }
             updateTargetsTimer = updateTargetsInterval * Rand.Range(0.75f, 1.25f);
+
+            int FriendlyTargetCount(AITarget target)
+            {
+                friendlyTargetCounts ??= CountTargets(Character.CharacterList, requireFriendly: true);
+                return friendlyTargetCounts.GetValueOrDefault(target);
+            }
+
+            Dictionary<AITarget, int> CountTargets(IEnumerable<Character> characters, bool requireFriendly)
+            {
+                var counts = new Dictionary<AITarget, int>();
+                foreach (Character other in characters)
+                {
+                    if (other == Character || other.AIController?.SelectedAiTarget is not { } target) { continue; }
+                    if (requireFriendly && !Character.IsFriendly(other)) { continue; }
+                    counts[target] = counts.GetValueOrDefault(target) + 1;
+                }
+                return counts;
+            }
         }
 
         class WallTarget
