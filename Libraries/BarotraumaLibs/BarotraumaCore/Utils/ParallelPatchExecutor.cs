@@ -17,10 +17,19 @@ internal sealed class ParallelPatchExecutor : IDisposable
     private bool hasPending;
     private bool waiting;
     private readonly object gate = new();
-    private Thread? thread;
+    private readonly Thread thread;
     private bool closed;
 
-    internal ParallelPatchExecutor(CoreWorkers workers) => this.workers = workers;
+    internal ParallelPatchExecutor(CoreWorkers workers)
+    {
+        this.workers = workers;
+        thread = new Thread(Run)
+        {
+            Name = "EP Harmony patches",
+            IsBackground = true
+        };
+        thread.UnsafeStart();
+    }
 
     private sealed class Request
     {
@@ -105,7 +114,6 @@ internal sealed class ParallelPatchExecutor : IDisposable
             lock (gate)
             {
                 ObjectDisposedException.ThrowIf(closed, this);
-                thread ??= Start();
                 requests.Enqueue(request);
                 Volatile.Write(ref hasPending, true);
                 if (waiting) { Monitor.Pulse(gate); }
@@ -141,31 +149,27 @@ internal sealed class ParallelPatchExecutor : IDisposable
         }
     }
 
-    private Thread Start()
+    private void Run()
     {
-        var worker = new Thread(() =>
+        // The manager creates the thread on the main thread. Reserve its core only
+        // if a parallel update actually dispatches a patch.
+        if (Take() is not { } first) { return; }
+        Action release;
+        try { release = workers.EnterDedicated(); }
+        catch (Exception error)
         {
-            Action release;
-            try { release = workers.EnterDedicated(); }
-            catch (Exception error)
-            {
-                while (Take() is { } request) { request.Complete(error); }
-                return;
-            }
-            try
-            {
-                OnExecutor = true;
-                var clean = ExecutionContext.Capture()!;
-                while (Take() is { } request) { request.Run(clean); }
-            }
-            finally { release(); }
-        })
+            first.Complete(error);
+            while (Take() is { } request) { request.Complete(error); }
+            return;
+        }
+        try
         {
-            Name = "EP Harmony patches",
-            IsBackground = true
-        };
-        worker.UnsafeStart();
-        return worker;
+            OnExecutor = true;
+            var clean = ExecutionContext.Capture()!;
+            first.Run(clean);
+            while (Take() is { } request) { request.Run(clean); }
+        }
+        finally { release(); }
     }
 
     public void Dispose()
@@ -175,6 +179,6 @@ internal sealed class ParallelPatchExecutor : IDisposable
             Volatile.Write(ref closed, true);
             Monitor.Pulse(gate);
         }
-        thread?.Join();
+        thread.Join();
     }
 }

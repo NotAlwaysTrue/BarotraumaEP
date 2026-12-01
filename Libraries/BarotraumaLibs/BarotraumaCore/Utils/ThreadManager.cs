@@ -10,6 +10,7 @@ namespace Barotrauma;
 public sealed class ThreadManager : IDisposable
 {
     [ThreadStatic] private static bool executingRuntimeParallelWork;
+    private static readonly object initializationGate = new();
     private static ThreadManager? current;
     public static ThreadManager? Current => Volatile.Read(ref current);
     public static ThreadManager Instance => Current ?? throw new InvalidOperationException("ThreadManager is not initialized.");
@@ -40,21 +41,29 @@ public sealed class ThreadManager : IDisposable
 
     public static ThreadManager Initialize(string[] args)
     {
-        var manager = new ThreadManager(args);
-        if (Interlocked.CompareExchange(ref current, manager, null) != null)
+        lock (initializationGate)
         {
-            manager.Dispose();
-            throw new InvalidOperationException("ThreadManager is already initialized.");
+            if (Current != null)
+            {
+                throw new InvalidOperationException("ThreadManager is already initialized.");
+            }
+            var manager = new ThreadManager(args);
+            Volatile.Write(ref current, manager);
+            return manager;
         }
-        return manager;
     }
 
-    public WorkScope CreateScope(string name)
+    public WorkScope CreateScope(string name) => CreateScope(name, MainThread);
+
+    /// <summary>Allows the specified thread and the main thread to submit requests for this scope.</summary>
+    public WorkScope CreateScope(string name, Thread requestThread)
     {
+        ArgumentNullException.ThrowIfNull(requestThread);
+        if (requestThread != MainThread) { EnsureMainThread(); }
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(stopping, this);
-            var scope = new WorkScope(name, this);
+            var scope = new WorkScope(name, this, requestThread);
             scopes.Add(scope);
             return scope;
         }
@@ -63,6 +72,7 @@ public sealed class ThreadManager : IDisposable
     public WorkScope StartScopedThread(string name, Action<CancellationToken> action, bool background = true)
     {
         EnsureMainThread();
+        EnsureOutsideParallelWork();
         var scope = CreateScope(name);
         try
         {
@@ -122,7 +132,7 @@ public sealed class ThreadManager : IDisposable
         }
 
         // The main thread waits for every iteration before it can process its queue again.
-        if (CoreWorkers.IsComputeWorker || executingRuntimeParallelWork)
+        if (IsParallelWork)
         {
             throw new InvalidOperationException("Parallel work cannot synchronously invoke the main thread. Use TryPostToMainThread instead.");
         }
@@ -174,6 +184,7 @@ public sealed class ThreadManager : IDisposable
     public void Shutdown(Action? pumpServices = null)
     {
         EnsureMainThread();
+        EnsureOutsideParallelWork();
         WorkScope[] activeScopes;
         lock (gate)
         {
@@ -233,6 +244,17 @@ public sealed class ThreadManager : IDisposable
         }
     }
 
+    private static bool IsParallelWork => CoreWorkers.IsComputeWorker || executingRuntimeParallelWork ||
+        ParallelPatchExecutor.Caller != null || ParallelPatchExecutor.OnExecutor;
+
+    private static void EnsureOutsideParallelWork()
+    {
+        if (IsParallelWork)
+        {
+            throw new InvalidOperationException("Parallel work cannot submit scheduler requests or wait for a scope to stop.");
+        }
+    }
+
     public static bool ShouldDispatchParallelPatch => ParallelPatchExecutor.Caller != null;
 
     // Also used by long-lived calculation threads that perform work outside RunParallel.
@@ -268,7 +290,7 @@ public sealed class ThreadManager : IDisposable
         private readonly CancellationTokenSource stop = new CancellationTokenSource();
         private readonly Dictionary<Task, Task> tasks = new();
         private readonly ThreadManager? manager;
-        private readonly Thread ownerThread;
+        private readonly Thread requestThread;
         private Task? stopCompletion;
         private int finalized;
 
@@ -276,19 +298,31 @@ public sealed class ThreadManager : IDisposable
         public CancellationToken Stopping { get; }
 
         // Standalone scheduler callers can own a scope without bootstrapping a game process.
-        public WorkScope(string name) : this(name, null) { }
+        public WorkScope(string name) : this(name, null, Current?.MainThread ?? Thread.CurrentThread) { }
 
-        internal WorkScope(string name, ThreadManager? manager)
+        internal WorkScope(string name, ThreadManager? manager, Thread requestThread)
         {
             Name = name;
             this.manager = manager;
-            ownerThread = manager?.MainThread ?? Current?.MainThread ?? Thread.CurrentThread;
+            this.requestThread = requestThread;
             Stopping = stop.Token;
+        }
+
+        private void EnsureRequestThread()
+        {
+            var caller = Thread.CurrentThread;
+            if (caller != requestThread && caller != (manager ?? Current)?.MainThread)
+            {
+                throw new InvalidOperationException("Scheduler requests must come from the main thread or the scope's designated thread.");
+            }
+            EnsureOutsideParallelWork();
         }
 
         public Thread StartThread(string name, Action<CancellationToken> action, bool background = true)
         {
-            EnsureMainThread(manager?.MainThread ?? Current?.MainThread ?? ownerThread);
+            EnsureRequestThread();
+            ArgumentNullException.ThrowIfNull(action);
+            ExecutionContext? context = ExecutionContext.Capture();
             lock (gate)
             {
                 ObjectDisposedException.ThrowIf(stopCompletion != null, this);
@@ -302,7 +336,8 @@ public sealed class ThreadManager : IDisposable
                         try { release = manager?.workers.EnterDedicated(); }
                         catch (Exception error) { ready.SetException(error); return; }
                         ready.SetResult();
-                        action(Stopping);
+                        if (context == null) { action(Stopping); }
+                        else { ExecutionContext.Run(context, _ => action(Stopping), null); }
                     }
                     catch (OperationCanceledException) when (Stopping.IsCancellationRequested)
                     {
@@ -310,14 +345,16 @@ public sealed class ThreadManager : IDisposable
                     }
                     finally
                     {
-                        release?.Invoke();
-                        exited.SetResult();
+                        try { release?.Invoke(); }
+                        finally { exited.SetResult(); }
                     }
                 })
                 { Name = name, IsBackground = background };
 
                 // Shutdown takes this same lock before collecting the work it must wait for.
-                thread.Start();
+                // Enter the caller's context only after publishing readiness. AsyncLocal
+                // callbacks can synchronously call back into the requesting thread.
+                thread.UnsafeStart();
                 TrackLocked(exited.Task, exited.Task);
                 ready.Task.GetAwaiter().GetResult();
                 return thread;
@@ -363,35 +400,32 @@ public sealed class ThreadManager : IDisposable
 
         public void RunParallel(string name, int start, int end, Action<int> action)
         {
+            // Harmony is a designated executor. A patch can reenter a parallel entry point
+            // while its batch is waiting for the patch, so run those iterations inline.
             bool onPatchExecutor = ParallelPatchExecutor.OnExecutor;
             if (!onPatchExecutor)
             {
-                EnsureMainThread(manager?.MainThread ?? Current?.MainThread ?? ownerThread);
+                EnsureRequestThread();
             }
             ArgumentNullException.ThrowIfNull(action);
             var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             Schedule(name, () => completion.Task);
             try
             {
-                if (onPatchExecutor)
+                var executor = (manager ?? Current)?.patches;
+                if (manager is null && !onPatchExecutor)
+                {
+                    var options = new ParallelOptions { CancellationToken = Stopping };
+                    Parallel.For(start, end, options, index => ExecuteRuntimeIteration(index, executor));
+                }
+                else if (onPatchExecutor || !manager!.workers.TryRun(start, end, action, Stopping, manager.patches))
                 {
                     Stopping.ThrowIfCancellationRequested();
                     for (int i = start; i < end; i++)
                     {
                         Stopping.ThrowIfCancellationRequested();
-                        action(i);
+                        ExecuteRuntimeIteration(i, executor);
                     }
-                    return;
-                }
-                if (manager is not null)
-                {
-                    manager.workers.Run(start, end, action, Stopping, manager.patches);
-                }
-                else
-                {
-                    var executor = (manager ?? Current)?.patches;
-                    var options = new ParallelOptions { CancellationToken = Stopping };
-                    Parallel.For(start, end, options, index => ExecuteRuntimeIteration(index, executor));
                 }
             }
             finally
@@ -472,6 +506,7 @@ public sealed class ThreadManager : IDisposable
 
         public void Dispose()
         {
+            EnsureOutsideParallelWork();
             RequestStop();
             FinishStop(null);
         }
