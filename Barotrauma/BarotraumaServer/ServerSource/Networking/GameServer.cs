@@ -316,6 +316,7 @@ namespace Barotrauma.Networking
             newClient.AccountInfo = connection.AccountInfo;
             newClient.Language = connection.Language;
             connectedClients.Add(newClient);
+            Character.InvalidatePlayerPositions();
 
             var previousPlayer = previousPlayers.Find(p => p.MatchesClient(newClient));
             if (previousPlayer != null)
@@ -3804,6 +3805,7 @@ namespace Barotrauma.Networking
 
             client.Dispose();
             connectedClients.Remove(client);
+            Character.InvalidatePlayerPositions();
             serverPeer.Disconnect(client.Connection, peerDisconnectPacket);
 
             KarmaManager.OnClientDisconnected(client);

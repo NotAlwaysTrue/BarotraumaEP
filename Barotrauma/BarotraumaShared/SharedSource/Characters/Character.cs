@@ -111,6 +111,7 @@ namespace Barotrauma
             {
                 if (value == disabledByEvent) { return; }
                 disabledByEvent = value;
+                if (IsRemotePlayer) { playerPositionsDirty = true; }
                 if (disabledByEvent)
                 {
                     Enabled = false;
@@ -163,7 +164,6 @@ namespace Barotrauma
         /// <summary>
         /// Is the character controlled by another human player (should always be false in single player)
         /// </summary>
-#if SERVER
         public bool IsRemotePlayer
         {
             get => isRemotePlayer;
@@ -172,15 +172,17 @@ namespace Barotrauma
                 if (value == isRemotePlayer) { return; }
                 isRemotePlayer = value;
                 // A plugin or a character update can transfer control during this pass.
-                useRemotePlayerList = false;
+                playerPositionsDirty = true;
             }
         }
         private bool isRemotePlayer;
-        private static readonly List<Character> remotePlayers = new();
-        private static bool useRemotePlayerList;
-#else
-        public bool IsRemotePlayer { get; set; }
-#endif
+
+        [ThreadStatic] private static PlayerPositionIndex playerPositions;
+        [ThreadStatic] private static bool inCharacterUpdate;
+        [ThreadStatic] private static bool usePositionSnapshot;
+        [ThreadStatic] private static bool playerPositionsDirty;
+
+        internal static void InvalidatePlayerPositions() => playerPositionsDirty = true;
 
         public bool IsLocalPlayer => Controlled == this;
         
@@ -1886,6 +1888,7 @@ namespace Barotrauma
             DisableCreatureSaving = prefab.ConfigElement.GetAttributeBool(nameof(DisableCreatureSaving), false);
 
             CharacterList.Add(this);
+            if (IsRemotePlayer) { playerPositionsDirty = true; }
 
             Enabled = GameMain.NetworkMember == null;
 
@@ -3701,24 +3704,21 @@ namespace Barotrauma
 
         public static void UpdateAll(float deltaTime, Camera cam)
         {
-#if SERVER
             try
             {
-                foreach (Character character in CharacterList)
-                {
-                    if (character.IsRemotePlayer) { remotePlayers.Add(character); }
-                }
-                useRemotePlayerList = true;
+                inCharacterUpdate = true;
+                playerPositionsDirty = true;
+                // Native distance culling precedes character actions. Plugin callbacks can
+                // change observers even from inside a property getter or an Enabled setter.
+                usePositionSnapshot = !Plugins.PluginLoader.LoadedPlugins.Any();
                 UpdateCharacters(deltaTime, cam);
             }
             finally
             {
-                useRemotePlayerList = false;
-                remotePlayers.Clear();
+                inCharacterUpdate = false;
+                usePositionSnapshot = false;
+                playerPositions?.Clear();
             }
-#else
-            UpdateCharacters(deltaTime, cam);
-#endif
         }
 
         private static void UpdateCharacters(float deltaTime, Camera cam)
@@ -3784,6 +3784,10 @@ namespace Barotrauma
                 }
             }
 
+            // Character.Update may move a different player, switch their periscope, or
+            // kill them and thereby change SpectatePos before the next distance query.
+            if (usePositionSnapshot) { playerPositionsDirty = true; }
+            usePositionSnapshot = false;
             foreach (Character character in CharacterList)
             {
                 Debug.Assert(character is { Removed: false });
@@ -4211,39 +4215,28 @@ namespace Barotrauma
         /// </summary>
         protected float GetDistanceSqrToClosestPlayer()
         {
-            float distSqr = float.MaxValue;
-#if SERVER
-            var candidates = useRemotePlayerList ? remotePlayers : CharacterList;
-#else
-            var candidates = CharacterList;
+            var position = WorldPosition;
+            float best = float.MaxValue;
+#if CLIENT
+            if (this == Controlled) { return 0; }
+            best = Vector2.DistanceSquared(GameMain.GameScreen.Cam.Position, position);
+            if (controlled != null) { best = Math.Min(best, Vector2.DistanceSquared(controlled.WorldPosition, position)); }
 #endif
-            foreach (Character otherCharacter in candidates)
+            if (inCharacterUpdate)
             {
-                if (otherCharacter == this || !otherCharacter.IsRemotePlayer) { continue; }
-                distSqr = Math.Min(distSqr, Vector2.DistanceSquared(otherCharacter.WorldPosition, WorldPosition));
-                if (otherCharacter.ViewTarget != null)
+                if (playerPositionsDirty)
                 {
-                    distSqr = Math.Min(distSqr, Vector2.DistanceSquared(otherCharacter.ViewTarget.WorldPosition, WorldPosition));
+                    playerPositions ??= new PlayerPositionIndex();
+                    playerPositions.Capture(usePositionSnapshot);
+                    playerPositionsDirty = false;
                 }
+                return usePositionSnapshot
+                    ? playerPositions.NearestSquared(position, this, best)
+                    : playerPositions.LiveNearestSquared(position, this, best);
             }
-#if SERVER
-            for (int i = 0; i < GameMain.Server.ConnectedClients.Count; i++)
-            {
-                var spectatePos = GameMain.Server.ConnectedClients[i].SpectatePos;
-                if (spectatePos != null)
-                {
-                    distSqr = Math.Min(distSqr, Vector2.DistanceSquared(spectatePos.Value, WorldPosition));
-                }
-            }
-#else
-            if (this == Controlled) { return 0.0f; }
-            if (controlled != null)
-            {
-                distSqr = Math.Min(distSqr, Vector2.DistanceSquared(Controlled.WorldPosition, WorldPosition));
-            }
-            distSqr = Math.Min(distSqr, Vector2.DistanceSquared(GameMain.GameScreen.Cam.Position, WorldPosition));
-#endif
-            return distSqr;
+
+            // A standalone update or plugin query has no shared update snapshot.
+            return PlayerPositionIndex.UnbatchedNearestSquared(position, this, best);
         }
 
         public float GetDistanceToClosestLimb(Vector2 simPos)
@@ -5634,6 +5627,9 @@ namespace Barotrauma
             //it's important that we set isDead before executing the status effects,
             //otherwise a statuseffect might kill the character "again" and trigger a loop that crashes the game
             isDead = true;
+#if SERVER
+            InvalidatePlayerPositions();
+#endif
             ApplyStatusEffects(ActionType.OnDeath, 1.0f);
 
 #if CLIENT
@@ -5766,6 +5762,9 @@ namespace Barotrauma
             }
             Oxygen = 100.0f;
             isDead = false;
+#if SERVER
+            InvalidatePlayerPositions();
+#endif
 
             if (info != null)
             {
@@ -5833,6 +5832,7 @@ namespace Barotrauma
 #endif
 
             CharacterList.Remove(this);
+            if (IsRemotePlayer) { playerPositionsDirty = true; }
 
             foreach (var attachedProjectile in AttachedProjectiles.ToList())
             {
