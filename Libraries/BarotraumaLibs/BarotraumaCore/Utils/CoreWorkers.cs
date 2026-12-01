@@ -168,6 +168,7 @@ internal sealed class CoreWorkers : IDisposable
     private readonly Lane[] dedicatedLanes;
     private readonly bool hybrid;
     private Lane[] computeLanes;
+    private int runningBatch;
     private sealed class DedicatedThread(int id, Lane lane)
     {
         internal readonly int Id = id;
@@ -242,22 +243,33 @@ internal sealed class CoreWorkers : IDisposable
         if (!hybrid) { computeLanes = lanes.Where(l => l == lanes[0] || l.Dedicated == 0).ToArray(); }
     }
 
-    internal void Run(int start, int end, Action<int> action, CancellationToken token, ParallelPatchExecutor patches)
+    internal bool TryRun(int start, int end, Action<int> action, CancellationToken token, ParallelPatchExecutor patches)
     {
         token.ThrowIfCancellationRequested();
-        if (start >= end) { return; }
-        Batch batch;
-        lock (gate)
+        if (start >= end) { return true; }
+        // The lane handoffs belong to one batch at a time. Another authorized caller
+        // can run its iterations inline without waiting for the active batch.
+        if (Interlocked.CompareExchange(ref runningBatch, 1, 0) != 0) { return false; }
+        try
         {
-            int count = (int)Math.Min((long)end - start, computeLanes.Length);
-            for (int i = 0; i < count; i++) { computeLanes[i].Start(); }
-            batch = new Batch(start, end, count, action, token, patches);
-            for (int i = 0; i < count && !batch.IsFinished; i++)
+            Batch batch;
+            lock (gate)
             {
-                computeLanes[i].Enqueue(batch);
+                int count = (int)Math.Min((long)end - start, computeLanes.Length);
+                for (int i = 0; i < count; i++) { computeLanes[i].Start(); }
+                batch = new Batch(start, end, count, action, token, patches);
+                for (int i = 0; i < count && !batch.IsFinished; i++)
+                {
+                    computeLanes[i].Enqueue(batch);
+                }
             }
+            batch.Wait();
+            return true;
         }
-        batch.Wait();
+        finally
+        {
+            Volatile.Write(ref runningBatch, 0);
+        }
     }
 
     public void Dispose()
