@@ -4321,6 +4321,7 @@ namespace Barotrauma
         private void FadeMemories(float deltaTime)
         {
             removals.Clear();
+            HashSet<AITarget> unverified = null;
             foreach (var kvp in targetMemories)
             {
                 var target = kvp.Key;
@@ -4339,10 +4340,19 @@ namespace Barotrauma
                 }
                 memory.Priority -= fadeTime * deltaTime;
                 // Remove targets that have no priority or have been removed
-                if (memory.Priority <= 1 || target.Entity == null || target.Entity.Removed || !AITarget.List.Contains(target))
+                if (memory.Priority <= 1 || target.Entity == null || target.Entity.Removed)
                 {
                     removals.Add(target);
                 }
+                else if (!target.HasKnownListPosition)
+                {
+                    (unverified ??= new HashSet<AITarget>()).Add(target);
+                }
+            }
+            if (unverified != null)
+            {
+                AITarget.ExcludeListedTargets(unverified);
+                removals.AddRange(unverified);
             }
             removals.ForEach(r => targetMemories.Remove(r));
         }

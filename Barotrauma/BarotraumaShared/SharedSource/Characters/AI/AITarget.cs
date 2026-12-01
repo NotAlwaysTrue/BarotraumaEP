@@ -9,6 +9,22 @@ namespace Barotrauma
     {
         public static List<AITarget> List = new List<AITarget>();
 
+        private int listIndex;
+        internal bool HasKnownListPosition =>
+            (uint)listIndex < (uint)List.Count && ReferenceEquals(List[listIndex], this);
+
+        // The public list can also be reordered, replaced or edited by plugins.
+        // Repair hints for all enemies in one pass and leave only missing targets in the set.
+        internal static void ExcludeListedTargets(HashSet<AITarget> candidates)
+        {
+            for (int i = 0; i < List.Count; i++)
+            {
+                if (List[i] is not { } target) { continue; }
+                target.listIndex = i;
+                candidates.Remove(target);
+            }
+        }
+
         private Entity entity;
         public Entity Entity
         {
@@ -235,6 +251,12 @@ namespace Barotrauma
         public AITarget(Entity e)
         {
             entity = e;
+            AddToList();
+        }
+
+        internal void AddToList()
+        {
+            listIndex = List.Count;
             List.Add(this);
         }
 

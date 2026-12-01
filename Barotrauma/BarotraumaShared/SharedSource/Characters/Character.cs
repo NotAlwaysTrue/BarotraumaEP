@@ -121,7 +121,7 @@ namespace Barotrauma
                 else
                 {
                     if (!CharacterList.Contains(this)) { CharacterList.Add(this); }
-                    if (AiTarget != null && !AITarget.List.Contains(AiTarget)) { AITarget.List.Add(AiTarget); }
+                    if (AiTarget != null && !AITarget.List.Contains(AiTarget)) { AiTarget.AddToList(); }
                 }
                 if (Inventory != null)
                 {
