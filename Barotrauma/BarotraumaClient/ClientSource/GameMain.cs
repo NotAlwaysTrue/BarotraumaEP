@@ -40,6 +40,9 @@ namespace Barotrauma
 
         private static Stopwatch performanceCounterTimer;
         private static int updateCount = 0;
+        private GameplaySimulation gameplaySimulation;
+        private Exception gameplaySimulationFailure;
+        internal static bool HasGameplaySimulation => Instance?.gameplaySimulation != null;
         public static int CurrentUpdateRate
         {
             get; private set;
@@ -92,6 +95,7 @@ namespace Barotrauma
             set
             {
                 if (gameSession == value) { return; }
+                StopGameplaySimulation();
                 if (gameSession?.GameMode != null && gameSession.GameMode != value?.GameMode)
                 {
                     gameSession.GameMode.Remove();
@@ -485,9 +489,42 @@ namespace Barotrauma
         internal void StopBackgroundWork()
         {
             IsExiting = true;
+            StopGameplaySimulation();
             StopInitialLoading();
             TextureLoader.CancelAll();
             ThreadManager.Current?.Shutdown();
+        }
+
+        internal static void StopGameplaySimulation()
+        {
+            if (Instance is not { gameplaySimulation: { } simulation } game) { return; }
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                throw new InvalidOperationException("A client world transition must be dispatched to the main thread.");
+            }
+            game.gameplaySimulation = null;
+            simulation.Dispose();
+            updateCount += simulation.TakeCompletedSteps();
+        }
+
+        internal static bool DeferGameplayTransition(Action transition)
+        {
+            if (!HasGameplaySimulation && !ThreadManager.IsClientSimulationThread) { return false; }
+            return ThreadManager.Instance.TryPostToMainThread(() =>
+            {
+                StopGameplaySimulation();
+                transition();
+            });
+        }
+
+        internal static bool TryQueueGameplayCommand(Action command)
+        {
+            if (Thread.CurrentThread != MainThread || Instance?.gameplaySimulation is not { } simulation)
+            {
+                return false;
+            }
+            simulation.PostCommand(command);
+            return true;
         }
 
         private void Load(CancellationToken stopping)
@@ -723,8 +760,14 @@ namespace Barotrauma
             }
 
             CrossThread.ProcessTasks();
+            if (gameplaySimulationFailure is { } failure)
+            {
+                StopGameplaySimulation();
+                throw new InvalidOperationException("The client simulation step failed.", failure);
+            }
 
             PlayerInput.UpdateVariable();
+            gameplaySimulation?.SupplyInput(PlayerInput.ReadPlatformSample());
 
             if (SoundManager != null)
             {
@@ -738,12 +781,16 @@ namespace Barotrauma
                 }
             }
 
+            bool captureGameplayFrame = false;
             while (Timing.Accumulator >= Timing.Step)
             {
-                Timing.TotalTime += Timing.Step;
-                if (!Paused)
+                if (gameplaySimulation == null)
                 {
-                    Timing.TotalTimeUnpaused += Timing.Step;
+                    Timing.TotalTime += Timing.Step;
+                    if (!Paused)
+                    {
+                        Timing.TotalTimeUnpaused += Timing.Step;
+                    }
                 }
                 Stopwatch sw = new Stopwatch();
                 sw.Start();
@@ -837,6 +884,7 @@ namespace Barotrauma
                 {
                     if (ConnectCommand.TryUnwrap(out var connectCommand))
                     {
+                        StopGameplaySimulation();
                         DebugConsole.NewMessage($"Processing connect command: {connectCommand}...", Color.Lime);
                         if (Client != null)
                         {
@@ -876,7 +924,14 @@ namespace Barotrauma
                         ConnectCommand = Option<ConnectCommand>.None();
                     }
 
-                    SoundPlayer.Update((float)Timing.Step);
+                    if (gameplaySimulation != null)
+                    {
+                        GameScreen.UpdateWorldAudio((float)Timing.Step);
+                    }
+                    else
+                    {
+                        SoundPlayer.Update((float)Timing.Step);
+                    }
 
                     if ((PlayerInput.KeyDown(Keys.LeftControl) || PlayerInput.KeyDown(Keys.RightControl))
                         && (PlayerInput.KeyDown(Keys.LeftShift) || PlayerInput.KeyDown(Keys.RightShift))
@@ -984,6 +1039,7 @@ namespace Barotrauma
                     if (GameSession?.GameMode != null && GameSession.GameMode.Paused)
                     {
                         Paused = true;
+                        StopGameplaySimulation();
                         GameSession.GameMode.UpdateWhilePaused((float)Timing.Step);
                     }
 
@@ -996,6 +1052,14 @@ namespace Barotrauma
                         Paused = true;
                     }
 #endif
+
+                    bool runIndependentWorld = !Paused && Screen.Selected == GameScreen &&
+                        NetworkMember == null && GameSession?.IsRunning == true &&
+                        !CoroutineManager.IsCoroutineRunning("LevelTransition");
+                    if (!runIndependentWorld)
+                    {
+                        StopGameplaySimulation();
+                    }
 
                     Screen.Selected.AddToGUIUpdateList();
 
@@ -1011,7 +1075,19 @@ namespace Barotrauma
 
                     if (!Paused)
                     {
-                        Screen.Selected.Update(Timing.Step);
+                        if (runIndependentWorld && Screen.Selected == GameScreen)
+                        {
+                            if (gameplaySimulation == null)
+                            {
+                                GameScreen.CapturePresentation(new ClientSimulationTick(0, Stopwatch.GetTimestamp(), 0));
+                                gameplaySimulation = new GameplaySimulation(GameScreen, PlayerInput.ReadPlatformSample(),
+                                    error => gameplaySimulationFailure = error);
+                            }
+                        }
+                        else
+                        {
+                            Screen.Selected.Update(Timing.Step);
+                        }
                     }
                     else if (ObjectiveManager.ContentRunning && GameSession?.GameMode is TutorialMode tutorialMode)
                     {
@@ -1032,6 +1108,10 @@ namespace Barotrauma
 
                     Client?.Update((float)Timing.Step);
 
+                    if (gameplaySimulation != null)
+                    {
+                        GameScreen.UpdateWorldInterface((float)Timing.Step);
+                    }
                     GUI.Update((float)Timing.Step);
 
 #if DEBUG
@@ -1066,11 +1146,15 @@ namespace Barotrauma
 
                 Timing.Accumulator -= Timing.Step;
 
-                updateCount++;
+                updateCount += gameplaySimulation?.TakeCompletedSteps() ?? 1;
 
                 foreach (var hook in PluginData.GetHooks<PluginOnPostUpdateDelegate>())
                 {
                     hook((float)Timing.Step);
+                }
+                if (!loadingScreenOpen && HasLoaded && Screen.Selected == GameScreen)
+                {
+                    captureGameplayFrame = true;
                 }
                 sw.Stop();
                 PerformanceCounter.AddElapsedTicks("Update", sw.ElapsedTicks);
@@ -1080,6 +1164,17 @@ namespace Barotrauma
             if (!Paused) 
             { 
                 Timing.Alpha = Timing.Accumulator / Timing.Step;
+            }
+
+            // Keep the legacy update-side projection available to cursor and
+            // interaction code outside the render frame's captured poses.
+            if (gameplaySimulation == null && !loadingScreenOpen && HasLoaded && Screen.Selected == GameScreen)
+            {
+                GameScreen.RefreshGameplayProjection();
+                if (captureGameplayFrame)
+                {
+                    GameScreen.CapturePresentation();
+                }
             }
 
             if (performanceCounterTimer.ElapsedMilliseconds > 1000)
@@ -1204,6 +1299,7 @@ namespace Barotrauma
 
         public static void QuitToMainMenu(bool save)
         {
+            if (DeferGameplayTransition(() => QuitToMainMenu(save))) { return; }
             CreatureMetrics.Save();
             if (save)
             {
@@ -1255,6 +1351,7 @@ namespace Barotrauma
 
         public static void CleanUpReferencesToGameSession()
         {
+            StopGameplaySimulation();
             NetLobbyScreen?.Release();
             NetLobbyScreen = null;
             Reputation.OnAnyReputationValueChanged.ClearAll();
@@ -1324,6 +1421,7 @@ namespace Barotrauma
         static bool waitForKeyHit = true;
         public CoroutineHandle ShowLoading(IEnumerable<CoroutineStatus> loader, bool waitKeyHit = true)
         {
+            StopGameplaySimulation();
             waitForKeyHit = waitKeyHit;
             loadingScreenOpen = true;
             TitleScreen.LoadState = 0f;

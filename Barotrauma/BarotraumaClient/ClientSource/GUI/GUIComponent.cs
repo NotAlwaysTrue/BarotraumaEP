@@ -654,7 +654,7 @@ namespace Barotrauma
         {
             foreach (RectTransform child in RectTransform.Children)
             {
-                child.GUIComponent.DrawManually(spriteBatch, recursive, recursive);
+                child.GUIComponent?.DrawManually(spriteBatch, recursive, recursive);
             }
         }
 

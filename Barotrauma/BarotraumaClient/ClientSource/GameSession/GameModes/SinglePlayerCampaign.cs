@@ -592,6 +592,10 @@ namespace Barotrauma
 
         private void GameOver()
         {
+            if (GameMain.DeferGameplayTransition(() =>
+            {
+                if (!gameOver && ReferenceEquals(GameMain.GameSession?.Campaign, this)) { GameOver(); }
+            })) { return; }
             gameOver = true;
             GameMain.GameSession.EndRound("", transitionType: TransitionType.None);
             EnableRoundSummaryGameOverState();

@@ -90,8 +90,18 @@ namespace Barotrauma
         private static List<MapEntity> visibleEntities;
         public static IEnumerable<MapEntity> VisibleEntities
         {
-            get { return visibleEntities; }
+            get
+            {
+#if CLIENT
+                if (WorldRenderPoses.VisibleEntities is { } frame) { return frame; }
+#endif
+                return visibleEntities;
+            }
         }
+
+#if CLIENT
+        internal static IReadOnlyList<MapEntity> SimulationVisibleEntities => visibleEntities;
+#endif
 
         private SubmarineBody subBody;
 
@@ -306,10 +316,18 @@ namespace Barotrauma
         }
 
 
+        private Vector2 drawPosition;
+
         public new Vector2 DrawPosition
         {
-            get;
-            private set;
+            get
+            {
+#if CLIENT
+                if (WorldRenderPoses.TrySubmarinePosition(this, out Vector2 position)) { return position; }
+#endif
+                return drawPosition;
+            }
+            private set => drawPosition = value;
         }
 
         public override Vector2 SimPosition
@@ -776,6 +794,10 @@ namespace Barotrauma
                 Position;
             if (!interpolate) { prevPosition = Position; }
         }
+
+#if CLIENT
+        internal Vector2 PreviousDrawPosition => prevPosition;
+#endif
 
         //math/physics stuff ----------------------------------------------------
 

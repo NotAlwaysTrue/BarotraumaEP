@@ -4,6 +4,7 @@ using System;
 using Barotrauma.IO;
 using System.Linq;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Barotrauma
@@ -121,6 +122,24 @@ namespace Barotrauma
 
         partial void LoadTexture(ref Vector4 sourceVector, ref bool shouldReturn)
         {
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                // The sprite's rectangle and origin are needed by gameplay immediately.
+                // The graphics thread can load its texture when the sprite is drawn.
+                LazyLoad = true;
+                if (sourceVector.Z != 0.0f && sourceVector.W != 0.0f) { return; }
+
+                if (!TextureLoader.TryReadSize(FilePath.Value, SourceElement?.ContentPackage, out Point textureSize))
+                {
+                    cannotBeLoaded = shouldReturn = true;
+                    return;
+                }
+
+                if (sourceVector.Z == 0.0f) { sourceVector.Z = textureSize.X; }
+                if (sourceVector.W == 0.0f) { sourceVector.W = textureSize.Y; }
+                return;
+            }
+
             texture = LoadTexture(FilePath.Value, Compress, contentPackage: SourceElement?.ContentPackage);
 
             if (texture == null)
@@ -143,6 +162,7 @@ namespace Barotrauma
         public void EnsureLazyLoaded(bool isAsync = false)
         {
             if (!LazyLoad || texture != null || cannotBeLoaded || loadingAsync) { return; }
+            if (ThreadManager.IsClientSimulationThread) { return; }
             loadingAsync = isAsync;
 
             Vector4 sourceVector = Vector4.Zero;
@@ -200,11 +220,6 @@ namespace Barotrauma
             }
         }
 
-        partial void CalculateSourceRect()
-        {
-            sourceRect = new Rectangle(0, 0, texture.Width, texture.Height);
-        }
-
         public static Texture2D LoadTexture(string file, bool compress = true, ContentPackage contentPackage = null)
         {
             if (string.IsNullOrWhiteSpace(file))
@@ -236,22 +251,21 @@ namespace Barotrauma
                 }
 
                 Texture2D newTexture = TextureLoader.FromFile(file, compress, contentPackage: contentPackage);
-                bool requestDispose = false;
+                if (newTexture == null) { return null; }
+                Texture2D shared;
                 lock (list)
                 {
-                    if (!textureRefCounts.TryAdd(fullPath,
+                    if (textureRefCounts.TryAdd(fullPath,
                             new TextureRefCounter { RefCount = 1, Texture = newTexture }))
                     {
-                        requestDispose = true;
-                        textureRefCounts[fullPath].RefCount++;
-                        return textureRefCounts[fullPath].Texture;
+                        return newTexture;
                     }
+                    TextureRefCounter counter = textureRefCounts[fullPath];
+                    counter.RefCount++;
+                    shared = counter.Texture;
                 }
-                if (requestDispose)
-                {
-                    CrossThread.RequestExecutionOnMainThread(newTexture.Dispose);
-                }
-                return newTexture;
+                CrossThread.RequestExecutionOnMainThread(newTexture.Dispose);
+                return shared;
             }
             else
             {
@@ -282,6 +296,15 @@ namespace Barotrauma
             if (Texture == null) { return; }
             //DrawSilhouette(spriteBatch, pos, origin, rotate, scale, spriteEffect, depth);
             spriteBatch.Draw(texture, pos + offset, sourceRect, color, rotation + rotate, origin, scale, spriteEffect, depth ?? this.depth);
+        }
+
+        internal (Texture2D Texture, Rectangle Source, Vector2 Offset) CaptureLoadedSprite(int animationFrame)
+        {
+            // Particle prefabs load their sprites with their content package.
+            // Capturing never invokes the lazy texture loader.
+            if (texture == null) { return default; }
+            Rectangle source = this is SpriteSheet sheet ? sheet.GetFrameSource(animationFrame) : sourceRect;
+            return (texture, source, offset);
         }
 
         /// <summary>
@@ -435,39 +458,41 @@ namespace Barotrauma
             }
         }
 
-        partial void DisposeTexture()
+        partial void DisposeTexture(bool fromFinalizer)
         {
-            if (texture != null)
+            Texture2D released;
+            lock (list)
             {
-                //check if another sprite is using the same texture
-                lock (list)
+                released = texture;
+                if (released == null) { return; }
+                texture = null;
+
+                if (!FilePath.IsNullOrEmpty())
                 {
-                    if (!FilePath.IsNullOrEmpty()) //file can be empty if the sprite is created directly from a Texture2D instance
+                    Identifier pathKey = FullPath.ToIdentifier();
+                    if (textureRefCounts.TryGetValue(pathKey, out TextureRefCounter counter))
                     {
-                        Identifier pathKey = FullPath.ToIdentifier();
-                        if (!pathKey.IsEmpty && textureRefCounts.ContainsKey(pathKey))
+                        if (--counter.RefCount > 0)
                         {
-                            textureRefCounts[pathKey].RefCount--;
-                            if (textureRefCounts[pathKey].RefCount <= 0)
-                            {
-                                textureRefCounts.Remove(pathKey);
-                            }
-                            else
-                            {
-                                texture = null;
-                                FilePath = ContentPath.Empty;
-                                return;
-                            }
+                            FilePath = ContentPath.Empty;
+                            return;
                         }
+                        textureRefCounts.Remove(pathKey);
                     }
                 }
+            }
 
-                //if not, free the texture
-                CrossThread.RequestExecutionOnMainThread(() =>
-                {
-                    texture.Dispose();
-                });
-                texture = null;
+            // The graphics device disposes its resources during shutdown. A
+            // finalizer must never wait for the main thread to process work.
+            if (GameMain.IsExiting) { return; }
+            var threads = ThreadManager.Current;
+            if (fromFinalizer || (threads != null && Thread.CurrentThread != threads.MainThread))
+            {
+                threads?.TryPostToMainThread(released.Dispose);
+            }
+            else
+            {
+                released.Dispose();
             }
         }
     }

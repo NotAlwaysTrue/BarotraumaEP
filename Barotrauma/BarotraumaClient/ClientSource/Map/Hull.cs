@@ -489,13 +489,50 @@ namespace Barotrauma
         {
             foreach (EntityGrid entityGrid in EntityGrids)
             {
-                if (entityGrid.WorldRect.X > cam.WorldView.Right || entityGrid.WorldRect.Right < cam.WorldView.X) { continue; }
-                if (entityGrid.WorldRect.Y - entityGrid.WorldRect.Height > cam.WorldView.Y || entityGrid.WorldRect.Y < cam.WorldView.Y - cam.WorldView.Height) { continue; }
+                if (!IntersectsWaterView(entityGrid.WorldRect, cam.WorldView)) { continue; }
 
                 var allEntities = entityGrid.GetAllEntities();
                 foreach (Hull hull in allEntities)
                 {
-                    hull.UpdateVertices(cam, entityGrid, renderer);
+                    UpdateVertices(cam, entityGrid, renderer, hull.rect, hull.Submarine?.DrawPosition ?? Vector2.Zero,
+                        hull.drawSurface, hull.update ? hull.waveY : ReadOnlySpan<float>.Empty, renderer.WavePos);
+                }
+            }
+        }
+
+        private static bool IntersectsWaterView(Rectangle bounds, Rectangle view) =>
+            bounds.X <= view.Right && bounds.Right >= view.X &&
+            bounds.Y - bounds.Height <= view.Y && bounds.Y >= view.Y - view.Height;
+
+        internal static void CaptureWaterFrame(WaterRenderFrame frame, Vector2 wavePosition)
+        {
+            frame.Begin(wavePosition);
+            foreach (EntityGrid grid in EntityGrids)
+            {
+                int first = frame.Surfaces.Count;
+                foreach (Hull hull in grid.GetAllEntities())
+                {
+                    var sub = hull.Submarine;
+                    frame.AddSurface(hull.rect, sub?.PreviousDrawPosition ?? Vector2.Zero, sub?.Position ?? Vector2.Zero,
+                        hull.drawSurface, hull.update ? hull.waveY : ReadOnlySpan<float>.Empty);
+                }
+                frame.Grids.Add(new WaterRenderFrame.Grid(grid, grid.WorldRect, first, frame.Surfaces.Count - first));
+                frame.InteriorOffsets[grid] = grid.Submarine?.WorldPosition ?? Vector2.Zero;
+            }
+        }
+
+        internal static void UpdateVertices(Camera cam, WaterRenderer renderer, WaterRenderFrame frame, float alpha)
+        {
+            foreach (var grid in frame.Grids)
+            {
+                if (!IntersectsWaterView(grid.Bounds, cam.WorldView)) { continue; }
+                int end = grid.FirstSurface + grid.SurfaceCount;
+                for (int i = grid.FirstSurface; i < end; i++)
+                {
+                    var surface = frame.Surfaces[i];
+                    Vector2 subPosition = Vector2.Lerp(surface.PreviousSubPosition, surface.SubPosition, alpha);
+                    UpdateVertices(cam, grid.Key, renderer, surface.Bounds, subPosition, surface.WaterLevel,
+                        frame.ReadWaves(surface), frame.WavePosition);
                 }
             }
         }
@@ -505,10 +542,9 @@ namespace Barotrauma
         private static readonly Vector3[] prevCorners = new Vector3[2];
         private static readonly Vector2[] prevUVs = new Vector2[2];
 
-        private void UpdateVertices(Camera cam, EntityGrid entityGrid, WaterRenderer renderer)
+        private static void UpdateVertices(Camera cam, EntityGrid entityGrid, WaterRenderer renderer,
+            Rectangle rect, Vector2 submarinePos, float drawSurface, ReadOnlySpan<float> waveY, Vector2 wavePosition)
         {
-            Vector2 submarinePos = Submarine == null ? Vector2.Zero : Submarine.DrawPosition;
-
             //if there's no more space in the buffer, don't render the water in the hull
             //not an ideal solution, but this seems to only happen in cases where the missing
             //water is not very noticeable (e.g. zoomed very far out so that multiple subs and ruins are visible)
@@ -526,7 +562,7 @@ namespace Barotrauma
             if (rect.X + submarinePos.X > cam.WorldView.Right || rect.Right + submarinePos.X < cam.WorldView.X) { return; }
 
             Matrix transform = cam.Transform * Matrix.CreateOrthographic(GameMain.GraphicsWidth, GameMain.GraphicsHeight, -1, 1) * 0.5f;
-            if (!update)
+            if (waveY.IsEmpty)
             {
                 // create the four corners of our triangle.
 
@@ -564,8 +600,7 @@ namespace Barotrauma
                 renderer.PositionInIndoorsBuffer[entityGrid] = 0;
             }
 
-            float x = rect.X;
-            if (Submarine != null) { x += Submarine.DrawPosition.X; }
+            float x = rect.X + submarinePos.X;
 
             int start = (int)Math.Floor((cam.WorldView.X - x) / WaveWidth);
             start = Math.Max(start, 0);
@@ -640,13 +675,13 @@ namespace Barotrauma
                     float surfaceScale = 1.0f - MathHelper.Clamp(corners[3].Y - (top - SurfaceSize), 0.0f, 1.0f);
 
                     Vector3 surfaceOffset = new Vector3(0.0f, -SurfaceSize, 0.0f);
-                    surfaceOffset.Y += (float)Math.Sin((rect.X + i * WaveWidth) * SineFrequency1 + renderer.WavePos.X * 0.25f) * 2;
-                    surfaceOffset.Y += (float)Math.Sin((rect.X + i * WaveWidth) * SineFrequency2 - renderer.WavePos.X) * 2;
+                    surfaceOffset.Y += (float)Math.Sin((rect.X + i * WaveWidth) * SineFrequency1 + wavePosition.X * 0.25f) * 2;
+                    surfaceOffset.Y += (float)Math.Sin((rect.X + i * WaveWidth) * SineFrequency2 - wavePosition.X) * 2;
                     surfaceOffset *= surfaceScale;
 
                     Vector3 surfaceOffset2 = new Vector3(0.0f, -SurfaceSize, 0.0f);
-                    surfaceOffset2.Y += (float)Math.Sin((rect.X + i * WaveWidth + width) * SineFrequency1 + renderer.WavePos.X * 0.25f) * 2;
-                    surfaceOffset2.Y += (float)Math.Sin((rect.X + i * WaveWidth + width) * SineFrequency2 - renderer.WavePos.X) * 2;
+                    surfaceOffset2.Y += (float)Math.Sin((rect.X + i * WaveWidth + width) * SineFrequency1 + wavePosition.X * 0.25f) * 2;
+                    surfaceOffset2.Y += (float)Math.Sin((rect.X + i * WaveWidth + width) * SineFrequency2 - wavePosition.X) * 2;
                     surfaceOffset2 *= surfaceScale;
 
                     int posInBuffer = renderer.PositionInIndoorsBuffer[entityGrid];
@@ -680,7 +715,7 @@ namespace Barotrauma
                 //clamp the last segment to the right edge of the hull
                 if (i == end - 2)
                 {
-                    width -= (int)Math.Max((x + WaveWidth) - (Submarine == null ? rect.Right : (rect.Right + Submarine.DrawPosition.X)), 0);
+                    width -= (int)Math.Max((x + WaveWidth) - (rect.Right + submarinePos.X), 0);
                 }
             }
         }

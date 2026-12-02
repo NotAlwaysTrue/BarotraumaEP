@@ -6,6 +6,7 @@ using Microsoft.Xna.Framework.Graphics;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace Barotrauma
 {
@@ -151,7 +152,7 @@ namespace Barotrauma
                 if (openHealthWindow == value) { return; }
                 if (value != null)
                 {
-                    if (!value.UseHealthWindow || value.Character.DisableHealthWindow) { return; }
+                    if (!value.UseHealthWindow || value.Character.DisableHealthWindow || !value.TryInitializeHud()) { return; }
                 }
 
                 var prevOpenHealthWindow = openHealthWindow;
@@ -199,10 +200,16 @@ namespace Barotrauma
             get { return cprButton; }
         }
 
+        private GUIComponent inventorySlotContainer;
+
         public GUIComponent InventorySlotContainer
         {
-            get;
-            private set;
+            get
+            {
+                TryInitializeHud();
+                return inventorySlotContainer;
+            }
+            private set => inventorySlotContainer = value;
         }
 
         public float HealthBarPulsateTimer
@@ -212,6 +219,10 @@ namespace Barotrauma
         }
 
         private GUIFrame healthBarHolder;
+        private ContentXElement deferredHudElement;
+        private bool hudDeferred;
+        private bool hudRemoved;
+        private bool healthBarVisible = true;
 
         partial void InitProjSpecific(ContentXElement element, Character character)
         {
@@ -219,6 +230,31 @@ namespace Barotrauma
 
             character.OnAttacked += OnAttacked;
 
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                deferredHudElement = element;
+                Volatile.Write(ref hudDeferred, true);
+                return;
+            }
+            InitializeHud(element, character);
+        }
+
+        private bool TryInitializeHud()
+        {
+            if (ThreadManager.IsClientSimulationThread || Volatile.Read(ref hudRemoved)) { return false; }
+            if (healthWindow != null) { return true; }
+            if (!Volatile.Read(ref hudDeferred) ||
+                (ThreadManager.Current is { } threads && Thread.CurrentThread != threads.MainThread)) { return false; }
+
+            InitializeHud(deferredHudElement, Character);
+            deferredHudElement = null;
+            Volatile.Write(ref hudDeferred, false);
+            return true;
+        }
+
+        private void InitializeHud(ContentXElement element, Character character)
+        {
+            foreach (LimbHealth limb in limbHealths) { limb.LoadDeferredSprites(); }
             healthWindow = new GUIFrame(new RectTransform(new Vector2(0.35f, 0.6f), GUI.Canvas, anchor: Anchor.Center, scaleBasis: ScaleBasis.Smallest), style: "GUIFrameListBox");
 
             var healthWindowVerticalLayout = new GUILayoutGroup(new RectTransform(new Vector2(0.9f, 0.95f), healthWindow.RectTransform, Anchor.Center))
@@ -429,7 +465,8 @@ namespace Barotrauma
 
             healthBarHolder = new GUIFrame(new RectTransform(Point.Zero, GUI.Canvas), style: null)
             {
-                HoverCursor = CursorState.Hand
+                HoverCursor = CursorState.Hand,
+                Visible = Volatile.Read(ref healthBarVisible)
             };
 
             healthBarHolder.RectTransform.AbsoluteOffset = HUDLayoutSettings.HealthBarArea.Location;
@@ -541,6 +578,7 @@ namespace Barotrauma
 
         private void UpdateAlignment()
         {
+            if (healthWindow == null || ThreadManager.IsClientSimulationThread) { return; }
             screenResolution = new Point(GameMain.GraphicsWidth, GameMain.GraphicsHeight);
             inventoryScale = Inventory.UIScale;
             uiScale = GUI.Scale;
@@ -697,8 +735,7 @@ namespace Barotrauma
 
         public static bool IsMouseOnHealthBar()
         {
-            if (Character.Controlled?.CharacterHealth == null) { return false; }
-            return Character.Controlled.CharacterHealth.healthBar.State == GUIComponent.ComponentState.Hover;
+            return Character.Controlled?.CharacterHealth?.healthBar?.State == GUIComponent.ComponentState.Hover;
         }
 
         /// <summary>
@@ -712,11 +749,13 @@ namespace Barotrauma
 
         public void ToggleProsthesisInterface(bool flashTickBox)
         {
+            if (!TryInitializeHud()) { return; }
             SetProsthesisInterfaceOpen(!prosthesesTickBox.Selected, flashTickBox);
         }
 
         public void SetProsthesisInterfaceOpen(bool isOpen, bool flashTickBox)
         {
+            if (!TryInitializeHud()) { return; }
             prosthesesTickBox.Selected = isOpen;
             if (flashTickBox)
             {
@@ -730,7 +769,7 @@ namespace Barotrauma
 
         public void UpdateHUD(float deltaTime)
         {
-            if (GUI.DisableHUD) { return; }
+            if (GUI.DisableHUD || !TryInitializeHud()) { return; }
             if (openHealthWindow != null)
             {
                 if (openHealthWindow != Character.Controlled?.CharacterHealth && openHealthWindow != Character.Controlled?.SelectedCharacter?.CharacterHealth)
@@ -1120,7 +1159,8 @@ namespace Barotrauma
 
         public void AddToGUIUpdateList()
         {
-            if (GUI.DisableHUD || CharacterHUD.HideHUD) { return; }
+            if (GUI.DisableHUD || CharacterHUD.HideHUD || !TryInitializeHud()) { return; }
+            healthBarHolder.Visible = Volatile.Read(ref healthBarVisible);
             if (OpenHealthWindow == this)
             {
                 healthWindow.AddToGUIUpdateList();
@@ -1147,7 +1187,7 @@ namespace Barotrauma
 
         public void DrawHUD(SpriteBatch spriteBatch)
         {
-            if (GUI.DisableHUD || Character.Removed) { return; }
+            if (GUI.DisableHUD || Character.Removed || !TryInitializeHud()) { return; }
             if (GameMain.GraphicsWidth != screenResolution.X ||
                 GameMain.GraphicsHeight != screenResolution.Y ||
                 Math.Abs(inventoryScale - Inventory.UIScale) > 0.01f ||
@@ -2012,6 +2052,7 @@ namespace Barotrauma
 
         public Vector2? GetInventorySlotPosition(InvSlotType slotType, Point slotSize)
         {
+            if (!TryInitializeHud()) { return null; }
             LimbType limbType = slotType switch
             {
                 InvSlotType.LeftLegProsthetic => LimbType.LeftLeg,
@@ -2268,7 +2309,11 @@ namespace Barotrauma
 
         public void SetHealthBarVisibility(bool value)
         {
-            healthBarHolder.Visible = value;
+            Volatile.Write(ref healthBarVisible, value);
+            if (!ThreadManager.IsClientSimulationThread && healthBarHolder != null)
+            {
+                healthBarHolder.Visible = value;
+            }
         }
 
         private readonly List<(LimbHealth limb, AfflictionPrefab afflictionPrefab, float strength)> newAfflictions = new List<(LimbHealth limb, AfflictionPrefab afflictionPrefab, float strength)>();
@@ -2450,6 +2495,19 @@ namespace Barotrauma
 
         partial void RemoveProjSpecific()
         {
+            Character.OnAttacked -= OnAttacked;
+            Volatile.Write(ref hudRemoved, true);
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                ThreadManager.Current?.TryPostToMainThread(RemoveHud);
+                return;
+            }
+            RemoveHud();
+        }
+
+        private void RemoveHud()
+        {
+            deferredHudElement = null;
             foreach (LimbHealth limbHealth in limbHealths)
             {
                 if (limbHealth.IndicatorSprite != null)
@@ -2461,11 +2519,6 @@ namespace Barotrauma
 
             medUIExtra?.Remove();
             medUIExtra = null;
-
-            Character.OnAttacked -= OnAttacked;
-
-            healthWindow.Parent?.RemoveChild(healthWindow);
-            healthWindow = null;
 
             limbIndicatorOverlay?.Remove();
             limbIndicatorOverlay = null;

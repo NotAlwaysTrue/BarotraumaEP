@@ -35,10 +35,11 @@ namespace Barotrauma
         /// <inheritdoc cref="SubmarineBody.VisibleBorders"/>
         public Rectangle VisibleBorders => subBody == null ? Rectangle.Empty : subBody.VisibleBorders;
 
-        public static void CullEntities(Camera cam)
+        public static void CullEntities(Camera cam) => CullEntitiesInView(cam.WorldView);
+
+        internal static void CullEntitiesInView(Rectangle view)
         {
-            Rectangle camView = cam.WorldView;
-            camView = new Rectangle(camView.X - CullMargin, camView.Y + CullMargin, camView.Width + CullMargin * 2, camView.Height + CullMargin * 2);
+            Rectangle camView = new Rectangle(view.X - CullMargin, view.Y + CullMargin, view.Width + CullMargin * 2, view.Height + CullMargin * 2);
 
             if (Level.Loaded?.Renderer?.CollapseEffectStrength is > 0.0f)
             {
@@ -47,7 +48,8 @@ namespace Barotrauma
                 camView.Y += camView.Height;
             }
 
-            if (Math.Abs(camView.X - prevCullArea.X) < CullMoveThreshold &&
+            if (visibleEntities != null &&
+                Math.Abs(camView.X - prevCullArea.X) < CullMoveThreshold &&
                 Math.Abs(camView.Y - prevCullArea.Y) < CullMoveThreshold &&
                 Math.Abs(camView.Right - prevCullArea.Right) < CullMoveThreshold &&
                 Math.Abs(camView.Bottom - prevCullArea.Bottom) < CullMoveThreshold &&
@@ -107,9 +109,12 @@ namespace Barotrauma
             visibleEntities?.Remove(entity);
         }
 
+        private static IReadOnlyList<MapEntity> RenderEntities(bool editing) =>
+            editing ? MapEntity.MapEntityList : WorldRenderPoses.VisibleEntities ?? visibleEntities ?? MapEntity.MapEntityList;
+
         public static void Draw(SpriteBatch spriteBatch, bool editing = false)
         {
-            var entitiesToRender = !editing && visibleEntities != null ? visibleEntities : MapEntity.MapEntityList;
+            var entitiesToRender = RenderEntities(editing);
 
             foreach (MapEntity e in entitiesToRender)
             {
@@ -119,7 +124,7 @@ namespace Barotrauma
 
         public static void DrawFront(SpriteBatch spriteBatch, bool editing = false, Predicate<MapEntity> predicate = null)
         {
-            var entitiesToRender = !editing && visibleEntities != null ? visibleEntities : MapEntity.MapEntityList;
+            var entitiesToRender = RenderEntities(editing);
 
             foreach (MapEntity e in entitiesToRender)
             {
@@ -176,7 +181,7 @@ namespace Barotrauma
 
         public static void DrawDamageable(SpriteBatch spriteBatch, Effect damageEffect, bool editing = false, Predicate<MapEntity> predicate = null)
         {
-            var entitiesToRender = !editing && visibleEntities != null ? visibleEntities : MapEntity.MapEntityList;
+            var entitiesToRender = RenderEntities(editing);
 
             depthSortedDamageable.Clear();
 
@@ -209,7 +214,7 @@ namespace Barotrauma
 
         public static void DrawPaintedColors(SpriteBatch spriteBatch, bool editing = false, Predicate<MapEntity> predicate = null, float depth = 0.8f)
         {
-            var entitiesToRender = !editing && visibleEntities != null ? visibleEntities : MapEntity.MapEntityList;
+            var entitiesToRender = RenderEntities(editing);
 
             foreach (MapEntity e in entitiesToRender)
             {
@@ -229,7 +234,7 @@ namespace Barotrauma
 
         public static void DrawBack(SpriteBatch spriteBatch, bool editing = false, Predicate<MapEntity> predicate = null)
         {
-            var entitiesToRender = !editing && visibleEntities != null ? visibleEntities : MapEntity.MapEntityList;
+            var entitiesToRender = RenderEntities(editing);
 
             foreach (MapEntity e in entitiesToRender)
             {

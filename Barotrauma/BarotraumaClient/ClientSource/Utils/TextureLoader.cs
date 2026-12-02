@@ -166,6 +166,29 @@ namespace Barotrauma
             return FromStream(fileStream, path, compress, mipmap, contentPackage);
         }
 
+        internal static bool TryReadSize(string path, ContentPackage contentPackage, out Microsoft.Xna.Framework.Point size)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                size = new Microsoft.Xna.Framework.Point(1, 1);
+                return true;
+            }
+
+            try
+            {
+                using FileStream stream = File.OpenRead(path);
+                Texture2D.TextureDataFromStream(stream, out int width, out int height, out _);
+                size = new Microsoft.Xna.Framework.Point(width, height);
+                return true;
+            }
+            catch (Exception error)
+            {
+                DebugConsole.ThrowError($"Reading texture size for \"{path}\" failed.", error, contentPackage: contentPackage);
+                size = default;
+                return false;
+            }
+        }
+
         public static Texture2D FromStream(System.IO.Stream stream, string path = null, bool compress = true, bool mipmap = false, ContentPackage contentPackage = null, bool handleExceptions = true)
         {
             try

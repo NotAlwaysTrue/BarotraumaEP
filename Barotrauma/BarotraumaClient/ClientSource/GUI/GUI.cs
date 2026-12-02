@@ -2614,6 +2614,7 @@ namespace Barotrauma
         {
             if (Screen.Selected == GameMain.MainMenuScreen) { return; }
             if (PreventPauseMenuToggle) { return; }
+            if (GameMain.DeferGameplayTransition(TogglePauseMenu)) { return; }
 
             SettingsMenuOpen = false;
 

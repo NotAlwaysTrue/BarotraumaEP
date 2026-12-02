@@ -36,6 +36,8 @@ internal static class WindowsCores
     private static extern bool GetProcessAffinityMask(IntPtr process, out nuint mask, out nuint systemMask);
     [DllImport("kernel32", SetLastError = true)]
     private static extern bool SetThreadGroupAffinity(IntPtr thread, in GroupAffinity affinity, IntPtr previous);
+    [DllImport("kernel32", SetLastError = true)]
+    private static extern bool SetThreadGroupAffinity(IntPtr thread, in GroupAffinity affinity, out GroupAffinity previous);
 
     internal static PhysicalCore[] Discover()
     {
@@ -88,8 +90,7 @@ internal static class WindowsCores
 
     internal static void Bind(int[] cpus, int threadId)
     {
-        var affinity = new GroupAffinity { Group = (ushort)(cpus[0] / 64) };
-        foreach (int cpu in cpus) { affinity.Mask |= (nuint)1 << (cpu % 64); }
+        var affinity = BuildAffinity(cpus);
         // A dedicated thread can move when a pair of reserved cores becomes half empty.
         using var handle = threadId == 0 ? null : OpenThread(0x0020 /* THREAD_SET_INFORMATION */, false, threadId);
         if (handle is { IsInvalid: true }) { throw new Win32Exception(Marshal.GetLastPInvokeError()); }
@@ -97,5 +98,28 @@ internal static class WindowsCores
         {
             throw new Win32Exception(Marshal.GetLastPInvokeError());
         }
+    }
+
+    internal static Action BindTemporarily(int[] cpus)
+    {
+        var affinity = BuildAffinity(cpus);
+        if (!SetThreadGroupAffinity(CurrentThread, in affinity, out GroupAffinity previous))
+        {
+            throw new Win32Exception(Marshal.GetLastPInvokeError());
+        }
+        return () =>
+        {
+            if (!SetThreadGroupAffinity(CurrentThread, in previous, IntPtr.Zero))
+            {
+                throw new Win32Exception(Marshal.GetLastPInvokeError());
+            }
+        };
+    }
+
+    private static GroupAffinity BuildAffinity(int[] cpus)
+    {
+        var affinity = new GroupAffinity { Group = (ushort)(cpus[0] / 64) };
+        foreach (int cpu in cpus) { affinity.Mask |= (nuint)1 << (cpu % 64); }
+        return affinity;
     }
 }

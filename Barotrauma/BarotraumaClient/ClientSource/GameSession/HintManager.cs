@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Xml.Linq;
 
 namespace Barotrauma
@@ -35,6 +36,9 @@ namespace Barotrauma
         private static int ReminderCooldown { get; set; }
         private static double TimeReminderLastDisplayed { get; set; }
         private static HashSet<Hull> BallastHulls { get; } = new HashSet<Hull>();
+        private sealed record TransitionHint(GameSession Session, Level Level, CampaignMode.TransitionType Type);
+        private static TransitionHint pendingTransitionHint;
+        private static int transitionHintQueued;
 
         public static void Init()
         {
@@ -298,6 +302,7 @@ namespace Barotrauma
 
         private static void Reset()
         {
+            Interlocked.Exchange(ref pendingTransitionHint, null);
             CoroutineManager.StopCoroutines("HintManager.InitRound");
             CoroutineManager.StopCoroutines("HintManager.DisplayRoundStartedHints");
             if (ActiveHintMessageBox != null)
@@ -551,9 +556,45 @@ namespace Barotrauma
 
         public static void OnAvailableTransition(CampaignMode.TransitionType transitionType)
         {
-            if (!CanDisplayHints()) { return; }
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                QueueTransitionHint(transitionType);
+                return;
+            }
             if (transitionType == CampaignMode.TransitionType.None) { return; }
+            if (!CanDisplayHints()) { return; }
             DisplayHint($"onavailabletransition.{transitionType}".ToIdentifier());
+        }
+
+        private static void QueueTransitionHint(CampaignMode.TransitionType transitionType)
+        {
+            if (transitionType == CampaignMode.TransitionType.None || !Enabled ||
+                GameMain.GameSession is not { } session || Level.Loaded is not { } level)
+            {
+                Interlocked.Exchange(ref pendingTransitionHint, null);
+                return;
+            }
+
+            var pending = Volatile.Read(ref pendingTransitionHint);
+            if (pending?.Session != session || pending.Level != level || pending.Type != transitionType)
+            {
+                Volatile.Write(ref pendingTransitionHint, new TransitionHint(session, level, transitionType));
+            }
+            if (Interlocked.Exchange(ref transitionHintQueued, 1) != 0) { return; }
+            if (ThreadManager.Current?.TryPostToMainThread(ShowQueuedTransitionHint) != true)
+            {
+                Volatile.Write(ref transitionHintQueued, 0);
+            }
+        }
+
+        private static void ShowQueuedTransitionHint()
+        {
+            Volatile.Write(ref transitionHintQueued, 0);
+            var pending = Interlocked.Exchange(ref pendingTransitionHint, null);
+            if (pending != null && pending.Session == GameMain.GameSession && pending.Level == Level.Loaded)
+            {
+                OnAvailableTransition(pending.Type);
+            }
         }
 
         public static void OnShowSubInventory(Item item)

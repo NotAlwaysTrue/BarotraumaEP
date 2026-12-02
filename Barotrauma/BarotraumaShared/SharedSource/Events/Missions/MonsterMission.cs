@@ -309,7 +309,7 @@ namespace Barotrauma
             float delay = 0.0f;
             foreach (var monster in monsterWave.Monsters)
             {
-                CoroutineManager.Invoke(() => { monster.DisabledByEvent = false; }, delay);
+                CoroutineManager.InvokeWorld(() => { monster.DisabledByEvent = false; }, delay);
                 delay += delayBetweenMonsters;
             }
         }

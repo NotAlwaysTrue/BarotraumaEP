@@ -61,6 +61,13 @@ internal sealed record PhysicalCore(int Id, int Performance, int[] LogicalCpus)
         if (OperatingSystem.IsWindows()) { WindowsCores.Bind(LogicalCpus, threadId); }
         else if (OperatingSystem.IsLinux()) { LinuxCores.Bind(LogicalCpus, threadId); }
     }
+
+    internal Action BindTemporarily()
+    {
+        if (OperatingSystem.IsWindows()) { return WindowsCores.BindTemporarily(LogicalCpus); }
+        if (OperatingSystem.IsLinux()) { return LinuxCores.BindTemporarily(LogicalCpus); }
+        return static () => { };
+    }
 }
 
 internal static class MacCores
@@ -106,12 +113,7 @@ internal static class LinuxCores
     internal static PhysicalCore[] Discover()
     {
         const string sys = "/sys/devices/system/cpu";
-        byte[] mask = new byte[128];
-        while (sched_getaffinity(0, (nuint)mask.Length, mask) != 0)
-        {
-            if (Marshal.GetLastPInvokeError() != 22) { throw new Win32Exception(Marshal.GetLastPInvokeError()); }
-            Array.Resize(ref mask, checked(mask.Length * 2));
-        }
+        byte[] mask = GetAffinity();
         const string pCoreFile = "/sys/bus/event_source/devices/cpu_core/cpus";
         var fast = File.Exists(pCoreFile) ? CpuList(pCoreFile).ToHashSet() : null;
         var result = new List<PhysicalCore>();
@@ -142,6 +144,30 @@ internal static class LinuxCores
     {
         var mask = new byte[(cpus.Max() / 64 + 1) * 8];
         foreach (int cpu in cpus) { mask[cpu / 8] |= (byte)(1 << (cpu % 8)); }
+        SetAffinity(threadId, mask);
+    }
+
+    internal static Action BindTemporarily(int[] cpus)
+    {
+        int threadId = gettid();
+        byte[] previous = GetAffinity();
+        Bind(cpus, threadId);
+        return () => SetAffinity(threadId, previous);
+    }
+
+    private static byte[] GetAffinity()
+    {
+        byte[] mask = new byte[128];
+        while (sched_getaffinity(0, (nuint)mask.Length, mask) != 0)
+        {
+            if (Marshal.GetLastPInvokeError() != 22) { throw new Win32Exception(Marshal.GetLastPInvokeError()); }
+            Array.Resize(ref mask, checked(mask.Length * 2));
+        }
+        return mask;
+    }
+
+    private static void SetAffinity(int threadId, byte[] mask)
+    {
         if (sched_setaffinity(threadId, (nuint)mask.Length, mask) != 0) { throw new Win32Exception(Marshal.GetLastPInvokeError()); }
     }
 }
