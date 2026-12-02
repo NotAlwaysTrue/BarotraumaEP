@@ -1,4 +1,6 @@
 <Project>
+  <!-- MSBuild imports only the nearest Directory.Build.targets. The one at the repository root defines EPPROBE for test builds. -->
+  <Import Project="../../Directory.Build.targets" />
   <ItemGroup>
     <ProjectReference Include="../../BuildScripts/GuiDispatch/GuiDispatch.csproj"
                       ReferenceOutputAssembly="false" Private="false" OutputItemType="GuiDispatchTool"
