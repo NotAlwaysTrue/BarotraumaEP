@@ -558,19 +558,22 @@ namespace Barotrauma
             {
                 //if the game session is not currently running (round still loading),
                 //we need to wait because the entities the status effect / conversation / etc targets may not exist yet
-                CoroutineManager.StartCoroutine(ApplyNetworkMessageWhenRoundLoaded(msg));
+                CoroutineManager.StartCoroutine(CoroutineThread.Main, ApplyNetworkMessageWhenRoundLoaded(msg));
             }
         }
 
         public IEnumerable<CoroutineStatus> ApplyNetworkMessageWhenRoundLoaded(IReadMessage msg)
         {
-            while (GameMain.GameSession is { IsRunning: false } || GameMain.Instance.LoadingScreenOpen)
+            Action applyMessage = () => ClientApplyNetworkMessage(msg);
+            while (ReferenceEquals(GameMain.GameSession?.EventManager, this) && GameMain.Client != null)
             {
-                yield return new WaitForSeconds(1.0f);
-            }
-            if (GameMain.GameSession != null && GameMain.Client != null)
-            {
-                ClientApplyNetworkMessage(msg);
+                if (GameMain.GameSession is { IsRunning: false } || GameMain.Instance.LoadingScreenOpen)
+                {
+                    yield return new WaitForSeconds(1.0f);
+                    continue;
+                }
+                if (GameMain.TryProcessGameplayHandoff(applyMessage)) { break; }
+                yield return CoroutineStatus.Running;
             }
             yield return CoroutineStatus.Success;
         }

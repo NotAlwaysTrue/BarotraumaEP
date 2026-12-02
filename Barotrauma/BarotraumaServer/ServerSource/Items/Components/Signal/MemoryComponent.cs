@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using System.Collections.Generic;
 
 namespace Barotrauma.Items.Components
@@ -14,7 +14,7 @@ namespace Barotrauma.Items.Components
             sendStateTimer = 0.5f;
             if (sendStateCoroutine == null)
             {
-                sendStateCoroutine = CoroutineManager.StartCoroutine(SendStateAfterDelay());
+                sendStateCoroutine = CoroutineManager.StartCoroutine(CoroutineThread.Simulation, SendStateAfterDelay());
             }
         }
 

@@ -719,7 +719,7 @@ namespace Barotrauma
 
             IsFirstRound = false;
             bool mirror = map.SelectedConnection != null && map.CurrentLocation != map.SelectedConnection.Locations[0];
-            CoroutineManager.StartCoroutine(DoLevelTransition(availableTransition, nextLevel, leavingSub, mirror), "LevelTransition");
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, DoLevelTransition(availableTransition, nextLevel, leavingSub, mirror), "LevelTransition");
         }
 
         /// <summary>
@@ -1004,7 +1004,7 @@ namespace Barotrauma
 #endif
             if (!CoroutineManager.IsCoroutineRunning("LevelTransition"))
             {
-                CoroutineManager.StartCoroutine(
+                CoroutineManager.StartCoroutine(CoroutineThread.Main,
                     DoLevelTransition(TransitionType.SaveAndReturnToSameLocation, Level.Loaded.LevelData, Submarine.MainSub, Level.Loaded.Mirrored),
                     "LevelTransition");
             }
@@ -1363,7 +1363,7 @@ namespace Barotrauma
             string coroutineName = "DoCharacterWait." + (npc?.ID ?? Entity.NullEntityID);
             if (!CoroutineManager.IsCoroutineRunning(coroutineName))
             {
-                CoroutineManager.StartCoroutine(DoCharacterWait(npc, interactor), coroutineName);
+                CoroutineManager.StartCoroutine(CoroutineThread.Simulation, DoCharacterWait(npc, interactor), coroutineName);
             }
         }
 

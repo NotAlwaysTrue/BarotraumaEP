@@ -136,7 +136,7 @@ namespace Barotrauma.Steam
                 {
                     OnClicked = (button, o) =>
                     {
-                        CoroutineManager.StartCoroutine(MessageBoxCoroutine((currentStepText, messageBox)
+                        CoroutineManager.StartCoroutine(CoroutineThread.Main, MessageBoxCoroutine((currentStepText, messageBox)
                                 => CreateLocalCopy(currentStepText, workshopItem, parentFrame)),
                             $"CreateLocalCopy {workshopItem.Id}");
                         return false;
@@ -342,7 +342,7 @@ namespace Barotrauma.Steam
 
                         ugcEditor.Visibility = visibility;
 
-                        CoroutineManager.StartCoroutine(
+                        CoroutineManager.StartCoroutine(CoroutineThread.Main,
                             MessageBoxCoroutine((currentStepText, messageBox)
                                 => PublishItem(currentStepText, messageBox, versionTextBox.Text, ugcEditor, localPackage)));
 

@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 
@@ -67,7 +67,7 @@ namespace Barotrauma
                 }
                 activeTransition.Stop();
             }
-            updateCoroutine = CoroutineManager.StartCoroutine(Update(targetEntity, cam), "CameraTransition");
+            updateCoroutine = CoroutineManager.StartCoroutine(CoroutineThread.Main, Update(targetEntity, cam), "CameraTransition");
             activeTransitions.Add(this);
         }
 

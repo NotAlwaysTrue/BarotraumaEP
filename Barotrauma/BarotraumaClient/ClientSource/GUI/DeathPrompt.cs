@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -36,7 +36,7 @@ public class DeathPrompt
         if (createPromptCoroutine != null && CoroutineManager.IsCoroutineRunning(createPromptCoroutine)) { return; }
         if ((GameMain.GameSession is not { IsRunning: true })) { return; }
 
-        createPromptCoroutine = CoroutineManager.Invoke(() =>
+        createPromptCoroutine = CoroutineManager.Invoke(CoroutineThread.Main, () =>
         {
             if (GameMain.GameSession != null)
             {

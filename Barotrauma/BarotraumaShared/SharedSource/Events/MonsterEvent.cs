@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -656,7 +656,7 @@ namespace Barotrauma
                 int i = 0;
                 foreach (Character monster in monsters)
                 {
-                    CoroutineManager.InvokeWorld(() =>
+                    CoroutineManager.Invoke(CoroutineThread.Simulation, () =>
                     {
                         //round ended before the coroutine finished
                         if (GameMain.GameSession == null || Level.Loaded == null) { return; }

@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -713,7 +713,7 @@ namespace Barotrauma.Networking
                         ExtraCargo.Add(ip, numberInput.IntValue);
                     }
                     numberInput.IntValue = ExtraCargo.ContainsKey(ip) ? ExtraCargo[ip] : 0;
-                    CoroutineManager.Invoke(() =>
+                    CoroutineManager.Invoke(CoroutineThread.Main, () =>
                     {
                         foreach (var child in cargoList.Content.GetAllChildren())
                         {

@@ -507,6 +507,44 @@ namespace Barotrauma
             updateCount += simulation.TakeCompletedSteps();
         }
 
+        internal static bool TryProcessGameplayHandoff(Action process)
+        {
+            if (Instance is not { gameplaySimulation: { } simulation } game)
+            {
+                process();
+                return true;
+            }
+            if (!simulation.TryPauseAtHandoff()) { return false; }
+
+            var previousSession = GameSession;
+            var previousLevel = Level.Loaded;
+            var previousClient = Client;
+            game.gameplaySimulation = null;
+            bool resume = false;
+            try
+            {
+                process();
+                resume = ReferenceEquals(previousSession, GameSession) &&
+                    ReferenceEquals(previousLevel, Level.Loaded) && ReferenceEquals(previousClient, Client) &&
+                    !IsExiting && !game.loadingScreenOpen && !game.Paused && Screen.Selected == GameScreen &&
+                    GameSession?.IsRunning == true && (Client == null || Client.CanRunIndependentWorld);
+            }
+            finally
+            {
+                if (resume)
+                {
+                    game.gameplaySimulation = simulation;
+                    simulation.ResumeAfterHandoff();
+                }
+                else
+                {
+                    simulation.Stop(flushCommands: false);
+                    updateCount += simulation.TakeCompletedSteps();
+                }
+            }
+            return true;
+        }
+
         internal static bool DeferGameplayTransition(Action transition)
         {
             if (!HasGameplaySimulation && !ThreadManager.IsClientSimulationThread) { return false; }
@@ -1053,10 +1091,11 @@ namespace Barotrauma
                     }
 #endif
 
-                    bool runIndependentWorld = !Paused && Screen.Selected == GameScreen &&
-                        NetworkMember == null && GameSession?.IsRunning == true &&
+                    bool awaitingNetworkWorld = Client?.AwaitingWorldOwnership == true;
+                    bool runIndependentWorld = !awaitingNetworkWorld && !Paused && Screen.Selected == GameScreen &&
+                        (Client == null || Client.CanRunIndependentWorld) && GameSession?.IsRunning == true &&
                         !CoroutineManager.IsCoroutineRunning("LevelTransition");
-                    if (!runIndependentWorld)
+                    if (!runIndependentWorld && !awaitingNetworkWorld)
                     {
                         StopGameplaySimulation();
                     }
@@ -1073,7 +1112,7 @@ namespace Barotrauma
 
                     DebugConsole.Update((float)Timing.Step);
 
-                    if (!Paused)
+                    if (!Paused && !awaitingNetworkWorld)
                     {
                         if (runIndependentWorld && Screen.Selected == GameScreen)
                         {
@@ -1089,12 +1128,12 @@ namespace Barotrauma
                             Screen.Selected.Update(Timing.Step);
                         }
                     }
-                    else if (ObjectiveManager.ContentRunning && GameSession?.GameMode is TutorialMode tutorialMode)
+                    else if (!awaitingNetworkWorld && ObjectiveManager.ContentRunning && GameSession?.GameMode is TutorialMode tutorialMode)
                     {
                         ObjectiveManager.VideoPlayer.Update();
                         tutorialMode.Update((float)Timing.Step);
                     }
-                    else
+                    else if (!awaitingNetworkWorld)
                     {
                         if (Screen.Selected.Cam == null)
                         {
@@ -1136,7 +1175,7 @@ namespace Barotrauma
 #endif
                 }
 
-                CoroutineManager.Update(Paused, (float)Timing.Step);
+                CoroutineManager.UpdateMainThread(Paused, (float)Timing.Step);
 
                 SteamManager.Update((float)Timing.Step);
 
@@ -1425,7 +1464,7 @@ namespace Barotrauma
             waitForKeyHit = waitKeyHit;
             loadingScreenOpen = true;
             TitleScreen.LoadState = 0f;
-            return CoroutineManager.StartCoroutine(TitleScreen.DoLoading(loader));
+            return CoroutineManager.StartCoroutine(CoroutineThread.Main, TitleScreen.DoLoading(loader));
         }
 
         protected override void OnExiting(object sender, EventArgs args)

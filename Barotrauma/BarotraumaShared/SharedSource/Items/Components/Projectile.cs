@@ -615,7 +615,7 @@ namespace Barotrauma.Items.Components
             {
                 //update the state of the inventory after a delay,
                 //in case a client failed to launch the projectile for some reason
-                CoroutineManager.Invoke(() =>
+                CoroutineManager.Invoke(CoroutineThread.Simulation, () =>
                 {
                     if (item.Removed || prevInventory.Owner is { Removed: true }) { return; }
                     prevInventory.CreateNetworkEvent();
@@ -1385,7 +1385,7 @@ namespace Barotrauma.Items.Components
                 item.body.FarseerBody.Enabled = false;
                 //delete with a brief delay so we don't delete the item
                 //before a client has managed to launch it (can happen with hitscan projectile)
-                CoroutineManager.Invoke(() =>
+                CoroutineManager.Invoke(CoroutineThread.Simulation, () =>
                 {
                     if (item.Removed) { return; }
                     Entity.Spawner?.AddItemToRemoveQueue(item);
@@ -1403,7 +1403,7 @@ namespace Barotrauma.Items.Components
                 //reset after 1 sec in case the client incorrectly predicted the hit, and the projectile actually didn't get removed server-side
                 if (GameMain.NetworkMember is { IsClient: true })
                 {
-                    CoroutineManager.Invoke(() => { item.HiddenInGame = false; }, delay: 1.0f);
+                    CoroutineManager.Invoke(CoroutineThread.Simulation, () => { item.HiddenInGame = false; }, delay: 1.0f);
                 }
             }
         }

@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma.Steam;
 using RestSharp;
 using System;
@@ -44,9 +44,9 @@ namespace Barotrauma
             Yes
         }
 
-        public static Consent UserConsented { get; private set; } = Consent.Unknown;
+        public static Consent UserConsented { get; private set; } = ForceDisabled ? Consent.No : Consent.Unknown;
 
-        public static bool SendUserStatistics => UserConsented == Consent.Yes && loadedImplementation != null;
+        public static bool SendUserStatistics => !ForceDisabled && UserConsented == Consent.Yes && loadedImplementation != null;
 
         private static bool ConsentTextAvailable
             => TextManager.ContainsTag("statisticsconsentheader")
@@ -124,7 +124,7 @@ namespace Barotrauma
         /// </summary>
         private static void SetConsentInternal(Consent consent, Action? onAnswerSent)
         {
-            if (UserConsented == consent)
+            if (ForceDisabled || UserConsented == consent)
             {
                 onAnswerSent?.Invoke();
                 return;
@@ -230,6 +230,8 @@ namespace Barotrauma
 
         public static void ResetConsent()
         {
+            if (ForceDisabled) { return; }
+
             TaskPool.Add(
                 "GameAnalyticsConsent.ResetConsentInternal",
                 SendAnswerToRemoteDatabase(Consent.Ask),
@@ -247,6 +249,8 @@ namespace Barotrauma
             #if DEBUG
             return;
             #endif
+
+            if (ForceDisabled) { return; }
 
             if (!ConsentTextAvailable)
             {

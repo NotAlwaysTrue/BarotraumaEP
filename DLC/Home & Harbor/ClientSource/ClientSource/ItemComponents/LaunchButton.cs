@@ -1,4 +1,4 @@
-﻿using Barotrauma;
+using Barotrauma;
 using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
@@ -74,7 +74,7 @@ public partial class LaunchButton : ItemComponent
                 DlcEndingManager.StartEndingMusic();
                 //wait a moment before launching (which deselects the item) so the player gets to see the button being pressed down
                 Character? character = Character.Controlled;
-                CoroutineManager.Invoke(() =>
+                CoroutineManager.Invoke(CoroutineThread.Simulation, () =>
                 {
                     launching = false;
                     if (Item.Removed || character == null || character.Removed) { return; }

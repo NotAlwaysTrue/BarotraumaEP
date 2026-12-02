@@ -1621,6 +1621,18 @@ namespace Barotrauma.Lights
 
         public void Remove()
         {
+            Enabled = false;
+            GameMain.LightManager.RemoveLight(this);
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                CrossThread.TryPostExecutionOnMainThread(ReleaseGraphics);
+                return;
+            }
+            ReleaseGraphics();
+        }
+
+        private void ReleaseGraphics()
+        {
             if (!lightSourceParams.Persistent)
             {
                 LightSprite?.Remove();
@@ -1635,8 +1647,6 @@ namespace Barotrauma.Lights
 
             lightVolumeIndexBuffer?.Dispose();
             lightVolumeIndexBuffer = null;
-
-            GameMain.LightManager.RemoveLight(this);
         }
     }
 }

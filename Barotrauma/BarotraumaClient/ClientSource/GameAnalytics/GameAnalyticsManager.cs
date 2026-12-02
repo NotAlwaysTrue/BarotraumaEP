@@ -84,7 +84,7 @@ namespace Barotrauma
                 };
                 noBtn.Enabled = false;
 
-                CoroutineManager.StartCoroutine(enableAfterTime(new WaitForSeconds(0.3f), yesBtn, noBtn));
+                CoroutineManager.StartCoroutine(CoroutineThread.Main, enableAfterTime(new WaitForSeconds(0.3f), yesBtn, noBtn));
 
                 buttonContainerSpacing(0.1f);
 

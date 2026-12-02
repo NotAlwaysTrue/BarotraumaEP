@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System.Collections.Generic;
 using System.Linq;
@@ -910,7 +910,7 @@ namespace Barotrauma
 
         public void FadeOut(float duration, bool removeAfter, float wait = 0.0f, Action onRemove = null, bool alsoChildren = false)
         {
-            CoroutineManager.StartCoroutine(LerpAlpha(0.0f, duration, removeAfter, wait, onRemove));
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, LerpAlpha(0.0f, duration, removeAfter, wait, onRemove));
             if (alsoChildren)
             {
                 foreach (var child in Children)
@@ -923,7 +923,7 @@ namespace Barotrauma
         public void FadeIn(float wait, float duration, bool alsoChildren = false)
         {
             SetAlpha(0.0f);
-            CoroutineManager.StartCoroutine(LerpAlpha(1.0f, duration, false, wait));
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, LerpAlpha(1.0f, duration, false, wait));
             if (alsoChildren)
             {
                 foreach (var child in Children)
@@ -943,7 +943,7 @@ namespace Barotrauma
                 SlideDirection.Right => new Point(-amount, 0),
                 _ => RectTransform.ScreenSpaceOffset
             };
-            CoroutineManager.StartCoroutine(SlideToPosition(duration, wait, Vector2.Zero));
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, SlideToPosition(duration, wait, Vector2.Zero));
         }
 
         public void SlideOut(float duration, int amount, SlideDirection direction)
@@ -959,7 +959,7 @@ namespace Barotrauma
                 _ => Vector2.Zero
             };
 
-            CoroutineManager.StartCoroutine(SlideToPosition(duration, 0.0f, targetPos));
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, SlideToPosition(duration, 0.0f, targetPos));
         }
 
         private IEnumerable<CoroutineStatus> SlideToPosition(float duration, float wait, Vector2 target)
@@ -1023,7 +1023,7 @@ namespace Barotrauma
             {
                 return;
             }
-            pulsateCoroutine = CoroutineManager.StartCoroutine(DoPulsate(startScale, endScale, duration), "Pulsate" + ToString());
+            pulsateCoroutine = CoroutineManager.StartCoroutine(CoroutineThread.Main, DoPulsate(startScale, endScale, duration), "Pulsate" + ToString());
         }
 
         private IEnumerable<CoroutineStatus> DoPulsate(Vector2 startScale, Vector2 endScale, float duration)

@@ -115,7 +115,7 @@ namespace Barotrauma
                 if (selectedRuinGenerationParams == obj)
                 {
                     // need to wait a frame before deselecting or the highlight on the list item gets left on
-                    CoroutineManager.StartCoroutine(DeselectRuinParams());
+                    CoroutineManager.StartCoroutine(CoroutineThread.Main, DeselectRuinParams());
                     
                     IEnumerable<CoroutineStatus> DeselectRuinParams()
                     {
@@ -493,7 +493,7 @@ namespace Barotrauma
                 throw new InvalidOperationException("No level generation parameters selected in the level editor.");
             }
 
-            CoroutineManager.StartCoroutine(GenerateLevels());
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, GenerateLevels());
 
             IEnumerable<CoroutineStatus> GenerateLevels()
             {

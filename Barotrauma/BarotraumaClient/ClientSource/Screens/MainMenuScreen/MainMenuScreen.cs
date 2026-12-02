@@ -83,8 +83,6 @@ namespace Barotrauma
         private GUITextBlock tutorialHeader, tutorialDescription;
         private GUIListBox tutorialList;
 
-        private readonly GUITextBlock gameAnalyticsStatusText;
-
         private readonly GUILayoutGroup leftTextFooterLayout;
         private readonly GUILayoutGroup rightTextFooterLayout;
 
@@ -96,7 +94,7 @@ namespace Barotrauma
             leftTextFooterLayout = createTextFooter();
             rightTextFooterLayout = createTextFooter();
 
-            gameAnalyticsStatusText = createLeftText(TextManager.Get($"GameAnalyticsStatus.{GameAnalyticsManager.Consent.Unknown}"));
+            createLeftText("BarotraumaEP is a modification of Barotrauma, GameAnalytics force disabled");
             createLeftText(AssemblyInfo.FullVersionDisplayText + " (ProjectEP)");
 
             var privacyPolicyText = createRightText(TextManager.Get("privacypolicy").Fallback("Privacy policy"));
@@ -856,10 +854,10 @@ namespace Barotrauma
                     break;
                 case Tab.CharacterEditor:
                     Submarine.MainSub = null;
-                    CoroutineManager.StartCoroutine(SelectScreenWithWaitCursor(GameMain.CharacterEditorScreen));
+                    CoroutineManager.StartCoroutine(CoroutineThread.Main, SelectScreenWithWaitCursor(GameMain.CharacterEditorScreen));
                     break;
                 case Tab.SubmarineEditor:
-                    CoroutineManager.StartCoroutine(SelectScreenWithWaitCursor(GameMain.SubEditorScreen));
+                    CoroutineManager.StartCoroutine(CoroutineThread.Main, SelectScreenWithWaitCursor(GameMain.SubEditorScreen));
                     break;
                 case Tab.Mods:
                     SettingsMenu.Create(menuTabs[Tab.Settings].RectTransform).SelectTab(SettingsMenu.Tab.Mods);
@@ -1049,7 +1047,7 @@ namespace Barotrauma
             if (SubmarineInfo.SavedSubmarines.Any(s => s.CalculatingHash))
             {
                 var waitBox = new GUIMessageBox(TextManager.Get("pleasewait"), TextManager.Get("waitforsubmarinehashcalculations"), new LocalizedString[] { TextManager.Get("cancel") });
-                var waitCoroutine = CoroutineManager.StartCoroutine(WaitForSubmarineHashCalculations(waitBox), "WaitForSubmarineHashCalculations");
+                var waitCoroutine = CoroutineManager.StartCoroutine(CoroutineThread.Main, WaitForSubmarineHashCalculations(waitBox), "WaitForSubmarineHashCalculations");
                 waitBox.Buttons[0].OnClicked += (btn, userdata) =>
                 {
                     CoroutineManager.StopCoroutines(waitCoroutine);
@@ -1220,8 +1218,6 @@ namespace Barotrauma
         public override void Update(double deltaTime)
         {
             hostServerButton.Enabled = CanHostServer();
-
-            gameAnalyticsStatusText.Text = TextManager.Get($"GameAnalyticsStatus.{GameAnalyticsManager.UserConsented}");
 
             UpdateOutOfDateWorkshopItemCount();
             modUpdatesButton.Visible = modUpdateStatus.Count > 0;

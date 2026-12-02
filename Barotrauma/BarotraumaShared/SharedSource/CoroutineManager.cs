@@ -95,20 +95,32 @@ namespace Barotrauma
         }
     }
 
+    public enum CoroutineThread
+    {
+        Main,
+
+        // The main thread owns simulation work when there is no separate world loop.
+        Simulation
+    }
+
     public sealed class CoroutineHandle
     {
         public readonly IEnumerator<CoroutineStatus> Coroutine;
         public readonly string Name;
+        public CoroutineThread ExecutionThread { get; }
 
         public Exception? Exception;
         public volatile bool AbortRequested;
-        internal bool WorldOwned { get; init; }
-
         public CoroutineHandle(IEnumerator<CoroutineStatus> coroutine, string name = "")
+            : this(CoroutineThread.Main, coroutine, string.IsNullOrWhiteSpace(name) ? (coroutine.ToString() ?? "") : name)
+        {
+        }
+
+        internal CoroutineHandle(CoroutineThread executionThread, IEnumerator<CoroutineStatus> coroutine, string name)
         {
             Coroutine = coroutine;
-            Name = string.IsNullOrWhiteSpace(name) ? (coroutine.ToString() ?? "") : name;
-            Exception = null;
+            Name = name;
+            ExecutionThread = executionThread;
         }
 
     }
@@ -133,15 +145,15 @@ namespace Barotrauma
 #endif
             mainPaused;
 
-        public static CoroutineHandle StartCoroutine(IEnumerable<CoroutineStatus> func, string name = "") =>
-            Register(func, name, worldOwned: false);
-
-        internal static CoroutineHandle StartWorldCoroutine(IEnumerable<CoroutineStatus> func, string name = "") =>
-            Register(func, name, worldOwned: true);
-
-        private static CoroutineHandle Register(IEnumerable<CoroutineStatus> func, string name, bool worldOwned)
+        public static CoroutineHandle StartCoroutine(CoroutineThread thread, IEnumerable<CoroutineStatus> func, string name = "")
         {
-            var handle = new CoroutineHandle(func.GetEnumerator(), name) { WorldOwned = worldOwned };
+            if (thread is not (CoroutineThread.Main or CoroutineThread.Simulation))
+            {
+                throw new ArgumentOutOfRangeException(nameof(thread));
+            }
+            ArgumentNullException.ThrowIfNull(func);
+            var handle = new CoroutineHandle(thread, EnumerateOnOwner(func).GetEnumerator(),
+                string.IsNullOrWhiteSpace(name) ? func.GetType().ToString() : name);
             lock (Coroutines)
             {
                 Coroutines.Add(handle);
@@ -150,13 +162,23 @@ namespace Barotrauma
             return handle;
         }
 
-        public static CoroutineHandle Invoke(Action action, float delay = 0f)
-        {
-            return StartCoroutine(DoInvokeAfter(action, delay));
-        }
+        // Keep the existing entry points for compiled plugins. Their original lane is Main.
+        public static CoroutineHandle StartCoroutine(IEnumerable<CoroutineStatus> func, string name = "") =>
+            StartCoroutine(CoroutineThread.Main, func, name);
 
-        internal static CoroutineHandle InvokeWorld(Action action, float delay = 0f) =>
-            StartWorldCoroutine(DoInvokeAfter(action, delay));
+        public static CoroutineHandle Invoke(Action action, float delay = 0f) =>
+            Invoke(CoroutineThread.Main, action, delay);
+
+        public static CoroutineHandle Invoke(CoroutineThread thread, Action action, float delay = 0f) =>
+            StartCoroutine(thread, DoInvokeAfter(action, delay));
+
+        private static IEnumerable<CoroutineStatus> EnumerateOnOwner(IEnumerable<CoroutineStatus> source)
+        {
+            foreach (CoroutineStatus status in source)
+            {
+                yield return status;
+            }
+        }
 
         private static IEnumerable<CoroutineStatus> DoInvokeAfter(Action? action, float delay)
         {
@@ -181,15 +203,16 @@ namespace Barotrauma
         {
             lock (Coroutines)
             {
-                return Coroutines.Any(c => c.Name == name);
+                return Coroutines.Any(c => !c.AbortRequested && c.Name == name);
             }
         }
 
-        public static bool IsCoroutineRunning(CoroutineHandle handle)
+        public static bool IsCoroutineRunning(CoroutineHandle? handle)
         {
+            if (handle == null) { return false; }
             lock (Coroutines)
             {
-                return Coroutines.Contains(handle);
+                return Coroutines.Contains(handle) && !handle.AbortRequested;
             }
         }
 
@@ -197,28 +220,25 @@ namespace Barotrauma
         {
             lock (Coroutines)
             {
-                HandleCoroutineStopping(c => c.Name == name);
-                Coroutines.RemoveAll(c => c.Name == name);
+                // The owner disposes canceled iterators on its next pass.
+                foreach (CoroutineHandle coroutine in Coroutines)
+                {
+                    if (coroutine.Name == name)
+                    {
+                        coroutine.AbortRequested = true;
+                    }
+                }
             }
         }
 
-        public static void StopCoroutines(CoroutineHandle handle)
+        public static void StopCoroutines(CoroutineHandle? handle)
         {
+            if (handle == null) { return; }
             lock (Coroutines)
             {
-                HandleCoroutineStopping(c => c == handle);
-                Coroutines.RemoveAll(c => c == handle);
-            }
-        }
-
-        private static void HandleCoroutineStopping(Func<CoroutineHandle, bool> filter)
-        {
-            // No lock here because all callers lock for us
-            foreach (CoroutineHandle coroutine in Coroutines)
-            {
-                if (filter(coroutine))
+                if (Coroutines.Contains(handle))
                 {
-                    coroutine.AbortRequested = true;
+                    handle.AbortRequested = true;
                 }
             }
         }
@@ -226,14 +246,13 @@ namespace Barotrauma
         private static bool PerformCoroutineStep(CoroutineHandle handle, float deltaTime)
         {
             if (handle.AbortRequested) { return true; }
-            var current = handle.Coroutine.Current;
+            CoroutineStatus? current = handle.Coroutine.Current;
             if (current != null)
             {
                 if (current.EndsCoroutine(handle)) { return true; }
                 if (!current.CheckFinished(deltaTime)) { return false; }
             }
-            if (!handle.Coroutine.MoveNext()) { return true; }
-            return false;
+            return !handle.Coroutine.MoveNext();
         }
 
         private static bool IsDone(CoroutineHandle handle, float deltaTime)
@@ -245,48 +264,94 @@ namespace Barotrauma
                 return PerformCoroutineStep(handle, deltaTime);
 #if !DEBUG
             }
-            catch (Exception e)
+            catch (Exception e) when (CanReport(e))
             {
-#if CLIENT && WINDOWS
-                if (e is SharpDX.SharpDXException) { throw; }
-#endif
-                DebugConsole.ThrowError("Coroutine " + handle.Name + " threw an exception: " + e.Message + "\n" + e.StackTrace.CleanupStackTrace());
-                handle.Exception = e;
+                ReportFailure(handle, e);
                 return true;
             }
 #endif
         }
-        // Updating just means stepping through all the coroutines
-        private static readonly List<CoroutineHandle> mainCoroutinePass = new List<CoroutineHandle>();
-#if CLIENT
-        private static readonly List<CoroutineHandle> worldCoroutinePass = new List<CoroutineHandle>();
 
-        internal static void UpdateWorld(float deltaTime) =>
-            Advance(worldCoroutinePass, deltaTime, includeRegular: false, includeWorld: true);
+        private static void DisposeCoroutine(CoroutineHandle handle)
+        {
+#if !DEBUG
+            try
+            {
+#endif
+                handle.Coroutine.Dispose();
+#if !DEBUG
+            }
+            catch (Exception e) when (CanReport(e))
+            {
+                ReportFailure(handle, e);
+            }
+#endif
+        }
+
+#if !DEBUG
+        private static bool CanReport(Exception error) =>
+#if CLIENT && WINDOWS
+            error is not SharpDX.SharpDXException;
+#else
+            true;
 #endif
 
-        public static void Update(bool paused, float deltaTime)
+        private static void ReportFailure(CoroutineHandle handle, Exception error)
         {
+            DebugConsole.ThrowError("Coroutine " + handle.Name + " threw an exception: " + error.Message + "\n" + error.StackTrace.CleanupStackTrace());
+            handle.Exception ??= error;
+        }
+#endif
+
+        private static readonly List<CoroutineHandle> mainCoroutinePass = new List<CoroutineHandle>();
+#if CLIENT
+        private static readonly List<CoroutineHandle> simulationCoroutinePass = new List<CoroutineHandle>();
+
+        internal static void UpdateSimulationThread(float deltaTime)
+        {
+            if (!ThreadManager.IsClientSimulationThread)
+            {
+                throw new InvalidOperationException("Only the client simulation thread can advance the simulation coroutine scheduler.");
+            }
+            Advance(simulationCoroutinePass, deltaTime, includeMain: false, includeSimulation: true);
+        }
+#endif
+
+        public static void Update(bool paused, float deltaTime) => UpdateMainThread(paused, deltaTime);
+
+        internal static void UpdateMainThread(bool paused, float deltaTime)
+        {
+            if (Thread.CurrentThread != ThreadManager.Instance.MainThread)
+            {
+                throw new InvalidOperationException("Only the main thread can advance the main coroutine scheduler.");
+            }
             mainPaused = paused;
             mainDeltaTime = deltaTime;
 #if CLIENT
-            bool includeWorld = !GameMain.HasGameplaySimulation &&
+            bool ownsSimulation = !GameMain.HasGameplaySimulation &&
                 (!paused || !GameMain.IsSingleplayer || Screen.Selected != GameMain.GameScreen);
 #else
-            const bool includeWorld = true;
+            const bool ownsSimulation = true;
 #endif
-            Advance(mainCoroutinePass, deltaTime, includeRegular: true, includeWorld: includeWorld);
+            Advance(mainCoroutinePass, deltaTime, includeMain: true, includeSimulation: ownsSimulation);
         }
 
-        private static void Advance(List<CoroutineHandle> pass, float deltaTime, bool includeRegular, bool includeWorld)
+        private static void Advance(List<CoroutineHandle> pass, float deltaTime, bool includeMain, bool includeSimulation)
         {
+            if (pass.Count != 0)
+            {
+                throw new InvalidOperationException("The coroutine scheduler cannot advance recursively.");
+            }
             // Do not optimize this as a for loop directly over the Coroutines list!
             // Coroutines are able to spawn new coroutines!
             lock (Coroutines)
             {
                 foreach (var coroutine in Coroutines)
                 {
-                    if (coroutine.WorldOwned ? includeWorld : includeRegular) { pass.Add(coroutine); }
+                    if (coroutine.ExecutionThread == CoroutineThread.Simulation ? includeSimulation : includeMain)
+                    {
+                        pass.Add(coroutine);
+                    }
                 }
             }
             try
@@ -298,6 +363,7 @@ namespace Barotrauma
                     {
                         Coroutines.Remove(coroutine);
                     }
+                    DisposeCoroutine(coroutine);
                 }
             }
             finally
@@ -311,10 +377,13 @@ namespace Barotrauma
             lock (Coroutines)
             {
                 DebugConsole.NewMessage("***********");
-                DebugConsole.NewMessage($"{Coroutines.Count} coroutine(s)");
+                DebugConsole.NewMessage($"{Coroutines.Count(c => !c.AbortRequested)} coroutine(s)");
                 foreach (var c in Coroutines)
                 {
-                    DebugConsole.NewMessage($"- {c.Name}");
+                    if (!c.AbortRequested)
+                    {
+                        DebugConsole.NewMessage($"- {c.Name} [{c.ExecutionThread}]");
+                    }
                 }
             }
         }

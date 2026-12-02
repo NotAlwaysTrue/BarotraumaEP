@@ -817,7 +817,7 @@ namespace Barotrauma
                 Level.Loaded != null && Level.Loaded.GetRealWorldDepth(0) > 4000)
             {
 #if CLIENT
-                CoroutineManager.Invoke(() => new GUIMessageBox(TextManager.Get("warning"), TextManager.Get("hint.upgradedivingsuits")), delay: 5.0f);
+                CoroutineManager.Invoke(CoroutineThread.Main, () => new GUIMessageBox(TextManager.Get("warning"), TextManager.Get("hint.upgradedivingsuits")), delay: 5.0f);
 #endif
                 campaignMode.DivingSuitWarningShown = true;
             }

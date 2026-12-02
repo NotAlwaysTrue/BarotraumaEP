@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
@@ -531,7 +531,7 @@ namespace Barotrauma
                 chatBox.UpdateScrollBarSize();
             }
 
-            CoroutineManager.StartCoroutine(UpdateMessageAnimation(msgHolder, 0.5f));
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, UpdateMessageAnimation(msgHolder, 0.5f));
 
             chatBox.UpdateScrollBarSize();
                        

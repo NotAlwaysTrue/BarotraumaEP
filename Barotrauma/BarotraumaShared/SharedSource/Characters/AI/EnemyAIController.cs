@@ -1050,7 +1050,7 @@ namespace Barotrauma
                                 {
                                     if (!CoroutineManager.IsCoroutineRunning(disableTailCoroutine))
                                     {
-                                        disableTailCoroutine = CoroutineManager.Invoke(() => 
+                                        disableTailCoroutine = CoroutineManager.Invoke(CoroutineThread.Simulation, () =>
                                         {
                                             if (Character is { Removed: false })
                                             {

@@ -15,7 +15,7 @@ namespace Barotrauma
             SoundPlayer.ForceMusicUpdate();
             if (Phase == MissionPhase.NoItemsDestroyed)
             {
-                CoroutineManager.Invoke(() =>
+                CoroutineManager.Invoke(CoroutineThread.Main, () =>
                 {
                     if (boss != null && !boss.Removed)
                     {
@@ -29,7 +29,7 @@ namespace Barotrauma
             }
             else if (Phase == MissionPhase.AllItemsDestroyed)
             {
-                CoroutineManager.StartCoroutine(wakeUpCoroutine(), name: "EndMission.wakeUpCoroutine");
+                CoroutineManager.StartCoroutine(CoroutineThread.Main, wakeUpCoroutine(), name: "EndMission.wakeUpCoroutine");
             }
             else if (Phase == MissionPhase.BossKilled)
             {
@@ -37,7 +37,7 @@ namespace Barotrauma
                 {
                     SoundPlayer.PlaySound(endCinematicSound);
                 }
-                CoroutineManager.Invoke(() =>
+                CoroutineManager.Invoke(CoroutineThread.Main, () =>
                 {
                     new CameraTransition(boss, GameMain.GameScreen.Cam, null, Alignment.Center, panDuration: 3, fadeOut: false, endZoom: 0.1f * GUI.yScale)
                     {
@@ -59,15 +59,16 @@ namespace Barotrauma
                     };
                 }
                 yield return new WaitForSeconds(bossWakeUpDelay);
-                if (boss != null && !boss.Removed)
+                CoroutineManager.Invoke(CoroutineThread.Simulation, () =>
                 {
+                    if (boss == null || boss.Removed) { return; }
                     foreach (var limb in boss.AnimController.Limbs)
                     {
-                        if (!limb.FreezeBlinkState) { continue; }                        
+                        if (!limb.FreezeBlinkState) { continue; }
                         limb.FreezeBlinkState = false;
                         limb.DisableLights();
                     }
-                }
+                });
             }
         }
 

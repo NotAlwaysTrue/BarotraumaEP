@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Lights;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
@@ -168,7 +168,7 @@ namespace Barotrauma.Items.Components
             resetPredictionTimer = 1.0f;
             if (resetPredictionCoroutine == null || !CoroutineManager.IsCoroutineRunning(resetPredictionCoroutine))
             {
-                resetPredictionCoroutine = CoroutineManager.StartCoroutine(ResetPredictionAfterDelay());
+                resetPredictionCoroutine = CoroutineManager.StartCoroutine(CoroutineThread.Simulation, ResetPredictionAfterDelay());
             }
         }
 

@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Media;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -406,7 +406,7 @@ namespace Barotrauma
                 yield return CoroutineStatus.Running;
             }
 
-            CoroutineManager.StartCoroutine(loader);
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, loader);
 
             yield return CoroutineStatus.Running;
 

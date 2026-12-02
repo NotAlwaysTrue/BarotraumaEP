@@ -10,9 +10,10 @@ internal sealed class GameplaySimulation : IDisposable
     private const int BetweenSteps = 0;
     private const int RunningStep = 1;
     private const int Stopping = 2;
+    private const int AtHandoff = 3;
 
     private sealed record InputSample(PlayerInput.PlatformSample Value);
-    private readonly record struct InputEvent(PlayerInput.PlatformSample Sample, Action Command);
+    private readonly record struct InputEvent(PlayerInput.PlatformSample Sample, Action Command, bool Handoff = false);
 
     private readonly GameScreen screen;
     private readonly ThreadManager.WorkScope scope;
@@ -20,6 +21,7 @@ internal sealed class GameplaySimulation : IDisposable
     private readonly ConcurrentQueue<InputEvent> inputEvents = new();
     private readonly ManualResetEventSlim stepFinished = new();
     private InputSample latestInput;
+    private bool handoffRequested;
     private int state;
     private int completedSteps;
 
@@ -45,6 +47,22 @@ internal sealed class GameplaySimulation : IDisposable
 
     internal void PostCommand(Action command) => inputEvents.Enqueue(new InputEvent(default, command));
 
+    internal bool TryPauseAtHandoff()
+    {
+        if (!handoffRequested)
+        {
+            handoffRequested = true;
+            inputEvents.Enqueue(new InputEvent(Volatile.Read(ref latestInput).Value, null, Handoff: true));
+        }
+        return Volatile.Read(ref state) == AtHandoff;
+    }
+
+    internal void ResumeAfterHandoff()
+    {
+        handoffRequested = false;
+        Volatile.Write(ref state, BetweenSteps);
+    }
+
     private static bool HasMouseEdge(MouseState current, MouseState previous) =>
         current.LeftButton != previous.LeftButton ||
         current.RightButton != previous.RightButton ||
@@ -57,40 +75,48 @@ internal sealed class GameplaySimulation : IDisposable
     private void Step(ClientSimulationTick tick, CancellationToken stopping)
     {
         if (Interlocked.CompareExchange(ref state, RunningStep, BetweenSteps) != BetweenSteps) { return; }
+        bool pauseAtHandoff = false;
         try
         {
             if (tick.Number == 1)
             {
                 PlayerInput.InitializeSimulationInput(initialInput);
             }
-            ApplyInputEvents();
+            pauseAtHandoff = ApplyInputEvents();
             Timing.TotalTime += Timing.Step;
             Timing.TotalTimeUnpaused += Timing.Step;
             screen.Update(Timing.Step);
-            CoroutineManager.UpdateWorld((float)Timing.Step);
+            CoroutineManager.UpdateSimulationThread((float)Timing.Step);
             screen.RefreshGameplayProjection();
             screen.CapturePresentation(tick);
             Interlocked.Increment(ref completedSteps);
         }
         finally
         {
-            if (Interlocked.CompareExchange(ref state, BetweenSteps, RunningStep) == Stopping)
+            if (Interlocked.CompareExchange(ref state, pauseAtHandoff ? AtHandoff : BetweenSteps, RunningStep) == Stopping)
             {
                 stepFinished.Set();
             }
         }
     }
 
-    private void ApplyInputEvents()
+    private bool ApplyInputEvents()
     {
         // Read the newest sample first. The producer queues a button or key
         // transition before publishing the sample as the newest state.
         PlayerInput.PlatformSample sample = Volatile.Read(ref latestInput).Value;
         bool appliedEdge = false;
+        bool pauseAtHandoff = false;
         while (inputEvents.TryPeek(out InputEvent next))
         {
-            if (next.Command == null && appliedEdge) { break; }
+            if (next.Command == null && !next.Handoff && appliedEdge) { break; }
             inputEvents.TryDequeue(out next);
+            if (next.Handoff)
+            {
+                sample = next.Sample;
+                pauseAtHandoff = true;
+                break;
+            }
             if (next.Command is { } command)
             {
                 command();
@@ -102,20 +128,22 @@ internal sealed class GameplaySimulation : IDisposable
             }
         }
         if (!appliedEdge) { PlayerInput.ApplyPlatformSample(Timing.Step, sample); }
+        return pauseAtHandoff;
     }
 
     internal int TakeCompletedSteps() => Interlocked.Exchange(ref completedSteps, 0);
 
-    public void Dispose()
+    public void Dispose() => Stop(flushCommands: true);
+
+    internal void Stop(bool flushCommands)
     {
-        // Closing a WorkScope cancels its batches. First let an in-flight step
-        // finish so that ownership can be transferred without a partial update.
-        if (Interlocked.Exchange(ref state, Stopping) == RunningStep)
-        {
-            stepFinished.Wait();
-        }
+        // Finish the current step before its work scope can cancel outstanding batches.
+        if (Interlocked.Exchange(ref state, Stopping) == RunningStep) { stepFinished.Wait(); }
         scope.Dispose();
         stepFinished.Dispose();
-        while (inputEvents.TryDequeue(out InputEvent next)) { next.Command?.Invoke(); }
+        while (inputEvents.TryDequeue(out InputEvent next))
+        {
+            if (flushCommands) { next.Command?.Invoke(); }
+        }
     }
 }

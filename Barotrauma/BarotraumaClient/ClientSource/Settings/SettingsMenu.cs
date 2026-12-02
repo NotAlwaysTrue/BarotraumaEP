@@ -1190,6 +1190,7 @@ namespace Barotrauma
             Spacer(rightColumn);
             var statisticsTickBox = new GUITickBox(NewItemRectT(rightColumn), TextManager.Get("statisticsconsenttickbox"))
             {
+                Enabled = !GameAnalyticsManager.ForceDisabled,
                 OnSelected = tickBox =>
                 {
                     GUIMessageBox? loadingBox = null;

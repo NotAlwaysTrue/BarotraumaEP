@@ -75,7 +75,7 @@ namespace Barotrauma.Plugins
             Action<string, Map, CampaignMode>? onMapGenerated = null,
             Action? onBatchFinished = null)
         {
-            CoroutineManager.StartCoroutine(
+            CoroutineManager.StartCoroutine(CoroutineThread.Main,
                 DebugConsole.TestMaps(fixedSeed, amount, onMapGenerated, onBatchFinished));
         }
 

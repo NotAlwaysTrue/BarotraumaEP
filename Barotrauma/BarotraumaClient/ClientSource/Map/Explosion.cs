@@ -1,4 +1,4 @@
-﻿using Barotrauma.Lights;
+using Barotrauma.Lights;
 using Barotrauma.Particles;
 using Microsoft.Xna.Framework;
 using System;
@@ -111,7 +111,7 @@ namespace Barotrauma
                 float displayRange = flashRange ?? (Attack.Range * 2);
                 if (displayRange < 0.1f) { return; }
                 var light = new LightSource(worldPosition, displayRange, flashColor, null);
-                CoroutineManager.StartCoroutine(DimLight(light));
+                CoroutineManager.StartCoroutine(CoroutineThread.Simulation, DimLight(light));
             }
         }
 

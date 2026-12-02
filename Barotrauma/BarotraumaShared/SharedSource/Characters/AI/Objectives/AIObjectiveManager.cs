@@ -236,7 +236,7 @@ namespace Barotrauma
                 CoroutineManager.StopCoroutines(coroutine);
                 DelayedObjectives.Remove(objective);
             }
-            coroutine = CoroutineManager.Invoke(() =>
+            coroutine = CoroutineManager.Invoke(CoroutineThread.Simulation, () =>
             {
                 //round ended before the coroutine finished
                 if (GameMain.GameSession == null || Level.Loaded == null && GameMain.GameSession.GameMode is not TestGameMode) { return; }

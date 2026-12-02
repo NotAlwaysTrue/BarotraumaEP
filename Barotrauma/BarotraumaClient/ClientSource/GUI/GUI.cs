@@ -1238,7 +1238,7 @@ namespace Barotrauma
         /// </summary>
         public static void SetCursorWaiting(int waitSeconds = 10, Func<bool> endCondition = null)
         {
-            CoroutineManager.StartCoroutine(WaitCursorCoroutine(), "WaitCursorTimeout");
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, WaitCursorCoroutine(), "WaitCursorTimeout");
 
             IEnumerable<CoroutineStatus> WaitCursorCoroutine()
             {

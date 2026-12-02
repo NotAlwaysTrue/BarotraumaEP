@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -140,7 +140,7 @@ namespace Barotrauma
                         if (GUIMessageBox.MessageBoxes.Count == 0)
                         {
                             StartNewGame?.Invoke(selectedSub, savePath, seedBox.Text, settings);
-                            CoroutineManager.StartCoroutine(WaitForCampaignSetup(), "WaitForCampaignSetup");
+                            CoroutineManager.StartCoroutine(CoroutineThread.Main, WaitForCampaignSetup(), "WaitForCampaignSetup");
                         }
                         return true;
                     };
@@ -157,7 +157,7 @@ namespace Barotrauma
                     msgBox.Buttons[0].OnClicked = (button, obj) =>
                     {
                         StartNewGame?.Invoke(selectedSub, savePath, seedBox.Text, settings);
-                        CoroutineManager.StartCoroutine(WaitForCampaignSetup(), "WaitForCampaignSetup");
+                        CoroutineManager.StartCoroutine(CoroutineThread.Main, WaitForCampaignSetup(), "WaitForCampaignSetup");
                         return true;
                     };
                     msgBox.Buttons[0].OnClicked += msgBox.Close;
@@ -169,7 +169,7 @@ namespace Barotrauma
             else
             {
                 StartNewGame?.Invoke(selectedSub, savePath, seedBox.Text, settings);
-                CoroutineManager.StartCoroutine(WaitForCampaignSetup(), "WaitForCampaignSetup");
+                CoroutineManager.StartCoroutine(CoroutineThread.Main, WaitForCampaignSetup(), "WaitForCampaignSetup");
             }
 
             return true;
@@ -272,7 +272,7 @@ namespace Barotrauma
                         ConfirmLoadIfMissingFreshSavePackages(saveInfo, () =>
                         {
                             LoadGame?.Invoke(saveInfo.FilePath, backupIndex: Option.None);
-                            CoroutineManager.StartCoroutine(WaitForCampaignSetup(), "WaitForCampaignSetup");
+                            CoroutineManager.StartCoroutine(CoroutineThread.Main, WaitForCampaignSetup(), "WaitForCampaignSetup");
                         });
                     }
                 },

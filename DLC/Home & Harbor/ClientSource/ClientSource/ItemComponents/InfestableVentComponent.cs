@@ -45,7 +45,7 @@ public partial class InfestableVentComponent
 
         //delay the hint a bit, so it doesn't pop up while the round is still starting
         //(when the infestation is rolled) or on top of other hints/messages
-        CoroutineManager.Invoke(() =>
+        CoroutineManager.Invoke(CoroutineThread.Main, () =>
         {
             if (Item.Removed || !IsInfested) { return; }
             HintManager.OnVentInfested();

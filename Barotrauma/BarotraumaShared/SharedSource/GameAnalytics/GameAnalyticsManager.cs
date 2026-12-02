@@ -13,6 +13,8 @@ namespace Barotrauma
 {
     static partial class GameAnalyticsManager
     {
+        public static bool ForceDisabled => true;
+
         public enum ErrorSeverity
         {
             Undefined = 0,
@@ -399,7 +401,7 @@ namespace Barotrauma
         /// <returns></returns>
         public static bool ShouldLogRandomSample(DataSampleSize sampleSize = DataSampleSize.Small)
         {
-            return Rand.Range(0.0f, 1.0f) < dataSampleSizes[sampleSize];
+            return !ForceDisabled && Rand.Range(0.0f, 1.0f) < dataSampleSizes[sampleSize];
         }
 
         public static void AddErrorEvent(ErrorSeverity errorSeverity, string message)
@@ -507,6 +509,8 @@ namespace Barotrauma
 
         private static void Init()
         {
+            if (ForceDisabled) { return; }
+
             ShutDown();
             try
             {

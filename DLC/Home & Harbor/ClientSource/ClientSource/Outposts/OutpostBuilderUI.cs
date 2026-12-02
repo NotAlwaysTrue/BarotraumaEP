@@ -2830,7 +2830,7 @@ internal class OutpostBuilderUI : IDisposable
     private void FocusElement(GUIComponent element, float duration = 0.2f)
     {
         if (miniMap is null) { return; }
-        CoroutineManager.StartCoroutine(FocusToElementOverTime(element, duration));
+        CoroutineManager.StartCoroutine(CoroutineThread.Main, FocusToElementOverTime(element, duration));
 
     }
 

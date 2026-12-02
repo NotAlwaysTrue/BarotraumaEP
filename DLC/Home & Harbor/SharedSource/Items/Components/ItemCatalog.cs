@@ -163,7 +163,7 @@ namespace HomeAndHarbor
 
                 //force an update to refresh the state of the purchase buttons in case this purchase uses up materials/money and makes some item unavailable
                 //do this with a brief delay because removing the materials isn't processed until the next frame, and in MP there's always some delay
-                CoroutineManager.Invoke(() => { catalog.forceRefreshAllCatalogItems = true; }, delay: 1.0f);
+                CoroutineManager.Invoke(CoroutineThread.Main, () => { catalog.forceRefreshAllCatalogItems = true; }, delay: 1.0f);
 #endif
 
                 ItemPrefab.Prefabs.TryGet(OverrideBlueprintItem, out ItemPrefab? overrideBlueprintPrefab);
