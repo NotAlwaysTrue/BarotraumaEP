@@ -200,6 +200,7 @@ namespace HomeAndHarbor
         public void RefreshIsActive(bool forceNetworkEvent = false)
         {
             if (GameMain.NetworkMember is { IsClient: true }) { return; }
+            if (PersistentOutpostData.IsTheLoadedOutpostDetached) { return; } // the resource system handles the simulation
 
             bool shouldBeActive = ShouldResourceGeneratorBeActive();
 #if SERVER
@@ -207,8 +208,17 @@ namespace HomeAndHarbor
             {
                 item.CreateServerEvent(this);
             }
+#elif CLIENT
+            bool activityChanged = shouldBeActive != ResourceGenerator.IsActive;
 #endif
             ResourceGenerator.IsActive = shouldBeActive;
+#if CLIENT
+            // Single player equivalent of the refresh in ClientEventRead, the research tiers depend on which generators are active
+            if (activityChanged)
+            {
+                OutpostManagementUI.Instance?.TechnologyUIs.ForEach(techUi => techUi.MarkForRecreate());
+            }
+#endif
         }
 
         protected virtual bool ShouldResourceGeneratorBeActive()
@@ -237,7 +247,7 @@ namespace HomeAndHarbor
             OutpostManagementUI.Instance?.OutpostResourcesUI?.UpdateConversions(this);
             if (wasPreviouslyActive != ResourceGenerator.IsActive)
             {
-                OutpostManagementUI.Instance?.TechnologyUIs.ForEach(techUi => techUi.RecreateFramesAndTierLabels());
+                OutpostManagementUI.Instance?.TechnologyUIs.ForEach(techUi => techUi.MarkForRecreate());
             }
         }
 

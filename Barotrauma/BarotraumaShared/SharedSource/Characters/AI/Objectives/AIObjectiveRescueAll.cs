@@ -46,16 +46,23 @@ namespace Barotrauma
                     //the target might be at a low enough health to be considered a valid target,
                     //but if all afflictions are below treatment thresholds, the bot won't (and shouldn't) treat them
                     // -> make the bot speak to make it clear the bot intentionally ignores very minor injuries
-                    if (character.IsOnPlayerTeam && target != character && !charactersWithMinorInjuries.Contains(target))
+                    if (character.IsOnPlayerTeamOrPlayerOutpostDweller && target != character && !charactersWithMinorInjuries.Contains(target))
                     {
                         // But only speak about targets when we are not already actively treating, in which case we should be speaking about the current target.
                         if (objectiveManager.GetFirstActiveObjective<AIObjectiveRescue>() == null)
                         {
                             charactersWithMinorInjuries.Add(target);
-                            character.Speak(TextManager.GetWithVariable("dialogignoreminorinjuries", "[targetname]", target.DisplayName).Value,
-                                delay: 1.0f,
-                                identifier: $"notreatableafflictions{target.DisplayName}".ToIdentifier(),
-                                minDurationBetweenSimilar: 10.0f);
+
+                            //if we're right at the beginning of the round, let's not report every character with minor injuries
+                            //this isn't really useful info except mid-round as characters get new injuries or when the bot is ordered to treat all characters
+                            //(so the player can tell why the bot isn't treating the character)
+                            if (GameMain.GameSession != null && GameMain.GameSession.RoundDuration > 5.0f)
+                            {
+                                character.Speak(TextManager.GetWithVariable("dialogignoreminorinjuries", "[targetname]", target.DisplayName).Value,
+                                    delay: 1.0f,
+                                    identifier: $"notreatableafflictions{target.DisplayName}".ToIdentifier(),
+                                    minDurationBetweenSimilar: 10.0f);
+                            }
                         }
                     }
                 }
@@ -145,7 +152,7 @@ namespace Barotrauma
             if (target == null || target.IsDead || target.Removed || target.InvisibleTimer > 0.0f) { return false; }
             if (target.IsInstigator) { return false; }
             if (target.IsPet) { return false; }
-            if (!HumanAIController.IsFriendly(character, target, onlySameTeam: true)) { return false; }
+            if (!HumanAIController.IsFriendly(character, target, onlySameTeam: true, ignorePacifiedCreatures: true)) { return false; }
             bool isBelowTreatmentThreshold;
             float vitalityFactor;
             if (character.AIController is HumanAIController humanAI)

@@ -532,6 +532,12 @@ namespace HomeAndHarbor
         public bool RequireNonHostileToPlayer;
 
         /// <summary>
+        /// Can the destination be a gate location between biomes? Should be disabled on missions that can change the faction of the destination,
+        /// because each biome boundary should have a gate for each faction.
+        /// </summary>
+        public bool AllowBiomeGateDestination;
+
+        /// <summary>
         /// Content package this trigger is defined in, only used for logging purposes.
         /// </summary>
         public readonly ContentPackage? ContentPackage;
@@ -558,6 +564,7 @@ namespace HomeAndHarbor
             AllowedPreviousFactions = element.GetAttributeIdentifierImmutableHashSet(nameof(AllowedPreviousFactions), ImmutableHashSet<Identifier>.Empty);
             MarkLocationAsDiscovered = element.GetAttributeBool(nameof(MarkLocationAsDiscovered), false);
             RequireNonHostileToPlayer = element.GetAttributeBool(nameof(RequireNonHostileToPlayer), false);
+            AllowBiomeGateDestination = element.GetAttributeBool(nameof(AllowBiomeGateDestination), true);
 
             DisallowIfMissionsOfTypeInPath = element.GetAttributeIdentifierImmutableHashSet(nameof(DisallowIfMissionsOfTypeInPath), ImmutableHashSet<Identifier>.Empty);
 
@@ -604,6 +611,8 @@ namespace HomeAndHarbor
         {
             int distanceToDestination = Map.GetDistanceToClosestLocationOrConnection(thisLocation, MaxDistanceFromDestinationOutpost, (Location otherLocation) => otherLocation == destination);
             if (distanceToDestination > MaxDistanceFromDestinationOutpost) { return false; }
+
+            if (!AllowBiomeGateDestination && destination.IsGateBetweenBiomes) { return false; }
 
             if (RequireEnteringLocation && GameMain.GameSession?.GameMode is CampaignMode campaign &&
                 campaign.CurrentLocation != destination)
@@ -749,6 +758,14 @@ namespace HomeAndHarbor
             }
             set
             {
+                // If the amount is unknown (e.g. unvisited outpost), the getter substitutes the simulated value, which is only a placeholder.
+                // Don't let a change on top of it become the real value, that's determined when the outpost is generated
+                // (e.g. a real BasePopulation caps how many NPCs OutpostGenerator spawns).
+                if (GetAmount() < 0 && SimulatedValue >= 0)
+                {
+                    return;
+                }
+
                 //only clamp in the direction of the change: if the resource is already above the max (or below the min),
                 //e.g. due to the amount being set to match the items in the outpost, it shouldn't be immediately clamped down to the max
                 float currentAmount = Amount;

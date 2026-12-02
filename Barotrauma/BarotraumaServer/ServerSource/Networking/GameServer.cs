@@ -476,7 +476,7 @@ namespace Barotrauma.Networking
                     {
                         //create network event immediately to ensure the character is revived client-side
                         //before the client gains control of it (normally status events are created periodically)                        
-                        character.Revive(removeAfflictions: false, createNetworkEvent: true);
+                        character.Revive(removeAllInjuries: false, createNetworkEvent: true);
                         SetClientCharacter(owner, character);
                     }
                 }
@@ -850,6 +850,8 @@ namespace Barotrauma.Networking
 
         private readonly DoSProtection dosProtection = new();
 
+        public DoSProtection DoSProtection => dosProtection;
+
         private void ReadDataMessage(NetworkConnection sender, IReadMessage inc)
         {
             var connectedClient = connectedClients.Find(c => c.Connection == sender);
@@ -861,6 +863,33 @@ namespace Barotrauma.Networking
                 dosProtection.AddProcessingTime(connectedClient, readOnlyMessage.DecompressionTime);
             }
 
+            try
+            {
+                ReadDataMessageInternal(sender, inc, connectedClient);
+            }
+            catch (Exception e) when (e is not MalformedDataException)
+            {
+                // Handle the exception here, inside the region measured by the DoS protection, since throwing logging
+                // exceptions is expensive, so if a client keeps sending messages that make the server throw, the time it takes counts
+                // towards the client's slowdown strikes and they eventually get kicked. MalformedData exceptions are ignored since
+                // they get handled higher up and just directly kick the client.
+                LogClientReadException(connectedClient, e);
+            }
+        }
+
+        private static void LogClientReadException(Client sender, Exception e)
+        {
+            string errorMsg = $"Server failed to read an incoming message from {(sender == null ? "an unknown client" : ClientLogName(sender))}. {{{e}}}\n{e.StackTrace.CleanupStackTrace()}";
+            GameAnalyticsManager.AddErrorEventOnce($"GameServer.ReadDataMessage:ClientReadException{e.TargetSite}", GameAnalyticsManager.ErrorSeverity.Error, errorMsg);
+#if DEBUG
+            DebugConsole.ThrowError(errorMsg);
+#else
+            if (GameSettings.CurrentConfig.VerboseLogging) { DebugConsole.ThrowError(errorMsg); }
+#endif
+        }
+
+        private void ReadDataMessageInternal(NetworkConnection sender, IReadMessage inc, Client connectedClient)
+        {
             ClientPacketHeader header = (ClientPacketHeader)inc.ReadByte();
             switch (header)
             {
@@ -1718,7 +1747,7 @@ namespace Barotrauma.Networking
         private static void SpawnAndTakeOverBot(CampaignMode campaign, CharacterInfo botInfo, Client client)
         {
             WayPoint mainSubSpawnpoint = WayPoint.SelectCrewSpawnPoints(botInfo.ToEnumerable().ToList(), Submarine.MainSub).FirstOrDefault();
-            WayPoint outpostWaypoint = campaign.CrewManager.GetOutpostSpawnpoints(botInfo.TeamID)?.FirstOrDefault();
+            WayPoint outpostWaypoint = campaign.CrewManager.GetOutpostSpawnpoints()?.FirstOrDefault();
             WayPoint spawnWaypoint;
 
             //give the bot the same salary the player had
@@ -2170,6 +2199,7 @@ namespace Barotrauma.Networking
             outmsg.WriteByte((byte)ServerPacketHeader.UPDATE_INGAME);
             outmsg.WriteSingle((float)NetTime.Now);
             outmsg.WriteSingle(EndRoundTimeRemaining);
+            outmsg.WriteSingle(GameMain.GameSession?.RoundDuration ?? 0.0f);
 
             using (var segmentTable = SegmentTableWriter<ServerNetSegment>.StartWriting(outmsg))
             {
@@ -2270,6 +2300,7 @@ namespace Barotrauma.Networking
                 outmsg.WriteByte((byte)ServerPacketHeader.UPDATE_INGAME);
                 outmsg.WriteSingle((float)NetTime.Now);
                 outmsg.WriteSingle(EndRoundTimeRemaining);
+                outmsg.WriteSingle(GameMain.GameSession?.RoundDuration ?? 0.0f);
 
                 using (var segmentTable = SegmentTableWriter<ServerNetSegment>.StartWriting(outmsg))
                 {
@@ -3085,11 +3116,19 @@ namespace Barotrauma.Networking
                     //give the job items based on that spawnpoint
                     WayPoint jobItemSpawnPoint = mainSubWaypoints != null ? mainSubWaypoints[i] : spawnWaypoints[i];
 
-                    Character spawnedCharacter = Character.Create(teamClients[i].CharacterInfo, spawnWaypoints[i].WorldPosition, teamClients[i].CharacterInfo.Name, isRemotePlayer: true, hasAi: false);
+                    var characterData = campaign?.GetClientCharacterData(teamClients[i]);
+
+                    Character spawnedCharacter = Character.Create(
+                        teamClients[i].CharacterInfo, 
+                        spawnWaypoints[i].WorldPosition, 
+                        teamClients[i].CharacterInfo.Name, 
+                        isRemotePlayer: true, 
+                        hasAi: false, 
+                        isLoadedFromSave: characterData != null && (characterData.HasItemData || characterData.CharacterInfo.StartItemsGiven));
+                    
                     //spawnedCharacter.AnimController.Frozen = true;
                     spawnedCharacter.TeamID = teamID;
                     teamClients[i].Character = spawnedCharacter;
-                    var characterData = campaign?.GetClientCharacterData(teamClients[i]);
                     if (characterData == null)
                     {
                         spawnedCharacter.GiveJobItems(GameMain.GameSession.GameMode is PvPMode, jobItemSpawnPoint);
@@ -3476,6 +3515,8 @@ namespace Barotrauma.Networking
                 msg.WriteByte((byte)transitionType);
                 msg.WriteBoolean(wasSaved);
                 msg.WriteInt32(forceWorldStepCount ?? -1);
+                //the final round duration, so the clients' round summaries show the same amount of elapsed work shifts as what the server processed
+                msg.WriteSingle(GameMain.GameSession?.RoundDuration ?? 0.0f);
                 msg.WriteString(endMessage);
                 msg.WriteByte((byte)missions.Count());
                 foreach (Mission mission in missions)

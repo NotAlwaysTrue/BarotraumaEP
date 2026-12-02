@@ -135,6 +135,11 @@ namespace Barotrauma
 
         public bool WasSpawnedByMission;
 
+        /// <summary>
+        /// If enabled, the character will not be disabled even if it's far away from all players.
+        /// </summary>
+        public bool KeepEnabledRegardlessOfDistanceFromPlayers;
+
         public Hull PreviousHull = null;
         public Hull CurrentHull = null;
 
@@ -437,6 +442,11 @@ namespace Barotrauma
             teamID == CharacterTeamType.Team1 || 
             (teamID == CharacterTeamType.Team2 && !IsFriendlyNPCTurnedHostile); // Some events use Team2 as a hostile team for NPCs, so we shouldn't treat those to be in any player team. Normally Team2 means a player team in PvP.
 
+        public bool IsOnPlayerTeamOrPlayerOutpostDweller =>
+            IsOnPlayerTeam ||
+            // NPCs of all outposts are registered in OutpostNPCs, so the outpost must be checked to be the player's
+            teamID == CharacterTeamType.FriendlyNPC && Level.IsLoadedTeam1Outpost && (Level.Loaded?.StartOutpost?.Info.GetOutpostNPCs().Contains(this) ?? false);
+
         public bool IsOriginallyOnPlayerTeam => originalTeamID is CharacterTeamType.Team1 or CharacterTeamType.Team2;
 
         public bool IsFriendlyNPCTurnedHostile => originalTeamID == CharacterTeamType.FriendlyNPC && teamID is CharacterTeamType.Team2 or CharacterTeamType.None;
@@ -450,7 +460,7 @@ namespace Barotrauma
         /// The NPCs still don't react immediately to "criminals", but take this into account when the character next time does something wrong.
         /// The consequences are that the guards will not hold fire and will not give more warnings before attacking.
         /// </summary>
-        public bool IsCriminal;
+        public bool IsCriminal { get; set; }
         
         /// <summary>
         /// A flag for the guards to remember that the character has used weapons or tools offensively, so that they know to confiscate those.
@@ -495,6 +505,12 @@ namespace Barotrauma
         /// Should creature saving in the campaign file be disabled for this character?
         /// </summary>
         public bool DisableCreatureSaving { get; set; }
+
+        /// <summary>
+        /// Was this character restored from a save instead of being spawned fresh? True for creatures saved in a submarine or an outpost (see <see cref="LoadFromElement"/>),
+        /// and for crew members, player characters and outpost dwellers that are spawn with their saved state (= they have already been given their initial items).
+        /// </summary>
+        public bool IsLoadedFromSave { get; }
 
         public bool ForceSaveInOutpost
         {
@@ -916,8 +932,17 @@ namespace Barotrauma
 
         // Eating is not implemented for humanoids. If we implement that at some point, we could remove this restriction.
         public bool CanEat => !IsHumanoid && Params.CanEat && AllowInput && AnimController.GetLimb(LimbType.Head) != null;
-        
-        public bool CanClimb => Params.CanClimb && CanInteract;
+
+        private bool? overrideCanClimb;
+
+        public bool CanClimb
+        {
+            get => (overrideCanClimb ?? Params.CanClimb) && CanInteract;
+            set
+            {
+                overrideCanClimb = value;
+            }
+        }
 
         public Vector2 CursorPosition
         {
@@ -1422,11 +1447,12 @@ namespace Barotrauma
             set { focusedItem = value; }
         }
 
-        public Item PickingItem
-        {
-            get;
-            set;
-        }
+        /// <summary>
+        /// The Pickable component the character is in the middle of a timed pick for. Only set while there is one.
+        /// </summary>
+        public Pickable PickingComponent { get; set; }
+
+        public Item PickingItem => PickingComponent?.Item;
 
         public virtual AIController AIController
         {
@@ -1593,9 +1619,9 @@ namespace Barotrauma
         /// <param name="isRemotePlayer">Is the character controlled by a remote player.</param>
         /// <param name="hasAi">Is the character controlled by AI.</param>
         /// <param name="ragdoll">Ragdoll configuration file. If null, will select the default.</param>
-        public static Character Create(CharacterInfo characterInfo, Vector2 position, string seed, ushort id = Entity.NullEntityID, bool isRemotePlayer = false, bool hasAi = true, RagdollParams ragdoll = null, bool spawnInitialItems = true)
+        public static Character Create(CharacterInfo characterInfo, Vector2 position, string seed, ushort id = Entity.NullEntityID, bool isRemotePlayer = false, bool hasAi = true, RagdollParams ragdoll = null, bool spawnInitialItems = true, bool isLoadedFromSave = false)
         {
-            return Create(characterInfo.SpeciesName, position, seed, characterInfo, id, isRemotePlayer, hasAi, createNetworkEvent: true, ragdoll, spawnInitialItems);
+            return Create(characterInfo.SpeciesName, position, seed, characterInfo, id, isRemotePlayer, hasAi, createNetworkEvent: true, ragdoll, spawnInitialItems: spawnInitialItems, isLoadedFromSave: isLoadedFromSave);
         }
 
         /// <summary>
@@ -1610,16 +1636,16 @@ namespace Barotrauma
         /// <param name="hasAi">Is the character controlled by AI.</param>
         /// <param name="createNetworkEvent">Should clients receive a network event about the creation of this character?</param>
         /// <param name="ragdoll">Ragdoll configuration file. If null, will select the default.</param>
-        public static Character Create(string speciesName, Vector2 position, string seed, CharacterInfo characterInfo = null, ushort id = Entity.NullEntityID, bool isRemotePlayer = false, bool hasAi = true, bool createNetworkEvent = true, RagdollParams ragdoll = null, bool throwErrorIfNotFound = true, bool spawnInitialItems = true)
+        public static Character Create(string speciesName, Vector2 position, string seed, CharacterInfo characterInfo = null, ushort id = Entity.NullEntityID, bool isRemotePlayer = false, bool hasAi = true, bool createNetworkEvent = true, RagdollParams ragdoll = null, bool throwErrorIfNotFound = true, bool spawnInitialItems = true, bool isLoadedFromSave = false)
         {
             if (speciesName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
             {
                 speciesName = Path.GetFileNameWithoutExtension(speciesName);
             }
-            return Create(speciesName.ToIdentifier(), position, seed, characterInfo, id, isRemotePlayer, hasAi, createNetworkEvent, ragdoll, throwErrorIfNotFound, spawnInitialItems);
+            return Create(speciesName.ToIdentifier(), position, seed, characterInfo, id, isRemotePlayer, hasAi, createNetworkEvent, ragdoll, throwErrorIfNotFound, spawnInitialItems, isLoadedFromSave);
         }
 
-        public static Character Create(Identifier speciesName, Vector2 position, string seed, CharacterInfo characterInfo = null, ushort id = Entity.NullEntityID, bool isRemotePlayer = false, bool hasAi = true, bool createNetworkEvent = true, RagdollParams ragdoll = null, bool throwErrorIfNotFound = true, bool spawnInitialItems = true)
+        public static Character Create(Identifier speciesName, Vector2 position, string seed, CharacterInfo characterInfo = null, ushort id = Entity.NullEntityID, bool isRemotePlayer = false, bool hasAi = true, bool createNetworkEvent = true, RagdollParams ragdoll = null, bool throwErrorIfNotFound = true, bool spawnInitialItems = true, bool isLoadedFromSave = false)
         {
             var prefab = CharacterPrefab.FindBySpeciesName(speciesName);
             if (prefab == null)
@@ -1636,15 +1662,15 @@ namespace Barotrauma
 
                 return null;
             }
-            return Create(prefab, position, seed, characterInfo, id, isRemotePlayer, hasAi, createNetworkEvent, ragdoll, spawnInitialItems);
+            return Create(prefab, position, seed, characterInfo, id, isRemotePlayer, hasAi, createNetworkEvent, ragdoll, spawnInitialItems, isLoadedFromSave);
         }
 
-        public static Character Create(CharacterPrefab prefab, Vector2 position, string seed, CharacterInfo characterInfo = null, ushort id = Entity.NullEntityID, bool isRemotePlayer = false, bool hasAi = true, bool createNetworkEvent = true, RagdollParams ragdoll = null, bool spawnInitialItems = true)
+        public static Character Create(CharacterPrefab prefab, Vector2 position, string seed, CharacterInfo characterInfo = null, ushort id = Entity.NullEntityID, bool isRemotePlayer = false, bool hasAi = true, bool createNetworkEvent = true, RagdollParams ragdoll = null, bool spawnInitialItems = true, bool isLoadedFromSave = false)
         {
             Character newCharacter = null;
             if (prefab.Identifier != CharacterPrefab.HumanSpeciesName || hasAi)
             {
-                var aiCharacter = new AICharacter(prefab, position, seed, characterInfo, id, isRemotePlayer, ragdoll, spawnInitialItems);
+                var aiCharacter = new AICharacter(prefab, position, seed, characterInfo, id, isRemotePlayer, ragdoll, spawnInitialItems, isLoadedFromSave);
 
                 var ai = (prefab.Identifier == CharacterPrefab.HumanSpeciesName || aiCharacter.Params.UseHumanAI) ?
                     new HumanAIController(aiCharacter) as AIController :
@@ -1654,7 +1680,7 @@ namespace Barotrauma
             }
             else
             {
-                newCharacter = new Character(prefab, position, seed, characterInfo, id, isRemotePlayer, ragdoll, spawnInitialItems);
+                newCharacter = new Character(prefab, position, seed, characterInfo, id, isRemotePlayer, ragdoll, spawnInitialItems, isLoadedFromSave);
             }
 
 #if SERVER
@@ -1672,9 +1698,10 @@ namespace Barotrauma
             return newCharacter;
         }
 
-        protected Character(CharacterPrefab prefab, Vector2 position, string seed, CharacterInfo characterInfo = null, ushort id = Entity.NullEntityID, bool isRemotePlayer = false, RagdollParams ragdollParams = null, bool spawnInitialItems = true)
+        protected Character(CharacterPrefab prefab, Vector2 position, string seed, CharacterInfo characterInfo = null, ushort id = Entity.NullEntityID, bool isRemotePlayer = false, RagdollParams ragdollParams = null, bool spawnInitialItems = true, bool isLoadedFromSave = false)
             : base(null, id)
         {
+            IsLoadedFromSave = isLoadedFromSave;
             wallet = new Wallet(Option<Character>.Some(this));
             if (GameMain.GameSession?.Campaign?.Bank is { } bank)
             {
@@ -3737,6 +3764,10 @@ namespace Barotrauma
                     {
                         c.Enabled = true;
                     }
+                    else if (c.KeepEnabledRegardlessOfDistanceFromPlayers)
+                    {
+                        c.Enabled = true;
+                    }
                     else if (GameMain.NetworkMember != null && GameMain.NetworkMember.IsServer) // mp server
                     {
                         //disable AI characters that are far away from all clients and the host's character and not controlled by anyone
@@ -3754,7 +3785,7 @@ namespace Barotrauma
                             c.Enabled = true;
                         }
                     }
-                    else if (Submarine.MainSub != null) // sp only?
+                    else if (Submarine.MainSub != null) //single player
                     {
                         //disable AI characters that are far away from the sub and the controlled character
                         float distSqr = Vector2.DistanceSquared(Submarine.MainSub.WorldPosition, c.WorldPosition);
@@ -4934,9 +4965,31 @@ namespace Barotrauma
             }
 #endif
             // Don't allow beheading for monster attacks, because it happens too frequently (crawlers/tigerthreshers etc attacking each other -> they will most often target to the head)
-            TrySeverLimbJoints(limbHit, attack.SeverLimbsProbability, attackResult.Damage, allowBeheading: attacker == null || attacker.IsHuman || attacker.IsPlayer, attacker: attacker);
+            TrySeverLimbJointsByDamage(limbHit, attack.SeverLimbsProbability, attackResult, allowBeheading: attacker == null || attacker.IsHuman || attacker.IsPlayer, attacker: attacker);
 
             return attackResult;
+        }
+
+        /// <summary>
+        /// Attempts to sever the limb as a side effect of the damage dealt by an attack.
+        /// The damage compared against the min severance damage takes into account the resistances provided by afflictions and talents,
+        /// which aren't included in <see cref="AttackResult.Damage"/>.
+        /// </summary>
+        /// <param name="damageMultiplier">Multiplier applied to the damage after resistances (e.g. to convert damage per frame to damage per second).</param>
+        public bool TrySeverLimbJointsByDamage(Limb targetLimb, float severLimbsProbability, AttackResult attackResult, bool allowBeheading, Character attacker = null, float damageMultiplier = 1.0f)
+        {
+            float damage = attackResult.Damage;
+            if (damage > 0.0f)
+            {
+                damage = CharacterHealth.GetDamageAfterResistances(attackResult, targetLimb.type);
+                //the attack did damage, but all of it was resisted -> no severance
+                //(0 damage would otherwise bypass the min severance damage check in TrySeverLimbJoints)
+                if (damage > 0.0f) 
+                { 
+                    return TrySeverLimbJoints(targetLimb, severLimbsProbability, damage * damageMultiplier, allowBeheading, causedByDamage: true, attacker: attacker);
+                }
+            }
+            return false;
         }
 
         /// <param name="causedByDamage">
@@ -5039,12 +5092,12 @@ namespace Barotrauma
             return wasSevered;
         }
 
-        public AttackResult AddDamage(Vector2 worldPosition, IEnumerable<Affliction> afflictions, float stun, bool playSound, Vector2? attackImpulse = null, Character attacker = null, float damageMultiplier = 1f)
+        public AttackResult AddDamage(Vector2 worldPosition, IEnumerable<Affliction> afflictions, float stun, bool playSound, Vector2? attackImpulse = null, Character attacker = null, float damageMultiplier = 1f, bool ignoreFriendlyFireRestrictions = false)
         {
-            return AddDamage(worldPosition, afflictions, stun, playSound, attackImpulse ?? Vector2.Zero, out _, attacker, damageMultiplier: damageMultiplier);
+            return AddDamage(worldPosition, afflictions, stun, playSound, attackImpulse ?? Vector2.Zero, out _, attacker, damageMultiplier: damageMultiplier, ignoreFriendlyFireRestrictions: ignoreFriendlyFireRestrictions);
         }
 
-        public AttackResult AddDamage(Vector2 worldPosition, IEnumerable<Affliction> afflictions, float stun, bool playSound, Vector2 attackImpulse, out Limb hitLimb, Character attacker = null, float damageMultiplier = 1)
+        public AttackResult AddDamage(Vector2 worldPosition, IEnumerable<Affliction> afflictions, float stun, bool playSound, Vector2 attackImpulse, out Limb hitLimb, Character attacker = null, float damageMultiplier = 1, bool ignoreFriendlyFireRestrictions = false)
         {
             hitLimb = null;
 
@@ -5061,7 +5114,7 @@ namespace Barotrauma
                 }
             }
 
-            return DamageLimb(worldPosition, hitLimb, afflictions, stun, playSound, attackImpulse, attacker, damageMultiplier);
+            return DamageLimb(worldPosition, hitLimb, afflictions, stun, playSound, attackImpulse, attacker, damageMultiplier, ignoreFriendlyFireRestrictions: ignoreFriendlyFireRestrictions);
         }
 
         public void RecordKill(Character target)
@@ -5081,13 +5134,15 @@ namespace Barotrauma
         /// 
         /// </summary>
         /// <param name="recalculateVitality">Set false as an optimization only when you manually call <see cref="CharacterHealth.RecalculateVitality"/>. Only applies to limb specific afflictions.</param>
-        public AttackResult DamageLimb(Vector2 worldPosition, Limb hitLimb, IEnumerable<Affliction> afflictions, float stun, bool playSound, Vector2 attackImpulse, Character attacker = null, float damageMultiplier = 1, bool allowStacking = true, float penetration = 0f, bool shouldImplode = false, bool ignoreDamageOverlay = false, bool recalculateVitality = true)
+        /// <param name="ignoreFriendlyFireRestrictions">Apply the afflictions even if the attacker is on the same team and friendly fire is disabled (e.g. amputations).</param>
+        public AttackResult DamageLimb(Vector2 worldPosition, Limb hitLimb, IEnumerable<Affliction> afflictions, float stun, bool playSound, Vector2 attackImpulse, Character attacker = null, float damageMultiplier = 1, bool allowStacking = true, float penetration = 0f, bool shouldImplode = false, bool ignoreDamageOverlay = false, bool recalculateVitality = true, bool ignoreFriendlyFireRestrictions = false)
         {
             if (Removed) { return new AttackResult(); }
 
             SetStun(stun);
 
-            if (attacker != null && attacker != this && 
+            if (!ignoreFriendlyFireRestrictions &&
+                attacker != null && attacker != this &&
                 attacker.IsOnPlayerTeam &&
                 GameMain.NetworkMember != null && 
                 !GameMain.NetworkMember.ServerSettings.AllowFriendlyFire)
@@ -5741,7 +5796,8 @@ namespace Barotrauma
         }
         partial void KillProjSpecific(CauseOfDeathType causeOfDeath, Affliction causeOfDeathAffliction, bool log);
 
-        public void Revive(bool removeAfflictions = true, bool createNetworkEvent = false)
+        /// <param name="removeAllInjuries">Should all injuries be healed (all afflictions removed and severed limbs restored)?</param>
+        public void Revive(bool removeAllInjuries = true, bool createNetworkEvent = false)
         {
             if (Removed)
             {
@@ -5752,7 +5808,7 @@ namespace Barotrauma
             aiTarget?.Remove();
 
             aiTarget = new AITarget(this);
-            if (removeAfflictions)
+            if (removeAllInjuries)
             {
                 CharacterHealth.RemoveAllAfflictions();
                 SetAllDamage(0.0f, 0.0f, 0.0f);
@@ -5780,9 +5836,22 @@ namespace Barotrauma
             }
 
             foreach (LimbJoint joint in AnimController.LimbJoints)
-            {                
+            {
+                //keep amputations etc. if we're not healing the character (e.g. reviving a character killed due to disconnection),
+                //severed joints are part of the persistent health state
+                if (!removeAllInjuries && joint.IsSevered && CanJointStaySeveredWhenAlive(joint)) { continue; }
                 joint.IsSevered = false;
             }
+
+            bool CanJointStaySeveredWhenAlive(LimbJoint joint)
+            {
+                if (!joint.Params.CanBeSeveredAlive) { return false; }
+                //the limb that got cut off is the one that's no longer connected to the main limb
+                Limb severedLimb = joint.LimbA.IsSevered ? joint.LimbA : joint.LimbB;
+                if (severedLimb == AnimController.MainLimb || severedLimb.type == LimbType.Head) { return false; }
+                return severedLimb.CanBeSeveredAlive || severedLimb.IsAmputable;
+            }
+
             //go through the limbs starting from the main limb to extremities
             foreach (Limb limb in AnimController.GetConnectedLimbs(AnimController.MainLimb))
             {
@@ -5794,7 +5863,7 @@ namespace Barotrauma
 
             GameMain.GameSession?.ReviveCharacter(this);
 #if SERVER
-            GameMain.NetworkMember?.CreateEntityEvent(this, new CharacterStatusEventData(forceAfflictionData: true, forceLimbSeveringData: true, disableSeverEffects: true));            
+            GameMain.NetworkMember?.CreateEntityEvent(this, new CharacterStatusEventData(forceAfflictionData: true, forceLimbSeveringData: true, disableSeverEffects: true));
 #endif
         }
 
@@ -5955,9 +6024,20 @@ namespace Barotrauma
                 return null;
             }
 
-            Character character = Create(characterPrefab, Vector2.Zero, seed, spawnInitialItems: false);
+            CharacterInfo characterInfo = null;
+            if (element.Element("characterinfo")?.Elements().FirstOrDefault() is XElement infoElement)
+            {
+                characterInfo = new CharacterInfo(new ContentXElement(characterPrefab.ContentPackage, infoElement));
+            }
+
+            Character character = Create(characterPrefab, Vector2.Zero, seed, characterInfo: characterInfo, spawnInitialItems: false, isLoadedFromSave: true);
             if (character != null)
             {
+                if (element.GetAttributeEnum("team", CharacterTeamType.None) is var team && team != CharacterTeamType.None)
+                {
+                    character.SetOriginalTeamAndChangeTeam(team, processImmediately: true);
+                }
+
                 var petBehavior = (character.AIController as EnemyAIController)?.PetBehavior;
                 if (petBehavior != null)
                 {
@@ -5997,6 +6077,8 @@ namespace Barotrauma
 
             element.SetAttributeValue("speciesname", SpeciesName);
             element.SetAttributeValue("seed", Seed);
+            element.SetAttributeValue("team", TeamID.ToString());
+
             if (Submarine != null)
             {
                 Vector2 relativePosition = WorldPosition - Submarine.WorldPosition;
@@ -6022,6 +6104,13 @@ namespace Barotrauma
                 element.Add(petBehaviorElement);
             }
 
+            if (Info != null)
+            {
+                var infoElement = new XElement("characterinfo");
+                Info.Save(infoElement);
+                element.Add(infoElement);
+            }
+
             var healthElement = new XElement("health");
             CharacterHealth.Save(healthElement);
             element.Add(healthElement);
@@ -6040,8 +6129,9 @@ namespace Barotrauma
 
             foreach (var itemElement in element.Elements())
             {
-                // The spawn event for the item is only created further below (if at all), so defer creating the property change network events until after that
-                var newItem = Item.Load(itemElement, inventory.Owner.Submarine, idRemap: IdRemap.DiscardId, deferPropertyEvents: true);
+                // The spawn event for the item is only created further below (if at all), so defer creating the property change network events until after that.
+                // SpawnWithId is also deferred until the saved contents are restored below.
+                var newItem = Item.Load(itemElement, inventory.Owner.Submarine, idRemap: IdRemap.DiscardId, deferPropertyEvents: true, deferAlwaysContainedItemSpawns: true);
                 if (newItem == null) { continue; }
                 //If the item goes in prosthetic slots, process it first.
                 //The character might need to first equip e.g. an arm prosthetic before they can equip an item in that hand.
@@ -6188,6 +6278,12 @@ namespace Barotrauma
                     if (!childInvElement.Name.ToString().Equals("inventory", StringComparison.OrdinalIgnoreCase)) { continue; }
                     SpawnInventoryItemsRecursive(itemContainers[itemContainerIndex].Inventory, childInvElement, extraDuffelBags, createNetworkEvent);
                     itemContainerIndex++;
+                }
+
+                // The saved contents are in place now, so SpawnWithId only fills what they left empty (rather than spawning duplicates ending in duffel bags)
+                foreach (var itemContainer in itemContainers)
+                {
+                    itemContainer.SpawnDeferredAlwaysContainedItems();
                 }
             }
         }

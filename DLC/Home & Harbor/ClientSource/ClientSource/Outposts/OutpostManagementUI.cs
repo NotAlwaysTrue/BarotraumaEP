@@ -449,6 +449,30 @@ internal class OutpostManagementUI : IDisposable
         }
         this.selectedTab = selectedTab;
         UpdateResourceIndicatorVisibilities();
+        RefreshSelectedTabIfNeeded();
+    }
+
+    /// <summary>
+    /// Refreshes the currently selected tab if it has any pending changes.
+    /// </summary>
+    private void RefreshSelectedTabIfNeeded()
+    {
+        if (!isOpen) { return; }
+
+        switch (selectedTab)
+        {
+            case Tab.Overview:
+                outpostOverviewUI?.RefreshIfNeeded();
+                break;
+            case Tab.Research:
+                foreach (TechnologyUI techUi in TechnologyUIs)
+                {
+                    // Only one tree is shown at a time
+                    if (techUi.Component.Parent is not { Visible: true }) { continue; }
+                    techUi.RecreateIfNeeded();
+                }
+                break;
+        }
     }
 
     static GUILayoutGroup AddLabeledValue(GUIComponent parent, Vector2 relativeSize, LocalizedString text, GUITextBlock.TextGetterHandler textGetter)
@@ -585,27 +609,19 @@ internal class OutpostManagementUI : IDisposable
                 reloadBtn.Visible = false;
             }
         }
-        if (toggleUIButtonNotification != null && 
-            ResearchManager.TryGetResearchManagerForCampaign(GameMain.GameSession?.Campaign, out ResearchManager? researchManager) &&
-            researchPointsResource != null && 
-            GetResourceGenerationForResource(researchPointsResource).Increase > 0)
-        {
-            if (researchManager.ActiveResearch == null || researchManager.ActiveResearch.IsFinished)
-            {
-                toggleUIButtonNotification.Visible = tabs[Tab.Research].NotificationButton.Visible = true;
-                toggleUIButtonNotification.ToolTip = tabs[Tab.Research].NotificationButton.ToolTip = TextManager.Get("outpostbuilderui.researchnotselected");
-            }
-        }
 
         if (isOpen)
         {
             GameMain.GameSession?.CrewManager?.DisableCommandUI();
+            RefreshSelectedTabIfNeeded();
         }
 
+#if DEBUG
         if (PlayerInput.KeyHit(Microsoft.Xna.Framework.Input.Keys.Y))
         {
             CreateUI(location);
         }
+#endif
 
         if (resourceGeneratorCheckTimer < ResourceGeneratorCheckInterval)
         {
@@ -613,6 +629,17 @@ internal class OutpostManagementUI : IDisposable
         }
         else
         {
+            if (toggleUIButtonNotification != null &&
+                ResearchManager.TryGetResearchManagerForCampaign(GameMain.GameSession?.Campaign, out ResearchManager? researchManager) &&
+                researchPointsResource != null &&
+                GetResourceGenerationForResource(researchPointsResource).Increase > 0)
+            {
+                if (researchManager.ActiveResearch == null || researchManager.ActiveResearch.IsFinished)
+                {
+                    toggleUIButtonNotification.Visible = tabs[Tab.Research].NotificationButton.Visible = true;
+                    toggleUIButtonNotification.ToolTip = tabs[Tab.Research].NotificationButton.ToolTip = TextManager.Get("outpostbuilderui.researchnotselected");
+                }
+            }
             UpdateResourceIndicatorVisibilities();
             resourceGeneratorCheckTimer = 0f;
         }
@@ -806,6 +833,7 @@ internal class OutpostManagementUI : IDisposable
             float[] applicableGeneratedAmounts = activeGenerators
                              .SelectMany(rg => rg.ProducedResourcesList.Select(producedResource => (Generator: rg, ProducedResource: producedResource)))
                              .Where(g => g.ProducedResource.Identifier == resource.Identifier && g.ProducedResource.MatchesLocation(resourceLocation))
+                             .Where(g => g.ProducedResource.IsBelowMaxItemCount(mainResource.Manager, useLoadedOutpost: true))
                              .Select(gp => gp.ProducedResource.GetScaledAmount(gp.Generator.AssignedSkillLevel, mainResource.Manager)
                                            * gp.Generator.GetDiminishingReturnMultiplier(mainResource.Manager.OutpostData))
                              .ToArray();

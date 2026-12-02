@@ -47,7 +47,7 @@ partial class ResearchManager
         {
             foreach (TechnologyUI techUi in instance.TechnologyUIs)
             {
-                techUi.RecreateFrames();
+                techUi.MarkForRecreate();
             }
             instance.OutpostOverviewUI?.Refresh();
         }

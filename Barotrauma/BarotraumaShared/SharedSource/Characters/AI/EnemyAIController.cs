@@ -597,7 +597,7 @@ namespace Barotrauma
                 }
                 else if (PetBehavior != null && 
                     (
-                    (!Character.IsOnFriendlyTeam(targetCharacter) &&
+                    (!Character.IsOnFriendlyTeam(targetCharacter) && !targetCharacter.IsHandcuffed &&
                     // Don't consider characters with targeting disabled hostile, unless they are trying to attack me.
                     // This prevents, for example, defense bots from attacking mudraptors in a pen.
                     (targetCharacter.ForceDisableTargetingTimer <= 0f || wantsToAttackMe)) || 
@@ -2496,7 +2496,7 @@ namespace Barotrauma
         public void AimRangedAttack(Attack attack, ISpatialEntity targetEntity)
         {
             if (attack is not { Ranged: true }) { return; }
-            if (targetEntity is Entity { Removed: true }) { return; }
+            if (targetEntity is null or Entity { Removed: true }) { return; }
             Character.SetInput(InputType.Aim, false, true);
             if (attack.AimRotationTorque <= 0) { return; }
             foreach (Limb limb in GetLimbsToAimWith(attack))
@@ -3087,7 +3087,10 @@ namespace Barotrauma
             if (attack.AimWithLimbs.None() || 
                 (attack.AimWithLimbIndices.Count == 1 && attack.AimWithLimbIndices[0] == -1))
             {
-                yield return AttackLimb;
+                if (AttackLimb != null)
+                {
+                    yield return AttackLimb;
+                }
             }
             else
             {

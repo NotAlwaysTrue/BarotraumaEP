@@ -162,6 +162,18 @@ namespace Barotrauma
         /// </summary>
         public bool Ceasefire { get; set; }
 
+        /// <summary>
+        /// If enabled, the NPC doesn't act aggressively towards the player team just because the NPC's faction is hostile to the player (e.g. crews of civilian vessels).
+        /// Hostile teams still apply, so the NPC still fights back if attacked.
+        /// </summary>
+        public bool IgnoreFactionHostility { get; set; }
+
+        /// <summary>
+        /// If disabled, <see cref="TryMarkTeamAsHostile"/> never marks the player team (Team1) as hostile for this NPC, e.g. when the player damages the outpost the NPC is in.
+        /// Used for NPCs the player is supposed to rescue (e.g. prisoners in jailbreak missions). Doesn't prevent the NPC from defending itself if attacked.
+        /// </summary>
+        public bool CanMarkPlayerTeamAsHostile { get; set; } = true;
+
         private class HullSafety
         {
             public float safety;
@@ -1203,7 +1215,7 @@ namespace Barotrauma
                     {
                         foreach (var gap in hull.ConnectedGaps)
                         {
-                            if (AIObjectiveFixLeaks.IsValidTarget(gap, Character, allowInAnySub: false, allowInFriendlySubs: true))
+                            if (AIObjectiveFixLeaks.IsValidTarget(gap, Character, allowInAnySub: false))
                             {
                                 if (AddTargets<AIObjectiveFixLeaks, Gap>(Character, gap) && newOrder == null && !gap.IsRoomToRoom)
                                 {
@@ -1233,7 +1245,7 @@ namespace Barotrauma
                             foreach (Item item in Item.RepairableItems)
                             {
                                 if (item.CurrentHull != hull) { continue; }
-                                if (AIObjectiveRepairItems.IsValidTarget(item, Character, allowInAnySub: false, allowInFriendlySubs: true))
+                                if (AIObjectiveRepairItems.IsValidTarget(item, Character, allowInAnySub: false))
                                 {
                                     if (!item.Repairables.Any(r => r.IsBelowRepairIconThreshold)) { continue; }
                                     if (AddTargets<AIObjectiveRepairItems, Item>(Character, item) && newOrder == null && !ObjectiveManager.HasActiveObjective<AIObjectiveRepairItem>())
@@ -1307,7 +1319,7 @@ namespace Barotrauma
 
         private void SpeakAboutIssues()
         {
-            if (!Character.IsOnPlayerTeam) { return; }
+            if (!Character.IsOnPlayerTeamOrPlayerOutpostDweller) { return; }
             if (Character.SpeechImpediment >= 100) { return; }
             float minDelay = 0.5f, maxDelay = 2f;
             if (Character.Oxygen < CharacterHealth.InsufficientOxygenThreshold)
@@ -1976,15 +1988,25 @@ namespace Barotrauma
         {
             needsSuit = false;
             bool needsAir = Character.NeedsAir && Character.CharacterHealth.OxygenLowResistance < 1;
+
+            //if the current or a connected hull has a largeish gap to the outside, opt for a diving suit
+            //search depth of 5 should be enough to catch nearby rooms, but not e.g. something at the other side of the sub
+            const int SearchDepth = 5;
+            //the gaps must be half-way to becoming a "large gap", meaning that small leaks don't immediately require a suit
+            float minGapOpenness = (Structure.SmallGapOpenness + Structure.LargeGapOpenness) / 2;
+            bool hasGapsToOutside = hull != null && hull
+                .GetConnectedHulls(includingThis: true, searchDepth: SearchDepth, ignoreClosedGaps: true)
+                .Any(h => h.ConnectedGaps.Any(gap => !gap.IsRoomToRoom && gap.Open > minGapOpenness));
+
             if (hull == null || 
                 hull.WaterPercentage > 90 || 
                 hull.LethalPressure > 0 || 
-                hull.ConnectedGaps.Any(gap => !gap.IsRoomToRoom && gap.Open > 0.9f))
+                hasGapsToOutside)
             {
                 if (!Character.IsImmuneToPressure)
                 {
                     // Always require a diving suit when operating an item in a flooding room.
-                    needsSuit = hull == null || hull.LethalPressure > 0 || objectiveManager?.CurrentOrder is AIObjectiveOperateItem operateItem && operateItem.GetTarget().Item.CurrentHull == hull;   
+                    needsSuit = hull == null || hull.LethalPressure > 0 || hasGapsToOutside || objectiveManager?.CurrentOrder is AIObjectiveOperateItem operateItem && operateItem.GetTarget().Item.CurrentHull == hull;   
                 }
                 return needsAir || needsSuit;
             }
@@ -2158,15 +2180,24 @@ namespace Barotrauma
 
             //if the damage is coming from some other sub (player shooting at an outpost with their sub's turrets?)
             //ignore the distance and visibility checks and assume the NPCs know where the damage is coming from
-            bool damageFromOtherSub = attacker.Submarine != null && attacker.Submarine != structure.Submarine;
+            bool damageFromOutsideOrOtherSub =
+                attacker.Submarine == null ||
+                (attacker.Submarine != null && attacker.Submarine != structure.Submarine);
 
             bool reputationLossApplied = false;
             bool someoneSpoke = false;
             float maxAccumulatedDamage = 0.0f;
             foreach (Character otherCharacter in GetCharactersToReactToOffenses(attacker, structure.Submarine,
-                maxDist: damageFromOtherSub ? float.MaxValue : 1000.0f, checkVisibility: !damageFromOtherSub))
+                maxDist: damageFromOutsideOrOtherSub ? float.MaxValue : 1000.0f, checkVisibility: !damageFromOutsideOrOtherSub))
             {
                 if (otherCharacter.AIController is not HumanAIController otherHumanAI) { continue; }
+                //if the damage is coming from outside, the character must be inside the damaged sub/outpost to react
+                //otherwise all characters in the same team anywhere in the level would react (e.g. all FriendlyNPC subs turning hostile when one of them is attacked)
+                if (damageFromOutsideOrOtherSub &&
+                    (otherCharacter.Submarine == null || !otherCharacter.Submarine.IsConnectedTo(structure.Submarine)))
+                {
+                    continue;
+                }
 
                 otherHumanAI.ShipCommandManager?.StructureDamaged(structure, damageAmount, attacker);
                 otherHumanAI.AddStructureDamageToAccumulator(damageAmount, attacker, out float prevAccumulatedDamage, out float accumulatedDamage);
@@ -2179,7 +2210,12 @@ namespace Barotrauma
                     {
                         reputation = campaign.GetFaction(submarineFaction)?.Reputation;
                     }
-                    reputation ??= campaign.CurrentLocation?.Reputation;
+                    //CurrentLocation is the location we departed from when we're in a level between locations,
+                    //so only use its reputation if we're in the location's outpost (not e.g. in a beacon station or a wreck)
+                    if (Level.IsLoadedOutpost && structure.Submarine.Info is { IsOutpost: true })
+                    {
+                        reputation ??= campaign.CurrentLocation?.Reputation;
+                    }
                     if (reputation != null)
                     {
                         float reputationLoss = damageAmount * Reputation.ReputationLossPerWallDamage;
@@ -2194,7 +2230,7 @@ namespace Barotrauma
                     otherHumanAI.TryMarkTeamAsHostile(attacker.TeamID, attacker: attacker);
                 }
 
-                if (damageFromOtherSub) { continue; }
+                if (damageFromOutsideOrOtherSub) { continue; }
                 
                 if (!attacker.IsCriminal)
                 {
@@ -2337,7 +2373,7 @@ namespace Barotrauma
                     {
                         var connectedHulls = thief.Submarine.GetHulls(alsoFromConnectedSubs: true);
                         if (item.HasTag(Tags.FireExtinguisher) && connectedHulls.Any(h => h.FireSources.Any())) { continue; }
-                        if (item.HasTag(Tags.DivingGear) && connectedHulls.Any(h => h.ConnectedGaps.Any(g => AIObjectiveFixLeaks.IsValidTarget(g, thief, allowInAnySub: true, allowInFriendlySubs: true)))) { continue; }
+                        if (item.HasTag(Tags.DivingGear) && connectedHulls.Any(h => h.ConnectedGaps.Any(g => AIObjectiveFixLeaks.IsValidTarget(g, thief, allowInAnySub: true)))) { continue; }
                     }
                     if (item.HasTag(Tags.Handcuffs) && thief.HasEquippedItem(item))
                     {
@@ -2483,7 +2519,7 @@ namespace Barotrauma
                 case "reportbreach":
                     foreach (var gap in hull.ConnectedGaps)
                     {
-                        if (AIObjectiveFixLeaks.IsValidTarget(gap, character, allowInAnySub: false, allowInFriendlySubs: true))
+                        if (AIObjectiveFixLeaks.IsValidTarget(gap, character, allowInAnySub: false))
                         {
                             AddTargets<AIObjectiveFixLeaks, Gap>(character, gap);
                         }
@@ -2493,7 +2529,7 @@ namespace Barotrauma
                     foreach (var item in Item.RepairableItems)
                     {
                         if (item.CurrentHull != hull) { continue; }
-                        if (AIObjectiveRepairItems.IsValidTarget(item, character, allowInAnySub: false, allowInFriendlySubs: true))
+                        if (AIObjectiveRepairItems.IsValidTarget(item, character, allowInAnySub: false))
                         {
                             if (item.Repairables.All(r => r.IsBelowRepairThreshold)) { continue; }
                             AddTargets<AIObjectiveRepairItems, Item>(character, item);
@@ -2766,12 +2802,12 @@ namespace Barotrauma
             return hullSafety.safety;
         }
 
-        public static bool IsFriendly(Character me, Character other, bool onlySameTeam = false, bool ignoreHuskDisguising = false)
+        public static bool IsFriendly(Character me, Character other, bool onlySameTeam = false, bool ignoreHuskDisguising = false, bool ignorePacifiedCreatures = false)
         {
             if (me == other) { return true; }
 
             bool wantsToAttackMe = other.IsTryingToAttack(me);
-            if (other.ForceDisableTargetingTimer > 0f && !wantsToAttackMe)
+            if (!ignorePacifiedCreatures && other.ForceDisableTargetingTimer > 0f && !wantsToAttackMe)
             {
                 // Don't be hostile to creatures that have targeting disabled, unless they are currently targeting me
                 return true;
@@ -2825,9 +2861,10 @@ namespace Barotrauma
                 if (otherHumanAi.IsInHostileTeam(me)) { return false; }
             }
 
-            if (GameMain.GameSession?.GameMode is CampaignMode && (me.IsOnPlayerTeam || other.IsOnPlayerTeam))
+            if (GameMain.GameSession?.GameMode is CampaignMode && 
+                (me.TeamID == CharacterTeamType.Team1 || other.TeamID == CharacterTeamType.Team1))
             {
-                Character npc = me.IsOnPlayerTeam ? other : me;
+                Character npc = me.TeamID == CharacterTeamType.Team1 ? other : me;
                 if (npc.AIController is HumanAIController npcAI)
                 {
                     if (Level.IsLoadedFriendlyOutpost)
@@ -2838,7 +2875,7 @@ namespace Barotrauma
                             return true;
                         }
                     }
-                    return !npcAI.IsInHostileFaction();
+                    return !npcAI.IsAggressiveDueToHostileFaction();
                 }
             }
 
@@ -2899,6 +2936,12 @@ namespace Barotrauma
                 return;
             }
 
+            //e.g. rescue targets shouldn't turn against the player because the player had to fight their way through the outpost
+            if (team == CharacterTeamType.Team1 && !CanMarkPlayerTeamAsHostile)
+            {
+                return;
+            }
+
             if (triggerPets)
             {
                 foreach (var potentialPet in Character.CharacterList)
@@ -2954,6 +2997,11 @@ namespace Barotrauma
             }
             return !npcFaction.IsEmpty && campaign.IsFactionHostile(npcFaction);
         }
+
+        /// <summary>
+        /// Should the NPC act aggressively towards the player team due to being in a hostile faction? See <see cref="IgnoreFactionHostility"/>.
+        /// </summary>
+        public bool IsAggressiveDueToHostileFaction() => !IgnoreFactionHostility && IsInHostileFaction();
         
         public static bool IsActive(Character c) => c is { Enabled: true, IsUnconscious: false };
 
