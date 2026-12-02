@@ -6,7 +6,7 @@ using System.Threading;
 namespace Barotrauma;
 
 // A callback borrows its caller's argument frame until Invoke returns.
-internal sealed class ParallelPatchExecutor : IDisposable
+internal sealed partial class ParallelPatchExecutor : IDisposable
 {
     [ThreadStatic] internal static ParallelPatchExecutor? Caller;
     [ThreadStatic] internal static bool OnExecutor;
@@ -30,6 +30,13 @@ internal sealed class ParallelPatchExecutor : IDisposable
         };
         thread.UnsafeStart();
     }
+
+    // Implemented in ParallelPatchExecutor.Diagnostics.cs (DEBUG or EPPROBE builds only).
+    // Without an implementation the compiler removes the calls.
+    partial void InvokeStarting();
+    partial void InvokeFinished();
+    partial void RequestStarting();
+    partial void RequestFinished();
 
     private sealed class Request
     {
@@ -106,6 +113,7 @@ internal sealed class ParallelPatchExecutor : IDisposable
     {
         // A synchronous caller needs at most one outstanding request. Clear the spare
         // until the executor has released the caller's frame.
+        InvokeStarting();
         Request request = spareRequest ?? new Request();
         spareRequest = null;
         request.Prepare(callback, frame);
@@ -124,6 +132,7 @@ internal sealed class ParallelPatchExecutor : IDisposable
         {
             request.Reset();
             spareRequest = request;
+            InvokeFinished();
         }
     }
 
@@ -163,8 +172,15 @@ internal sealed class ParallelPatchExecutor : IDisposable
 
         OnExecutor = true;
         var clean = ExecutionContext.Capture()!;
+        RequestStarting();
         first.Run(clean);
-        while (Take() is { } request) { request.Run(clean); }
+        RequestFinished();
+        while (Take() is { } request)
+        {
+            RequestStarting();
+            request.Run(clean);
+            RequestFinished();
+        }
     }
 
     public void Dispose()
