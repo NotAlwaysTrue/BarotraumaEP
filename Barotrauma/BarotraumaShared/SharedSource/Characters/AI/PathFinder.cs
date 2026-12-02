@@ -115,6 +115,7 @@ namespace Barotrauma
         private readonly PriorityQueue<int, (float Cost, int ReverseIndex)> openByCost = new();
         private readonly List<int> openByIndex = new();
         private readonly List<PathNode> startNodeCandidates;
+        private readonly Dictionary<WayPoint, int> routeStartSlots = new();
         private readonly bool isCharacter;
 
         public bool InsideSubmarine { get; set; }
@@ -218,22 +219,37 @@ namespace Barotrauma
             startNodeCandidates.Clear();
             PathNode startNode = null;
 
-            startNodeCandidates.AddRange(nodes);
-            //if we have a current path, prioritize the nodes on it as the start node candidates (preferring nodes at the end of the path, closer to the target)
-            //this works both as an optimization (we can usually find the best start node faster), and prevents the bot from
-            //backtracking by choosing some other start node that happens to be closer to the bot than the next node on the path
             if (currentPath != null && !currentPath.Unreachable &&
                 currentPath.CurrentIndex >= 0 && currentPath.CurrentIndex < currentPath.Nodes.Count)
             {
-                for (int i = 0; i < currentPath.Nodes.Count; i++)
+                // Prefer waypoints from the end of the current route to avoid backtracking.
+                // The last occurrence wins if the route visits a waypoint more than once.
+                for (int i = currentPath.Nodes.Count - 1; i >= 0; i--)
                 {
-                    var matchingNode = startNodeCandidates.FirstOrDefault(n => n.Waypoint == currentPath.Nodes[i]);
-                    if (matchingNode != null)
+                    if (currentPath.Nodes[i] is { } waypoint && routeStartSlots.TryAdd(waypoint, startNodeCandidates.Count))
                     {
-                        startNodeCandidates.Remove(matchingNode);
-                        startNodeCandidates.Insert(0, matchingNode);
+                        startNodeCandidates.Add(null);
                     }
                 }
+                int missing = routeStartSlots.Count;
+                foreach (var node in nodes)
+                {
+                    if (routeStartSlots.TryGetValue(node.Waypoint, out int slot))
+                    {
+                        startNodeCandidates[slot] = node;
+                        missing--;
+                    }
+                    else
+                    {
+                        startNodeCandidates.Add(node);
+                    }
+                }
+                if (missing > 0) { startNodeCandidates.RemoveAll(static node => node == null); }
+                routeStartSlots.Clear();
+            }
+            else
+            {
+                startNodeCandidates.AddRange(nodes);
             }
 
             foreach (PathNode node in startNodeCandidates)
