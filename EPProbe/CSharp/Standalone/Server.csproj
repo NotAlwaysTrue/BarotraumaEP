@@ -1,0 +1,8 @@
+<Project>
+  <!-- Standalone EP build (Server). See Standalone.props. The workspace build uses ../Server.csproj instead. -->
+  <PropertyGroup>
+    <BuildTarget>Server</BuildTarget>
+  </PropertyGroup>
+  <Import Project="Standalone.props" />
+  <Import Project="Standalone.targets" />
+</Project>

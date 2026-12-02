@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <BuildTarget>Client</BuildTarget>
+  </PropertyGroup>
+  <Import Project="$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildProjectDirectory), Build\Plugin.props))\Build\Plugin.props" />
+  <Import Project="$(BaroBuildDir)Plugin.targets" />
+</Project>
