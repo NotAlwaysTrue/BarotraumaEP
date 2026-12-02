@@ -2423,56 +2423,11 @@ namespace Barotrauma.Networking
                         }
                         break;
                     case ServerNetSegment.EntityPosition:
-                        inc.ReadPadBits(); //padding is required here to make sure any padding bits within tempBuffer are read correctly
-                        
-                        uint msgLength = inc.ReadVariableUInt32();
-                        int msgEndPos = (int)(inc.BitPosition + msgLength * 8);
-                        
-                        var header = INetSerializableStruct.Read<EntityPositionHeader>(inc);
-                        
-                        var entity = Entity.FindEntityByID(header.EntityId) as IServerPositionSync;
-                        if (msgEndPos > inc.LengthBits)
-                        {
-                            DebugConsole.ThrowError($"Error while reading a position update for the entity \"({entity?.ToString() ?? "null"})\". Message length exceeds the size of the buffer.");
-                            return SegmentTableReader<ServerNetSegment>.BreakSegmentReading.Yes;
-                        }
-
-                        debugEntityList.Add(entity);
-                        if (entity != null)
-                        {
-                            if (entity is Item != header.IsItem)
-                            {
-                                string clientEntityInfo = entity is Item mismatchedItem ?
-                                    $"{mismatchedItem.Prefab.Identifier} ({mismatchedItem.ID}, in {mismatchedItem.ParentInventory?.Owner?.ToString() ?? "no inventory"}, sub {mismatchedItem.Submarine?.Info?.Name ?? "null"})" :
-                                    entity.ToString();
-                                DebugConsole.AddWarning($"Received a potentially invalid ENTITY_POSITION message. Entity type does not match (server entity is {(header.IsItem ? "an item" : "not an item")}, client entity is {clientEntityInfo}). Ignoring the message...");
-                            }
-                            else if (entity is MapEntity { Prefab.UintIdentifier: var uintIdentifier } me &&
-                                     uintIdentifier != header.PrefabUintIdentifier)
-                            {
-                                DebugConsole.AddWarning($"Received a potentially invalid ENTITY_POSITION message."
-                                                        +$"Entity identifier does not match (server entity is {MapEntityPrefab.List.FirstOrDefault(p => p.UintIdentifier == header.PrefabUintIdentifier)?.Identifier.Value ?? "[not found]"}, "
-                                                        +$"client entity is {me.Prefab.Identifier}). Ignoring the message...");
-                            }
-                            else
-                            {
-                                entity.ClientReadPosition(inc, sendingTime);
-                            }
-                        }
-                        //force to the correct position in case the entity doesn't exist
-                        //or the message wasn't read correctly for whatever reason
-                        inc.BitPosition = msgEndPos;
-                        inc.ReadPadBits();
-                        break;
-                    case ServerNetSegment.ClientList:
-                        ReadClientList(inc);
-                        break;
                     case ServerNetSegment.EntityEvent:
                     case ServerNetSegment.EntityEventInitial:
-                        if (!EntityEventManager.Read(segment, inc, sendingTime))
-                        {
-                            return SegmentTableReader<ServerNetSegment>.BreakSegmentReading.Yes;
-                        }
+                        return ReadIngameWorldSegment(segment, inc, sendingTime);
+                    case ServerNetSegment.ClientList:
+                        ReadClientList(inc);
                         break;
                     case ServerNetSegment.ChatMessage:
                         ChatMessage.ClientRead(inc);
@@ -2529,6 +2484,68 @@ namespace Barotrauma.Networking
                     ex);
             });
         }
+
+        private SegmentTableReader<ServerNetSegment>.BreakSegmentReading ReadIngameWorldSegment(
+            ServerNetSegment segment, IReadMessage inc, float sendingTime)
+        {
+            switch (segment)
+            {
+                case ServerNetSegment.EntityPosition:
+                    inc.ReadPadBits(); //padding is required here to make sure any padding bits within tempBuffer are read correctly
+
+                    uint msgLength = inc.ReadVariableUInt32();
+                    int msgEndPos = (int)(inc.BitPosition + msgLength * 8);
+
+                    var header = INetSerializableStruct.Read<EntityPositionHeader>(inc);
+
+                    var entity = Entity.FindEntityByID(header.EntityId) as IServerPositionSync;
+                    if (msgEndPos > inc.LengthBits)
+                    {
+                        DebugConsole.ThrowError($"Error while reading a position update for the entity \"({entity?.ToString() ?? "null"})\". Message length exceeds the size of the buffer.");
+                        return SegmentTableReader<ServerNetSegment>.BreakSegmentReading.Yes;
+                    }
+
+                    debugEntityList.Add(entity);
+                    if (entity != null)
+                    {
+                        if (entity is Item != header.IsItem)
+                        {
+                            string clientEntityInfo = entity is Item mismatchedItem ?
+                                $"{mismatchedItem.Prefab.Identifier} ({mismatchedItem.ID}, in {mismatchedItem.ParentInventory?.Owner?.ToString() ?? "no inventory"}, sub {mismatchedItem.Submarine?.Info?.Name ?? "null"})" :
+                                entity.ToString();
+                            DebugConsole.AddWarning($"Received a potentially invalid ENTITY_POSITION message. Entity type does not match (server entity is {(header.IsItem ? "an item" : "not an item")}, client entity is {clientEntityInfo}). Ignoring the message...");
+                        }
+                        else if (entity is MapEntity { Prefab.UintIdentifier: var uintIdentifier } me &&
+                                 uintIdentifier != header.PrefabUintIdentifier)
+                        {
+                            DebugConsole.AddWarning($"Received a potentially invalid ENTITY_POSITION message."
+                                                    +$"Entity identifier does not match (server entity is {MapEntityPrefab.List.FirstOrDefault(p => p.UintIdentifier == header.PrefabUintIdentifier)?.Identifier.Value ?? "[not found]"}, "
+                                                    +$"client entity is {me.Prefab.Identifier}). Ignoring the message...");
+                        }
+                        else
+                        {
+                            entity.ClientReadPosition(inc, sendingTime);
+                        }
+                    }
+                    //force to the correct position in case the entity doesn't exist
+                    //or the message wasn't read correctly for whatever reason
+                    inc.BitPosition = msgEndPos;
+                    inc.ReadPadBits();
+                    break;
+                case ServerNetSegment.EntityEvent:
+                case ServerNetSegment.EntityEventInitial:
+                    if (!EntityEventManager.Read(segment, inc, sendingTime))
+                    {
+                        return SegmentTableReader<ServerNetSegment>.BreakSegmentReading.Yes;
+                    }
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(segment));
+            }
+
+            return SegmentTableReader<ServerNetSegment>.BreakSegmentReading.No;
+        }
+
 
         private void SendLobbyUpdate()
         {
