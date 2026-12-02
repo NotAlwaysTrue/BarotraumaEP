@@ -20,6 +20,32 @@ namespace Barotrauma
             public Rectangle HighlightArea;
 
             public readonly LocalizedString Name;
+
+#if CLIENT
+            private ContentXElement deferredIndicator;
+            private ContentXElement deferredHighlight;
+
+            public void LoadDeferredSprites()
+            {
+                if (deferredIndicator != null)
+                {
+                    LoadIndicatorSprite(deferredIndicator);
+                    deferredIndicator = null;
+                }
+                if (deferredHighlight != null)
+                {
+                    HighlightSprite = new Sprite(deferredHighlight);
+                    deferredHighlight = null;
+                }
+            }
+#endif
+
+            private void LoadIndicatorSprite(ContentXElement element)
+            {
+                IndicatorSprite = new Sprite(element);
+                HighlightArea = element.GetAttributeRect("highlightarea",
+                    new Rectangle(0, 0, (int)IndicatorSprite.size.X, (int)IndicatorSprite.size.Y));
+            }
                         
             //public readonly List<Affliction> Afflictions = new List<Affliction>();
 
@@ -40,10 +66,23 @@ namespace Barotrauma
                     switch (subElement.Name.ToString().ToLowerInvariant())
                     {
                         case "sprite":
-                            IndicatorSprite = new Sprite(subElement);
-                            HighlightArea = subElement.GetAttributeRect("highlightarea", new Rectangle(0, 0, (int)IndicatorSprite.size.X, (int)IndicatorSprite.size.Y));
+#if CLIENT
+                            if (ThreadManager.IsClientSimulationThread)
+                            {
+                                deferredIndicator = subElement;
+                                break;
+                            }
+#endif
+                            LoadIndicatorSprite(subElement);
                             break;
                         case "highlightsprite":
+#if CLIENT
+                            if (ThreadManager.IsClientSimulationThread)
+                            {
+                                deferredHighlight = subElement;
+                                break;
+                            }
+#endif
                             HighlightSprite = new Sprite(subElement);
                             break;
                         case "vitalitymultiplier":

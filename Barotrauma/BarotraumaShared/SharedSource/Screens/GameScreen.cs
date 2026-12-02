@@ -18,7 +18,7 @@ namespace Barotrauma
 #if CLIENT
         private readonly Camera cam;
 
-        public override Camera Cam => cam;
+        public override Camera Cam => WorldRenderPoses.Camera ?? cam;
 
         public GameScreen()
         {
@@ -31,9 +31,13 @@ namespace Barotrauma
 
         public override void Select()
         {
+#if CLIENT
+            GameMain.StopGameplaySimulation();
+#endif
             base.Select();
 
 #if CLIENT
+            ResetPresentation();
             ForceFadeToBlack = false;
             FadeToBlackSpeed = 1f;
 
@@ -56,8 +60,12 @@ namespace Barotrauma
 
         public override void Deselect()
         {
+#if CLIENT
+            GameMain.StopGameplaySimulation();
+#endif
             base.Deselect();
 #if CLIENT
+            ResetPresentation();
             var config = GameSettings.CurrentConfig;
             config.CrewMenuOpen = CrewManager.PreferCrewMenuOpen;
             config.ChatOpen = ChatBox.PreferChatBoxOpen;

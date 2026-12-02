@@ -6,18 +6,21 @@ namespace Barotrauma
 {
     partial class SpriteSheet : Sprite
     {
+        internal Rectangle GetFrameSource(int spriteIndex) =>
+            sourceRects[MathHelper.Clamp(spriteIndex, 0, sourceRects.Length - 1)];
+
         public override void Draw(ISpriteBatch spriteBatch, Vector2 pos, Color color, Vector2 origin, float rotate, Vector2 scale, SpriteEffects spriteEffect = SpriteEffects.None, float? depth = default(float?))
         {
-            if (texture == null) return;
+            if (Texture is not { } loadedTexture) { return; }
 
-            spriteBatch.Draw(texture, pos + offset, sourceRects[0], color, rotation + rotate, origin, scale, spriteEffect, depth == null ? this.depth : (float)depth);
+            spriteBatch.Draw(loadedTexture, pos + offset, sourceRects[0], color, rotation + rotate, origin, scale, spriteEffect, depth == null ? this.depth : (float)depth);
         }
 
         public void Draw(ISpriteBatch spriteBatch, int spriteIndex, Vector2 pos, Color color, Vector2 origin, float rotate, Vector2 scale, SpriteEffects spriteEffect = SpriteEffects.None, float? depth = default(float?))
         {
-            if (texture == null) return;
+            if (Texture is not { } loadedTexture) { return; }
 
-            spriteBatch.Draw(texture, pos + offset, sourceRects[MathHelper.Clamp(spriteIndex, 0, sourceRects.Length - 1)], color, rotation + rotate, origin, scale, spriteEffect, depth == null ? this.depth : (float)depth);
+            spriteBatch.Draw(loadedTexture, pos + offset, GetFrameSource(spriteIndex), color, rotation + rotate, origin, scale, spriteEffect, depth == null ? this.depth : (float)depth);
         }
 
         /// <summary>

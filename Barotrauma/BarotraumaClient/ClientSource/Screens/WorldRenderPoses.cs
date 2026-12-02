@@ -1,0 +1,351 @@
+using Barotrauma.Items.Components;
+using Barotrauma.Lights;
+using Barotrauma.Particles;
+using FarseerPhysics;
+using Microsoft.Xna.Framework;
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+namespace Barotrauma;
+
+internal sealed class WorldRenderPoses
+{
+    private readonly Dictionary<PhysicsBody, BodyPose> bodies = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Submarine, SubmarinePose> submarines = new(ReferenceEqualityComparer.Instance);
+    private readonly List<MapEntity> visibleEntities = new();
+    private readonly List<Character> characters = new();
+    private readonly List<Hull> hulls = new();
+    private readonly List<Gap> gaps = new();
+    private readonly List<MapEntity> highlightedEntities = new();
+    private readonly List<IDrawableComponent> lightMapComponents = new();
+    private readonly List<ElectricalDischarger> electricalDischargers = new();
+    private readonly List<LightSource> lights = new();
+    private readonly List<BackgroundCreature> backgroundCreatures = new();
+    private readonly Dictionary<BackgroundCreature, BackgroundCreature.RenderState> backgroundCreatureStates = new();
+    private readonly Dictionary<Character, bool> visibleCharacters = new(ReferenceEqualityComparer.Instance);
+    private readonly List<CharacterHUD.WorldInteractionIcon> interactionIcons = new();
+    private readonly List<Item> equippedHudItems = new();
+    private readonly List<Item> brokenItems = new();
+    private readonly List<(Order Order, float? FadeOutTime)> activeOrders = new();
+    private readonly List<Character.ObjectiveEntity> objectiveEntities = new();
+    private Item selectedHudItem;
+    private Item secondaryHudItem;
+    private Character controlledCharacter;
+    private bool hasInteractionHud;
+    private CrewManager.ReportAvailability crewReports;
+    internal ParticleRenderFrame Particles { get; } = new();
+
+    [ThreadStatic] private static WorldRenderPoses currentFrame;
+    [ThreadStatic] private static float currentAlpha;
+    [ThreadStatic] private static Camera currentCamera;
+
+    internal readonly record struct BodyPose(Submarine Submarine, Vector2 PreviousPosition, Vector2 Position,
+        Vector2 PositionError, float PreviousRotation, float Rotation, float RotationError);
+
+    private readonly record struct SubmarinePose(Vector2 PreviousPosition, Vector2 Position);
+
+    internal void Capture()
+    {
+        submarines.Clear();
+        bodies.Clear();
+        visibleEntities.Clear();
+        visibleEntities.AddRange(Submarine.SimulationVisibleEntities ?? MapEntity.MapEntityList);
+        characters.Clear();
+        characters.AddRange(Character.CharacterList);
+        controlledCharacter = Character.Controlled;
+        hulls.Clear();
+        hulls.AddRange(Hull.HullList);
+        gaps.Clear();
+        gaps.AddRange(Gap.GapList);
+        highlightedEntities.Clear();
+        highlightedEntities.AddRange(MapEntity.HighlightedEntities);
+        lightMapComponents.Clear();
+        lightMapComponents.AddRange(ItemComponent.DrawInLightMap);
+        electricalDischargers.Clear();
+        electricalDischargers.AddRange(ElectricalDischarger.List);
+        visibleCharacters.Clear();
+
+        foreach (Submarine submarine in Submarine.Loaded)
+        {
+            CaptureSubmarine(submarine);
+        }
+        foreach (PhysicsBody body in PhysicsBody.ActiveBodyList)
+        {
+            CaptureBody(body);
+        }
+        foreach (MapEntity entity in visibleEntities)
+        {
+            if (entity is Item { body: { Enabled: true } body })
+            {
+                CaptureBody(body);
+            }
+        }
+        foreach (Character character in characters)
+        {
+            CaptureBody(character.AnimController.Collider);
+            foreach (Limb limb in character.AnimController.Limbs)
+            {
+                CaptureBody(limb.body);
+            }
+        }
+    }
+
+    internal void CaptureLights(IEnumerable<LightSource> sources)
+    {
+        lights.Clear();
+        lights.AddRange(sources);
+        foreach (LightSource light in lights)
+        {
+            if (light.Enabled) { CaptureBody(light.ParentBody); }
+        }
+    }
+
+    private void CaptureBody(PhysicsBody body)
+    {
+        if (body == null) { return; }
+        ref BodyPose pose = ref CollectionsMarshal.GetValueRefOrAddDefault(bodies, body, out bool alreadyCaptured);
+        if (alreadyCaptured) { return; }
+        pose = body.CaptureRenderPose();
+        if (pose.Submarine != null && !submarines.ContainsKey(pose.Submarine))
+        {
+            CaptureSubmarine(pose.Submarine);
+        }
+    }
+
+    internal static IReadOnlyList<MapEntity> VisibleEntities => currentFrame?.visibleEntities;
+    internal static bool HasFrame => currentFrame != null;
+    internal static ParticleRenderFrame RenderParticles => currentFrame?.Particles;
+    internal static float InterpolationAlpha => currentAlpha;
+    internal static IReadOnlyList<BackgroundCreature> BackgroundCreatures => currentFrame?.backgroundCreatures;
+
+    internal void CaptureBackgroundCreatures(BackgroundCreatureManager manager)
+    {
+        backgroundCreatures.Clear();
+        backgroundCreatureStates.Clear();
+        if (manager == null) { return; }
+
+        backgroundCreatures.AddRange(manager.VisibleCreatures);
+        foreach (BackgroundCreature creature in backgroundCreatures)
+        {
+            backgroundCreatureStates[creature] = creature.CaptureRenderState();
+        }
+    }
+
+    internal static bool TryGetBackgroundCreature(BackgroundCreature creature, out BackgroundCreature.RenderState state)
+    {
+        state = default;
+        if (currentFrame == null || !currentFrame.backgroundCreatureStates.TryGetValue(creature, out var snapshot))
+        {
+            return false;
+        }
+        state = snapshot with { Position = Vector2.Lerp(snapshot.PreviousPosition, snapshot.Position, currentAlpha) };
+        return true;
+    }
+    internal static Character RenderControlledCharacter =>
+        currentFrame != null ? currentFrame.controlledCharacter : Character.Controlled;
+    internal static IReadOnlyList<Character> RenderCharacters => currentFrame?.characters ?? Character.CharacterList;
+    internal static IReadOnlyList<Hull> RenderHulls => currentFrame?.hulls ?? Hull.HullList;
+    internal static IReadOnlyList<Gap> RenderGaps => currentFrame?.gaps ?? Gap.GapList;
+    internal static IReadOnlyList<LightSource> RenderLights => currentFrame?.lights;
+    internal static IEnumerable<MapEntity> HighlightedEntities =>
+        (IEnumerable<MapEntity>)currentFrame?.highlightedEntities ?? MapEntity.HighlightedEntities;
+    internal static IReadOnlyCollection<IDrawableComponent> LightMapComponents =>
+        (IReadOnlyCollection<IDrawableComponent>)currentFrame?.lightMapComponents ?? ItemComponent.DrawInLightMap;
+    internal static IEnumerable<ElectricalDischarger> ElectricalDischargers =>
+        (IEnumerable<ElectricalDischarger>)currentFrame?.electricalDischargers ?? ElectricalDischarger.List;
+
+    internal static IEnumerable<CharacterHUD.WorldInteractionIcon> InteractionIcons =>
+        currentFrame?.hasInteractionHud == true ? currentFrame.interactionIcons : null;
+
+    internal static IReadOnlyList<(Order Order, float? FadeOutTime)> ActiveOrders =>
+        currentFrame?.hasInteractionHud == true ? currentFrame.activeOrders : null;
+
+    internal static IReadOnlyList<Character.ObjectiveEntity> ObjectiveEntities =>
+        currentFrame?.hasInteractionHud == true ? currentFrame.objectiveEntities : null;
+
+    internal static IReadOnlyList<Item> BrokenItems =>
+        currentFrame?.hasInteractionHud == true ? currentFrame.brokenItems : null;
+
+    internal static CrewManager.ReportAvailability? CrewReports =>
+        currentFrame?.hasInteractionHud == true ? currentFrame.crewReports : null;
+
+    internal void CaptureInteractionHud(bool separateSimulation)
+    {
+        interactionIcons.Clear();
+        equippedHudItems.Clear();
+        brokenItems.Clear();
+        activeOrders.Clear();
+        objectiveEntities.Clear();
+        selectedHudItem = null;
+        secondaryHudItem = null;
+        crewReports = default;
+        hasInteractionHud = separateSimulation;
+        if (!separateSimulation || controlledCharacter is not { } controlled) { return; }
+        crewReports = CrewManager.CaptureReportAvailability(controlled, characters);
+        brokenItems.AddRange(CharacterHUD.BrokenItems);
+
+        if (controlled.SelectedItem is { } item && controlled.CanInteractWith(item))
+        {
+            selectedHudItem = item;
+        }
+        if (controlled.SelectedSecondaryItem is { } secondary && controlled.CanInteractWith(secondary))
+        {
+            secondaryHudItem = secondary;
+        }
+        if (controlled.Inventory is { } inventory)
+        {
+            foreach (Item equipped in inventory.AllItems)
+            {
+                if (controlled.HasEquippedItem(equipped)) { equippedHudItems.Add(equipped); }
+            }
+        }
+        if (GameMain.GameSession?.CrewManager is { } crew)
+        {
+            foreach (CrewManager.ActiveOrder active in crew.ActiveOrders)
+            {
+                activeOrders.Add((active.Order, active.FadeOutTime));
+            }
+        }
+        objectiveEntities.AddRange(controlled.ActiveObjectiveEntities);
+
+        interactionIcons.AddRange(CharacterHUD.CollectWorldInteractionIcons(controlled));
+        foreach (var icon in interactionIcons)
+        {
+            if (icon.Target is Item { body: { Enabled: true } body })
+            {
+                CaptureBody(body);
+            }
+        }
+    }
+
+    internal static bool TryGetItemHud(Character character, out Item item, out Item secondary, out IReadOnlyList<Item> equipped)
+    {
+        if (currentFrame?.hasInteractionHud == true && ReferenceEquals(currentFrame.controlledCharacter, character))
+        {
+            item = currentFrame.selectedHudItem;
+            secondary = currentFrame.secondaryHudItem;
+            equipped = currentFrame.equippedHudItems;
+            return true;
+        }
+
+        item = secondary = null;
+        equipped = null;
+        return false;
+    }
+
+    internal static Camera Camera => currentCamera;
+
+    internal IReadOnlyList<Character> Characters => characters;
+
+    internal void CaptureCharacterVisibility()
+    {
+        foreach (Character character in characters)
+        {
+            visibleCharacters[character] = character.IsVisible;
+        }
+    }
+
+    internal static bool TryCharacterVisibility(Character character, out bool visible)
+    {
+        visible = default;
+        return currentFrame != null && currentFrame.visibleCharacters.TryGetValue(character, out visible);
+    }
+
+    private void CaptureSubmarine(Submarine submarine) =>
+        submarines[submarine] = new SubmarinePose(submarine.PreviousDrawPosition, submarine.Position);
+
+    internal static bool HasBody(PhysicsBody body) => currentFrame?.bodies.ContainsKey(body) == true;
+
+    internal static bool TryBodyPosition(PhysicsBody body, out Vector2 position)
+    {
+        if (TryGetBody(body, out BodyPose pose))
+        {
+            position = ProjectPosition(pose);
+            return true;
+        }
+        position = default;
+        return false;
+    }
+
+    internal static bool TryBodyRotation(PhysicsBody body, out float rotation)
+    {
+        if (TryGetBody(body, out BodyPose pose))
+        {
+            rotation = ProjectRotation(pose);
+            return true;
+        }
+        rotation = default;
+        return false;
+    }
+
+    internal static bool TryBodyTransform(PhysicsBody body, out Vector2 position, out float rotation)
+    {
+        if (TryGetBody(body, out BodyPose pose))
+        {
+            position = ProjectPosition(pose);
+            rotation = ProjectRotation(pose);
+            return true;
+        }
+        position = default;
+        rotation = default;
+        return false;
+    }
+
+    internal static bool TrySubmarinePosition(Submarine submarine, out Vector2 position)
+    {
+        if (currentFrame != null && currentFrame.submarines.TryGetValue(submarine, out SubmarinePose pose))
+        {
+            position = Interpolate(pose.PreviousPosition, pose.Position);
+            return true;
+        }
+        position = default;
+        return false;
+    }
+
+    private static bool TryGetBody(PhysicsBody body, out BodyPose pose)
+    {
+        pose = default;
+        return currentFrame != null && currentFrame.bodies.TryGetValue(body, out pose);
+    }
+
+    private static Vector2 Interpolate(Vector2 previous, Vector2 current) =>
+        current * currentAlpha + previous * (1.0f - currentAlpha);
+
+    private static Vector2 ProjectPosition(BodyPose pose)
+    {
+        Vector2 position = ConvertUnits.ToDisplayUnits(Interpolate(pose.PreviousPosition, pose.Position) + pose.PositionError);
+        if (pose.Submarine != null && TrySubmarinePosition(pose.Submarine, out Vector2 submarinePosition))
+        {
+            position += submarinePosition;
+        }
+        return position;
+    }
+
+    private static float ProjectRotation(BodyPose pose) =>
+        Timing.InterpolateRotationAt(pose.PreviousRotation, pose.Rotation, currentAlpha) + pose.RotationError;
+
+    internal readonly ref struct DrawScope
+    {
+        private readonly WorldRenderPoses previousFrame;
+        private readonly float previousAlpha;
+        private readonly Camera previousCamera;
+
+        internal DrawScope(WorldRenderPoses poses, float alpha, Camera camera = null)
+        {
+            previousFrame = currentFrame;
+            previousAlpha = currentAlpha;
+            previousCamera = currentCamera;
+            currentFrame = poses;
+            currentAlpha = alpha;
+            currentCamera = camera;
+        }
+
+        public void Dispose()
+        {
+            currentFrame = previousFrame;
+            currentAlpha = previousAlpha;
+            currentCamera = previousCamera;
+        }
+    }
+}

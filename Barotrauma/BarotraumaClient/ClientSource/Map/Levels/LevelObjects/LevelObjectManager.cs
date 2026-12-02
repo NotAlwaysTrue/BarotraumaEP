@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework.Graphics;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace Barotrauma
 {
@@ -21,6 +22,7 @@ namespace Barotrauma
         private readonly List<ILevelRenderableObject> visibleObjectsMid = new List<ILevelRenderableObject>(MaxVisibleObjects);
         private readonly List<ILevelRenderableObject> visibleObjectsFront = new List<ILevelRenderableObject>(MaxVisibleObjects);
         private readonly HashSet<ILevelRenderableObject> allVisibleObjects = new HashSet<ILevelRenderableObject>(MaxVisibleObjects);
+        private LevelObject[] visibleLevelObjects = Array.Empty<LevelObject>();
 
         private double NextRefreshTime;
 
@@ -37,10 +39,16 @@ namespace Barotrauma
             visibleObjectsBack.Clear();
             visibleObjectsMid.Clear();
             visibleObjectsFront.Clear();
+            Volatile.Write(ref visibleLevelObjects, Array.Empty<LevelObject>());
         }
 
         partial void UpdateProjSpecific(float deltaTime, Camera cam)
         {
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                foreach (LevelObject obj in Volatile.Read(ref visibleLevelObjects)) { obj.Update(deltaTime, cam); }
+                return;
+            }
             foreach (ILevelRenderableObject obj in visibleObjectsBack)
             {
                 if (obj is LevelObject levelObj)
@@ -69,6 +77,7 @@ namespace Barotrauma
         /// </summary>
         public IEnumerable<ILevelRenderableObject> GetAllVisibleObjects()
         {
+            if (ThreadManager.IsClientSimulationThread) { return Volatile.Read(ref visibleLevelObjects); }
             allVisibleObjects.Clear();
             foreach (ILevelRenderableObject obj in visibleObjectsBack)
             {
@@ -194,6 +203,8 @@ namespace Barotrauma
             visibleObjectsBack.Reverse();
             visibleObjectsMid.Reverse();
             visibleObjectsFront.Reverse();
+            Volatile.Write(ref visibleLevelObjects, visibleObjectsBack.Concat(visibleObjectsMid)
+                .Concat(visibleObjectsFront).OfType<LevelObject>().ToArray());
 
             currentGridIndices = currentIndices;
         }
@@ -261,7 +272,8 @@ namespace Barotrauma
                 bool hasDeformableSprite = false;
                 if (obj2 is LevelObject levelObject)
                 {
-                    hasDeformableSprite = levelObject.ActivePrefab.DeformableSprite != null;
+                    DeformableSprite deformable = levelObject.ActivePrefab.DeformableSprite;
+                    hasDeformableSprite = deformable != null;
                     if (hasDeformableSprite != prevObjectHasDeformableSprite)
                     {
                         spriteBatch.End();
@@ -282,19 +294,19 @@ namespace Barotrauma
                         SpriteEffects.None,
                         z);
 
-                    if (hasDeformableSprite)
+                    if (deformable != null)
                     {
-                        if (levelObject.CurrentSpriteDeformation != null)
+                        if (levelObject.CurrentSpriteDeformation is { } deformation)
                         {
-                            levelObject.ActivePrefab.DeformableSprite.Deform(levelObject.CurrentSpriteDeformation);
+                            deformable.Deform(deformation);
                         }
                         else
                         {
-                            levelObject.ActivePrefab.DeformableSprite.Reset();
+                            deformable.Reset();
                         }
-                        levelObject.ActivePrefab.DeformableSprite?.Draw(cam,
+                        deformable.Draw(cam,
                             new Vector3(new Vector2(levelObject.Position.X, levelObject.Position.Y) - camDiff * levelObject.Position.Z * ParallaxStrength, z * 10.0f),
-                            levelObject.ActivePrefab.DeformableSprite.Origin,
+                            deformable.Origin,
                             levelObject.CurrentRotation,
                             levelObject.CurrentScale,
                             Color.Lerp(levelObject.Prefab.SpriteColor, levelObject.Prefab.SpriteColor.Multiply(Level.Loaded.BackgroundTextureColor), levelObject.Position.Z / 5000.0f));

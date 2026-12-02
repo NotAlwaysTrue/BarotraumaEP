@@ -187,12 +187,24 @@ namespace Barotrauma
 
         public Vector2 DrawPosition
         {
-            get { return Submarine == null ? drawPosition : drawPosition + Submarine.DrawPosition; }
+            get
+            {
+#if CLIENT
+                if (WorldRenderPoses.TryBodyPosition(this, out Vector2 position)) { return position; }
+#endif
+                return Submarine == null ? drawPosition : drawPosition + Submarine.DrawPosition;
+            }
         }
 
         public float DrawRotation
         {
-            get { return drawRotation; }
+            get
+            {
+#if CLIENT
+                if (WorldRenderPoses.TryBodyRotation(this, out float rotation)) { return rotation; }
+#endif
+                return drawRotation;
+            }
         }
 
         public Submarine Submarine;
@@ -982,6 +994,9 @@ namespace Barotrauma
         {
             if (interpolate)
             {
+#if CLIENT
+                if (WorldRenderPoses.HasBody(this)) { return; }
+#endif
                 drawPosition = Timing.Interpolate(prevPosition, FarseerBody.Position);
                 drawPosition = ConvertUnits.ToDisplayUnits(drawPosition + drawOffset);
                 drawRotation = Timing.InterpolateRotation(prevRotation, FarseerBody.Rotation) + rotationOffset;

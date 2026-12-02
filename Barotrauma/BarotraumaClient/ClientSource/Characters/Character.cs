@@ -35,14 +35,16 @@ namespace Barotrauma
         
         public bool ExternalHighlight;
 
+        private bool isVisible = true;
+
         /// <summary>
         /// Is the character currently visible on the camera. Refresh the value by calling DoVisibilityCheck.
         /// </summary>
         public bool IsVisible
         {
-            get;
-            private set;
-        } = true;
+            get => WorldRenderPoses.TryCharacterVisibility(this, out bool visible) ? visible : isVisible;
+            private set => isVisible = value;
+        }
 
         public bool ShowInteractionLabels { get; private set; }
 
@@ -900,14 +902,16 @@ namespace Barotrauma
 
         public virtual void AddToGUIUpdateList()
         {
-            if (controlled == this)
+            if (WorldRenderPoses.RenderControlledCharacter == this)
             {
                 CharacterHUD.AddToGUIUpdateList(this);
                 CharacterHealth.AddToGUIUpdateList();
             }
         }
 
-        public void DoVisibilityCheck(Camera cam)
+        public void DoVisibilityCheck(Camera cam) => DoVisibilityCheckInView(cam.WorldView);
+
+        internal void DoVisibilityCheckInView(Rectangle view)
         { 
             IsVisible = false;
             if (!Enabled) { return; }
@@ -919,8 +923,9 @@ namespace Barotrauma
                 {
                     maxExtent = Math.Max(light.LightSource.Range, maxExtent);
                 }
-                if (limb.body.DrawPosition.X < cam.WorldView.X - maxExtent || limb.body.DrawPosition.X > cam.WorldView.Right + maxExtent) { continue; }
-                if (limb.body.DrawPosition.Y < cam.WorldView.Y - cam.WorldView.Height - maxExtent || limb.body.DrawPosition.Y > cam.WorldView.Y + maxExtent) { continue; }
+                Vector2 position = limb.body.DrawPosition;
+                if (position.X < view.X - maxExtent || position.X > view.Right + maxExtent) { continue; }
+                if (position.Y < view.Y - view.Height - maxExtent || position.Y > view.Y + maxExtent) { continue; }
                 IsVisible = true;
                 return;
             }

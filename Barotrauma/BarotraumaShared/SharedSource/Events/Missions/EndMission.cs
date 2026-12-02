@@ -65,7 +65,7 @@ namespace Barotrauma
                     OnStateChangedProjSpecific();
                     if (Phase == MissionPhase.AllItemsDestroyed)
                     {
-                        CoroutineManager.Invoke(() =>
+                        CoroutineManager.InvokeWorld(() =>
                         {
                             if (boss != null && !boss.Removed)
                             {

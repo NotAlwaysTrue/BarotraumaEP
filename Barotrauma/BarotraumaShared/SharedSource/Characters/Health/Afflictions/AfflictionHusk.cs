@@ -275,7 +275,7 @@ namespace Barotrauma
             }
 
             //create the AI husk in a coroutine to ensure that we don't modify the character list while enumerating it
-            CoroutineManager.StartCoroutine(CreateAIHusk());
+            CoroutineManager.StartWorldCoroutine(CreateAIHusk());
         }
 
         private IEnumerable<CoroutineStatus> CreateAIHusk()

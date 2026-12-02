@@ -241,19 +241,7 @@ namespace Barotrauma
                 characterInfos.Add(character.Info);
             }
 #if CLIENT
-            var characterComponent = AddCharacterToCrewList(character);
-            if (character.CurrentOrders != null)
-            {
-                foreach (var order in character.CurrentOrders)
-                {
-                    AddCurrentOrderIcon(character, order);
-                }
-            }
-
-            foreach (var crewChangedHook in PluginData.GetHooks<PluginCrewChangedDelegate>())
-            {
-                crewChangedHook(character, isAdded: true);
-            }
+            AddCharacterToInterface(character);
 #endif
             if (character.AIController is HumanAIController humanAI)
             {
@@ -333,20 +321,9 @@ namespace Barotrauma
             if (removeInfo)
             {
                 characterInfos.Remove(character.Info);
-#if CLIENT
-                RemoveCharacterFromCrewList(character);
-#endif
             }
 #if CLIENT
-            if (resetCrewListIndex)
-            {
-                ResetCrewListIndex(character);
-            }
-
-            foreach (var crewChangedHook in PluginData.GetHooks<PluginCrewChangedDelegate>())
-            {
-                crewChangedHook(character, isAdded: false);
-            }
+            RemoveCharacterFromInterface(character, removeInfo, resetCrewListIndex);
 #endif
             if (changeItemTeams)
             {

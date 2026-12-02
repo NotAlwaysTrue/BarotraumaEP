@@ -178,7 +178,10 @@ namespace Barotrauma.Lights
         {
             //wrap around if the timer gets very large, otherwise we'd start running into floating point accuracy issues
             time = (time + deltaTime) % 100000.0f;
-            foreach (LightSource light in activeLights)
+            // When the world has its own thread, the render list is private
+            // scratch space and lighting advances from the world registry.
+            List<LightSource> updatingLights = ThreadManager.IsClientSimulationThread ? lights : activeLights;
+            foreach (LightSource light in updatingLights)
             {
                 if (!light.Enabled) { continue; }
                 light.Update(time);
@@ -244,7 +247,8 @@ namespace Barotrauma.Lights
 
         public void DebugDrawVertices(SpriteBatch spriteBatch)
         {
-            foreach (LightSource light in lights)
+            if (!GameMain.DebugDraw) { return; }
+            foreach (LightSource light in WorldRenderPoses.RenderLights ?? lights)
             {
                 if (!light.Enabled) { continue; }
                 light.DebugDrawVertices(spriteBatch);
@@ -265,15 +269,17 @@ namespace Barotrauma.Lights
             Matrix spriteBatchTransform = cam.Transform * Matrix.CreateScale(new Vector3(GameSettings.CurrentConfig.Graphics.LightMapScale, GameSettings.CurrentConfig.Graphics.LightMapScale, 1.0f));
             Matrix transform = cam.ShaderTransform
                 * Matrix.CreateOrthographic(GameMain.GraphicsWidth, GameMain.GraphicsHeight, -1, 1) * 0.5f;
+            Character controlled = WorldRenderPoses.RenderControlledCharacter;
+            Submarine controlledSubmarine = controlled?.Submarine;
 
-            bool highlightsVisible = UpdateHighlights(graphics, spriteBatch, spriteBatchTransform, cam);
+            bool highlightsVisible = UpdateHighlights(graphics, spriteBatch, spriteBatchTransform, cam, controlled);
 
             Rectangle viewRect = cam.WorldView;
             viewRect.Y -= cam.WorldView.Height;
             //check which lights need to be drawn
             recalculationCount = 0;
             activeLights.Clear();
-            foreach (LightSource light in lights)
+            foreach (LightSource light in WorldRenderPoses.RenderLights ?? lights)
             {
                 if (!light.Enabled) { continue; }
                 if ((light.Color.A < 1 || light.Range < 1.0f) && !light.LightSourceParams.OverrideLightSpriteAlpha.HasValue) { continue; }
@@ -313,7 +319,7 @@ namespace Barotrauma.Lights
             {
                 return
                     range *
-                    ((Character.Controlled?.Submarine != null && light.ParentSub == Character.Controlled?.Submarine) ? 2.0f : 1.0f) *
+                    ((controlledSubmarine != null && light.ParentSub == controlledSubmarine) ? 2.0f : 1.0f) *
                     (light.CastShadows ? 10.0f : 1.0f) *
                     (light.LightSourceParams.OverrideLightSpriteAlpha ?? (light.Color.A / 255.0f)) *
                     light.PriorityMultiplier;
@@ -368,7 +374,7 @@ namespace Barotrauma.Lights
                 light.DrawSprite(spriteBatch, cam);
             }
             GameMain.ParticleManager.Draw(spriteBatch, true, null, Particles.ParticleBlendState.Additive);
-            foreach (var itemComponent in ItemComponent.DrawInLightMap)
+            foreach (var itemComponent in WorldRenderPoses.LightMapComponents)
             {
                 itemComponent.Draw(spriteBatch, editing: false);
             }
@@ -393,7 +399,7 @@ namespace Barotrauma.Lights
             glowColorHSV.Z = Math.Max(glowColorHSV.Z, 0.4f);
             Color glowColor = ToolBoxCore.HSVToRGB(glowColorHSV.X, glowColorHSV.Y, glowColorHSV.Z);
             Vector2 glowSpriteSize = new Vector2(gapGlowTexture.Width, gapGlowTexture.Height);
-            foreach (var gap in Gap.GapList)
+            foreach (var gap in WorldRenderPoses.RenderGaps)
             {
                 if (gap.IsRoomToRoom || gap.Open <= 0.0f || gap.ConnectedWall == null) { continue; }
 
@@ -473,15 +479,16 @@ namespace Barotrauma.Lights
                 spriteBatch.End();
             }
 
-            static void DrawCharacters(SpriteBatch spriteBatch, Camera cam, bool drawDeformSprites)
+            void DrawCharacters(SpriteBatch spriteBatch, Camera cam, bool drawDeformSprites)
             {
-                foreach (Character character in Character.CharacterList)
+                foreach (Character character in WorldRenderPoses.RenderCharacters)
                 {
-                    if (character.CurrentHull == null || !character.Enabled || !character.IsVisible || character.InvisibleTimer > 0.0f) { continue; }
-                    if (Character.Controlled?.FocusedCharacter == character) { continue; }
-                    Color lightColor = character.CurrentHull.AmbientLight == Color.TransparentBlack ?
+                    if (character.CurrentHull is not { } hull || !character.Enabled || !character.IsVisible || character.InvisibleTimer > 0.0f) { continue; }
+                    if (controlled?.FocusedCharacter == character) { continue; }
+                    Color ambientLight = hull.AmbientLight;
+                    Color lightColor = ambientLight == Color.TransparentBlack ?
                         Color.Black :
-                        character.CurrentHull.AmbientLight.Multiply(character.CurrentHull.AmbientLight.A / 255.0f).Opaque();
+                        ambientLight.Multiply(ambientLight.A / 255.0f).Opaque();
                     foreach (Limb limb in character.AnimController.Limbs)
                     {
                         if (drawDeformSprites == (limb.DeformSprite == null)) { continue; }
@@ -503,7 +510,7 @@ namespace Barotrauma.Lights
 
             spriteBatch.Draw(LimbLightMap, new Rectangle(cam.WorldView.X, -cam.WorldView.Y, cam.WorldView.Width, cam.WorldView.Height), Color.White);
 
-            foreach (ElectricalDischarger discharger in ElectricalDischarger.List)
+            foreach (ElectricalDischarger discharger in WorldRenderPoses.ElectricalDischargers)
             {
                 discharger.DrawElectricity(spriteBatch);
             }
@@ -529,13 +536,13 @@ namespace Barotrauma.Lights
 
             GameMain.ParticleManager.Draw(spriteBatch, false, null, Particles.ParticleBlendState.Additive);
 
-            if (Character.Controlled != null)
+            if (controlled != null)
             {
-                DrawHalo(Character.Controlled);
+                DrawHalo(controlled);
             }
             else
             {
-                foreach (Character character in Character.CharacterList)
+                foreach (Character character in WorldRenderPoses.RenderCharacters)
                 {
                     if (character.Submarine == null || character.IsDead || !character.IsHuman) { continue; }
                     DrawHalo(character);
@@ -571,29 +578,30 @@ namespace Barotrauma.Lights
 
         private readonly List<Entity> highlightedEntities = new List<Entity>();
 
-        private bool UpdateHighlights(GraphicsDevice graphics, SpriteBatch spriteBatch, Matrix spriteBatchTransform, Camera cam)
+        private bool UpdateHighlights(GraphicsDevice graphics, SpriteBatch spriteBatch, Matrix spriteBatchTransform, Camera cam, Character controlled)
         {
             if (GUI.DisableItemHighlights) { return false; }
 
             highlightedEntities.Clear();
-            if (Character.Controlled != null && (!Character.Controlled.IsKeyDown(InputType.Aim) || Character.Controlled.HeldItems.Any(it => it.GetComponent<Sprayer>() == null)))
+            Item focusedItem = controlled?.FocusedItem;
+            if (controlled != null && (!controlled.IsKeyDown(InputType.Aim) || controlled.HeldItems.Any(it => it.GetComponent<Sprayer>() == null)))
             {
-                if (Character.Controlled.FocusedItem != null)
+                if (focusedItem != null)
                 {
-                    highlightedEntities.Add(Character.Controlled.FocusedItem);
+                    highlightedEntities.Add(focusedItem);
                 }
-                if (Character.Controlled.FocusedCharacter != null)
+                if (controlled.FocusedCharacter is { } focusedCharacter)
                 {
-                    highlightedEntities.Add(Character.Controlled.FocusedCharacter);
+                    highlightedEntities.Add(focusedCharacter);
                 }
 
-                highlightedEntities.AddRange(Character.Controlled.HeldItems
+                highlightedEntities.AddRange(controlled.HeldItems
                     .SelectMany(static item => item.Components)
-                    .SelectMany(static comp => comp.GetEquippedItemHighlights(Character.Controlled)));
+                    .SelectMany(comp => comp.GetEquippedItemHighlights(controlled)));
 
-                foreach (MapEntity me in MapEntity.HighlightedEntities)
+                foreach (MapEntity me in WorldRenderPoses.HighlightedEntities)
                 {
-                    if (me is Item item && item != Character.Controlled.FocusedItem)
+                    if (me is Item item && item != focusedItem)
                     {
                         highlightedEntities.Add(item);
                     }
@@ -614,7 +622,7 @@ namespace Barotrauma.Lights
             {
                 if (highlighted is Item item)
                 {
-                    if (item.IconStyle != null && (item != Character.Controlled.FocusedItem || Character.Controlled.FocusedItem == null))
+                    if (item.IconStyle != null && item != focusedItem)
                     {
                         //wait until next pass
                     }
@@ -636,9 +644,9 @@ namespace Barotrauma.Lights
             {
                 if (highlighted is Item item)
                 {
-                    if (item.IconStyle != null && (item != Character.Controlled.FocusedItem || Character.Controlled.FocusedItem == null))
+                    if (item.IconStyle is { } style && item != focusedItem)
                     {
-                        SolidColorEffect.Parameters["color"].SetValue(item.IconStyle.Color.ToVector4());
+                        SolidColorEffect.Parameters["color"].SetValue(style.Color.ToVector4());
                         SolidColorEffect.CurrentTechnique.Passes[0].Apply();
                         item.Draw(spriteBatch, false, true);
                     }
@@ -705,7 +713,7 @@ namespace Barotrauma.Lights
         private Dictionary<Hull, Rectangle> GetVisibleHulls(Camera cam)
         {
             visibleHulls.Clear();
-            foreach (Hull hull in Hull.HullList)
+            foreach (Hull hull in WorldRenderPoses.RenderHulls)
             {
                 if (hull.IsHidden) { continue; }
                 var drawRect =
@@ -878,9 +886,19 @@ namespace Barotrauma.Lights
 
         public void ClearLights()
         {
+            lights.Clear();
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                ThreadManager.Current?.TryPostToMainThread(ClearRenderLights);
+                return;
+            }
+            ClearRenderLights();
+        }
+
+        private void ClearRenderLights()
+        {
             activeLights.Clear();
             activeShadowCastingLights.Clear();
-            lights.Clear();
         }
 
         public void CleanUpReferences()

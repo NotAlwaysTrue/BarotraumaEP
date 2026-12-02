@@ -583,15 +583,44 @@ namespace Barotrauma.Particles
             drawRotation = Timing.Interpolate(prevRotation, rotation);
         }
 
+        internal bool TryCaptureRenderSample(out ParticleRenderSample sample)
+        {
+            sample = default;
+            if (startDelay > 0.0f || (uint)spriteIndex >= (uint)prefab.Sprites.Count) { return false; }
+
+            Sprite sprite = prefab.Sprites[spriteIndex];
+            var (texture, source, offset) = sprite.CaptureLoadedSprite(animFrame);
+            if (texture == null) { return false; }
+
+            Vector2 previous = prevPosition;
+            Vector2 current = position;
+            if (currentHull?.Submarine is { } sub)
+            {
+                previous += sub.PreviousDrawPosition;
+                current += sub.Position;
+            }
+
+            Color drawColor = new(color.ToVector4() * ColorMultiplier);
+            sample = new ParticleRenderSample(texture, source, sprite.Origin, offset, previous, current,
+                sprite.rotation + prevRotation, sprite.rotation + rotation, CalculateDrawSize(),
+                drawColor * (drawColor.A / 255.0f), sprite.Depth, BlendState, DrawTarget, DrawOrder, currentHull != null);
+            return true;
+        }
+
+        private Vector2 CalculateDrawSize()
+        {
+            if (prefab.GrowTime > 0.0f && totalLifeTime - lifeTime < prefab.GrowTime)
+            {
+                return size * MathUtils.SmoothStep((totalLifeTime - lifeTime) / prefab.GrowTime);
+            }
+            return size;
+        }
+
         public void Draw(SpriteBatch spriteBatch)
         {
             if (startDelay > 0.0f) { return; }
 
-            Vector2 drawSize = size;
-            if (prefab.GrowTime > 0.0f && totalLifeTime - lifeTime < prefab.GrowTime)
-            {
-                drawSize *= MathUtils.SmoothStep((totalLifeTime - lifeTime) / prefab.GrowTime);
-            }
+            Vector2 drawSize = CalculateDrawSize();
 
             Color currColor = new Color(color.ToVector4() * ColorMultiplier);
 

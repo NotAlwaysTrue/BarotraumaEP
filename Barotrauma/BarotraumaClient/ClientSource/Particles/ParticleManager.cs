@@ -219,6 +219,16 @@ namespace Barotrauma.Particles
             }
         }
 
+        internal void CaptureRenderFrame(ParticleRenderFrame frame)
+        {
+            frame.Samples.Clear();
+            frame.Samples.EnsureCapacity(particleCount);
+            foreach (Particle particle in particlesInCreationOrder)
+            {
+                if (particle.TryCaptureRenderSample(out var sample)) { frame.Samples.Add(sample); }
+            }
+        }
+
         public Dictionary<ParticlePrefab, int> CountActiveParticles()
         {
             Dictionary<ParticlePrefab, int> activeParticles = new Dictionary<ParticlePrefab, int>();
@@ -232,6 +242,11 @@ namespace Barotrauma.Particles
 
         public void Draw(SpriteBatch spriteBatch, bool inWater, bool? inSub, ParticleBlendState blendState, bool? background = false)
         {
+            if (WorldRenderPoses.RenderParticles is { } frame)
+            {
+                frame.Draw(spriteBatch, WorldRenderPoses.InterpolationAlpha, inWater, inSub, blendState, background);
+                return;
+            }
             ParticlePrefab.DrawTargetType drawTarget = inWater ? ParticlePrefab.DrawTargetType.Water : ParticlePrefab.DrawTargetType.Air;
 
             foreach (var particle in particlesInCreationOrder)

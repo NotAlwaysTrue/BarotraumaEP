@@ -126,8 +126,6 @@ namespace Barotrauma
 
         partial void LoadTexture(ref Vector4 sourceVector, ref bool shouldReturn);
 
-        partial void CalculateSourceRect();
-
         static partial void AddToList(Sprite sprite);
 
         public Sprite(ContentXElement element, string path = "", string file = "", bool lazyLoad = false, float sourceRectScale = 1)
@@ -206,7 +204,9 @@ namespace Barotrauma
         private void Init(string newFile, Rectangle? sourceRectangle = null, Vector2? newOrigin = null, Vector2? newOffset = null, float newRotation = 0)
         {
             FilePath = ContentPath.FromRaw(newFile);
-            Vector4 sourceVector = Vector4.Zero;
+            Vector4 sourceVector = sourceRectangle is { } rectangle
+                ? new Vector4(0, 0, rectangle.Width, rectangle.Height)
+                : Vector4.Zero;
             bool shouldReturn = false;
             LoadTexture(ref sourceVector, ref shouldReturn);
             if (shouldReturn) return;
@@ -216,7 +216,7 @@ namespace Barotrauma
             }
             else
             {
-                CalculateSourceRect();
+                sourceRect = new Rectangle(0, 0, (int)sourceVector.Z, (int)sourceVector.W);
             }
             offset = newOffset ?? Vector2.Zero;
             if (newOrigin.HasValue)
@@ -244,15 +244,16 @@ namespace Barotrauma
         public void Remove()
         {
             RemoveFromList(this);
-            DisposeTexture();
+            DisposeTexture(fromFinalizer: false);
         }
 
         ~Sprite()
         {
-            Remove();
+            RemoveFromList(this);
+            DisposeTexture(fromFinalizer: true);
         }
 
-        partial void DisposeTexture();
+        partial void DisposeTexture(bool fromFinalizer);
 
         /// <summary>
         /// Works only if there is a name attribute defined for the sprite. For items and structures, the entity id or name is used if the sprite's name attribute is not defined.

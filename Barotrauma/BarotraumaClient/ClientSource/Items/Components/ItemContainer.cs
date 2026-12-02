@@ -14,6 +14,7 @@ namespace Barotrauma.Items.Components
         private Sprite inventoryBottomSprite;
 
         private GUICustomComponent guiCustomComponent;
+        private bool inventoryGuiDeferred;
 
         // The container type text, the tags version and the tag editing permission the current GUI was created with, see RefreshGUIIfOutdated
         private string containerTypeTextInGUI = string.Empty;
@@ -102,6 +103,7 @@ namespace Barotrauma.Items.Components
 
         partial void InitProjSpecific(ContentXElement element)
         {
+            bool deferGui = ThreadManager.IsClientSimulationThread;
             slotIcons = new Sprite[capacity];
 
             int currCapacity = MainContainerCapacity;
@@ -110,23 +112,23 @@ namespace Barotrauma.Items.Components
                 switch (subElement.Name.ToString().ToLowerInvariant())
                 {
                     case "topsprite":
-                        inventoryTopSprite = new Sprite(subElement);
+                        inventoryTopSprite = new Sprite(subElement, lazyLoad: deferGui);
                         break;
                     case "backsprite":
-                        inventoryBackSprite = new Sprite(subElement);
+                        inventoryBackSprite = new Sprite(subElement, lazyLoad: deferGui);
                         break;
                     case "bottomsprite":
-                        inventoryBottomSprite = new Sprite(subElement);
+                        inventoryBottomSprite = new Sprite(subElement, lazyLoad: deferGui);
                         break;
                     case "containedstateindicator":
-                        ContainedStateIndicator = new Sprite(subElement);
+                        ContainedStateIndicator = new Sprite(subElement, lazyLoad: deferGui);
                         break;
                     case "containedstateindicatorempty":
-                        ContainedStateIndicatorEmpty = new Sprite(subElement);
+                        ContainedStateIndicatorEmpty = new Sprite(subElement, lazyLoad: deferGui);
                         break;
                     case "sloticon":
                         int index = subElement.GetAttributeInt("slotindex", -1);
-                        Sprite icon = new Sprite(subElement);
+                        Sprite icon = new Sprite(subElement, lazyLoad: deferGui);
                         for (int i = 0; i < capacity; i++)
                         {
                             if (i == index || index == -1)
@@ -140,7 +142,7 @@ namespace Barotrauma.Items.Components
                         var slotIconElement = subElement.GetChildElement("sloticon");
                         if (slotIconElement != null)
                         {
-                            var slotIcon = new Sprite(slotIconElement);
+                            var slotIcon = new Sprite(slotIconElement, lazyLoad: deferGui);
                             for (int i = currCapacity; i < currCapacity + subContainerCapacity; i++)
                             {
                                 slotIcons[i] = slotIcon;                                
@@ -168,6 +170,31 @@ namespace Barotrauma.Items.Components
                         contentPackage: item.Prefab.ContentPackage);
                 }
             }
+            if (deferGui)
+            {
+                System.Threading.Volatile.Write(ref inventoryGuiDeferred, true);
+            }
+            else
+            {
+                InitializeInventoryGui();
+            }
+            containedSpriteDepths = element.GetAttributeFloatArray("containedspritedepths", Array.Empty<float>());
+        }
+
+        internal void InitializeDeferredInventoryGui()
+        {
+            if (!System.Threading.Volatile.Read(ref inventoryGuiDeferred) || item.Removed ||
+                (ThreadManager.Current is { } threads && System.Threading.Thread.CurrentThread != threads.MainThread))
+            {
+                return;
+            }
+            System.Threading.Volatile.Write(ref inventoryGuiDeferred, false);
+            if (GuiFrameSource != null) { ReloadGuiFrame(); }
+            InitializeInventoryGui();
+        }
+
+        private void InitializeInventoryGui()
+        {
             if (GuiFrame == null)
             {
                 //if a GUIFrame is not defined in the xml, 
@@ -190,7 +217,6 @@ namespace Barotrauma.Items.Components
                 CreateGUI();
             }
 
-            containedSpriteDepths = element.GetAttributeFloatArray("containedspritedepths", Array.Empty<float>());
         }
 
         protected override void CreateGUI()
@@ -849,7 +875,7 @@ namespace Barotrauma.Items.Components
 
         public override void UpdateHUDComponentSpecific(Character character, float deltaTime, Camera cam)
         {
-            if (!item.IsInteractable(character)) { return; }
+            if (!item.IsInteractable(character) || ThreadManager.IsClientSimulationThread || GuiFrame == null) { return; }
             RefreshGUIIfOutdated(character);
             if (Inventory.RectTransform != null)
             {

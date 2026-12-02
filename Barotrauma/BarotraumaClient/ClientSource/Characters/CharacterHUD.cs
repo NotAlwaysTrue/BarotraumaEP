@@ -148,6 +148,7 @@ namespace Barotrauma
         private static float focusedItemOverlayTimer;
         
         private static readonly List<Item> brokenItems = new List<Item>();
+        internal static IReadOnlyList<Item> BrokenItems => brokenItems;
         private static float brokenItemsCheckTimer;
 
         private static readonly List<ProgressBar> bossProgressBars = new List<ProgressBar>();
@@ -376,16 +377,85 @@ namespace Barotrauma
             }
         }
         
+        internal readonly record struct WorldInteractionIcon(Entity Target, Identifier StyleIdentifier, GUIComponentStyle Style,
+            Vector2 Offset, Range<float> VisibleRange, float Alpha, LocalizedString Label, bool CreateOffset);
+
+        internal static IEnumerable<WorldInteractionIcon> CollectWorldInteractionIcons(Character character)
+        {
+            if (character == null || character.IsIncapacitated || character.Stun > 0.0f ||
+                (character.IsKeyDown(InputType.Aim) && character.HeldItems.Any(item => item?.GetComponent<Sprayer>() != null)))
+            {
+                yield break;
+            }
+
+            foreach (Character npc in Character.CharacterList)
+            {
+                if (npc.CampaignInteractionType == CampaignMode.InteractionType.None) { continue; }
+                Identifier style = ("CampaignInteractionIcon." + npc.CampaignInteractionType).ToIdentifier();
+                if (GetInteractionIcon(npc, style) is { } icon) { yield return icon; }
+            }
+
+            if (GameMain.GameSession?.GameMode is TutorialMode { Tutorial: { } tutorial })
+            {
+                foreach (var (entity, style) in tutorial.Icons)
+                {
+                    if (GetInteractionIcon(entity, style) is { } icon) { yield return icon; }
+                }
+            }
+
+            foreach (Item item in Item.ItemList)
+            {
+                if (item.IconStyle is not { } style || item.Submarine != character.Submarine) { continue; }
+                if (Vector2.DistanceSquared(character.Position, item.Position) > 500.0f * 500.0f) { continue; }
+                var body = Submarine.CheckVisibility(character.SimPosition, item.SimPosition, ignoreLevel: true);
+                if (body != null && body.UserData != item) { continue; }
+                yield return new WorldInteractionIcon(item, default, style, new Vector2(0.0f, item.RectHeight * 0.65f),
+                    new Range<float>(-100.0f, 500.0f), 1.0f, null, CreateOffset: false);
+            }
+
+            WorldInteractionIcon? GetInteractionIcon(Entity entity, Identifier style)
+            {
+                if (entity == null || entity.Removed) { return null; }
+                Hull currentHull = entity switch
+                {
+                    Character npc => npc.CurrentHull,
+                    Item item => item.CurrentHull,
+                    _ => null
+                };
+                Range<float> visibleRange = new(currentHull == character.CurrentHull ? 500.0f : 100.0f, float.PositiveInfinity);
+                LocalizedString label = null;
+                if (entity is Character npcCharacter)
+                {
+                    if (npcCharacter.IsDead || npcCharacter.IsIncapacitated) { return null; }
+                    if (npcCharacter.CampaignInteractionType == CampaignMode.InteractionType.Examine)
+                    {
+                        if (Vector2.DistanceSquared(character.Position, entity.Position) > 500.0f * 500.0f) { return null; }
+                        var body = Submarine.CheckVisibility(character.SimPosition, entity.SimPosition, ignoreLevel: true);
+                        if (body != null && body.UserData != entity) { return null; }
+                        visibleRange = new Range<float>(-100.0f, 500.0f);
+                    }
+                    label = npcCharacter.Info?.Title;
+                }
+
+                float distance = Vector2.Distance(character.WorldPosition, entity.WorldPosition);
+                float distanceFactor = 1.0f - MathUtils.InverseLerp(1000.0f, 3000.0f, distance);
+                return new WorldInteractionIcon(entity, style, null, Vector2.Zero, visibleRange,
+                    MathHelper.Lerp(0.3f, 1.0f, distanceFactor), label, CreateOffset: true);
+            }
+        }
+
         public static void Draw(SpriteBatch spriteBatch, Character character, Camera cam)
         {
             if (GUI.DisableHUD) { return; }
             
             character.CharacterHealth.Alignment = Alignment.Right;           
 
-            if (GameMain.GameSession?.CrewManager != null)
+            if (GameMain.GameSession?.CrewManager is { } crew)
             {
                 orderIndicatorCount.Clear();
-                foreach (CrewManager.ActiveOrder activeOrder in GameMain.GameSession.CrewManager.ActiveOrders)
+                var activeOrders = (IEnumerable<(Order Order, float? FadeOutTime)>)WorldRenderPoses.ActiveOrders ??
+                    crew.ActiveOrders.Select(order => (order.Order, order.FadeOutTime));
+                foreach (var activeOrder in activeOrders)
                 {
                     if (!DrawIcon(activeOrder.Order)) { continue; }
 
@@ -430,12 +500,13 @@ namespace Barotrauma
                 }
             }
 
-            foreach (Character.ObjectiveEntity objectiveEntity in character.ActiveObjectiveEntities)
+            foreach (Character.ObjectiveEntity objectiveEntity in
+                (IEnumerable<Character.ObjectiveEntity>)WorldRenderPoses.ObjectiveEntities ?? character.ActiveObjectiveEntities)
             {
                 DrawObjectiveIndicator(spriteBatch, cam, character, objectiveEntity, 1.0f);
             }
 
-            foreach (Item brokenItem in brokenItems)
+            foreach (Item brokenItem in WorldRenderPoses.BrokenItems ?? brokenItems)
             {
                 if (!brokenItem.IsInteractable(character)) { continue; }
                 float alpha = GetDistanceBasedIconAlpha(brokenItem);
@@ -556,89 +627,37 @@ namespace Barotrauma
                     progressBar.Draw(spriteBatch, cam);
                 }
 
-                void DrawInteractionIcon(Entity entity, Identifier iconStyle)
+                foreach (WorldInteractionIcon icon in WorldRenderPoses.InteractionIcons ?? CollectWorldInteractionIcons(character))
                 {
-                    if (entity == null || entity.Removed) { return; }
-
-                    Hull currentHull = entity switch
-                    {
-                        Character character => character.CurrentHull,
-                        Item item => item.CurrentHull,
-                        _ => null
-                    };
-                    Range<float> visibleRange = new Range<float>(currentHull == Character.Controlled.CurrentHull ? 500.0f : 100.0f, float.PositiveInfinity);
-                    LocalizedString label = null;
-                    if (entity is Character characterEntity)
-                    {
-                        if (characterEntity.IsDead || characterEntity.IsIncapacitated) { return; }
-                        if (characterEntity?.CampaignInteractionType == CampaignMode.InteractionType.Examine)
-                        {
-                            //TODO: we could probably do better than just hardcoding
-                            //a check for InteractionType.Examine here.
-
-                            if (Vector2.DistanceSquared(character.Position, entity.Position) > 500f * 500f) { return; }
-
-                            var body = Submarine.CheckVisibility(character.SimPosition, entity.SimPosition, ignoreLevel: true);
-                            if (body != null && body.UserData != entity) { return; }
-
-                            visibleRange = new Range<float>(-100f, 500f);
-                        }
-                        label = characterEntity?.Info?.Title;
-                    }
-
-                    if (GUIStyle.GetComponentStyle(iconStyle) is not GUIComponentStyle style) { return; }
-
-                    float dist = Vector2.Distance(character.WorldPosition, entity.WorldPosition);
-                    float distFactor = 1.0f - MathUtils.InverseLerp(1000.0f, 3000.0f, dist);
-                    float alpha = MathHelper.Lerp(0.3f, 1.0f, distFactor);
-                    GUI.DrawIndicator(
-                        spriteBatch,
-                        entity.DrawPosition,
-                        cam,
-                        visibleRange,
-                        style.GetDefaultSprite(),
-                        style.Color * alpha,
-                        label: label);
-                }
-
-                foreach (Character npc in Character.CharacterList)
-                {
-                    if (npc.CampaignInteractionType == CampaignMode.InteractionType.None) { continue; }
-                    DrawInteractionIcon(npc, ("CampaignInteractionIcon." + npc.CampaignInteractionType).ToIdentifier());
-                }
-
-                if (GameMain.GameSession?.GameMode is TutorialMode tutorialMode && tutorialMode.Tutorial is not null)
-                {
-                    foreach (var (entity, iconStyle) in tutorialMode.Tutorial.Icons)
-                    {
-                        DrawInteractionIcon(entity, iconStyle);
-                    }
-                }
-
-                foreach (Item item in Item.ItemList)
-                {
-                    if (item.IconStyle is null || item.Submarine != character.Submarine) { continue; }
-                    if (Vector2.DistanceSquared(character.Position, item.Position) > 500f * 500f) { continue; }
-                    var body = Submarine.CheckVisibility(character.SimPosition, item.SimPosition, ignoreLevel: true);
-                    if (body != null && body.UserData as Item != item) { continue; }
-                    GUI.DrawIndicator(spriteBatch, item.DrawPosition + new Vector2(0f, item.RectHeight * 0.65f), cam, new Range<float>(-100f, 500.0f), item.IconStyle.GetDefaultSprite(), item.IconStyle.Color, createOffset: false);
+                    GUIComponentStyle style = icon.Style ?? GUIStyle.GetComponentStyle(icon.StyleIdentifier);
+                    if (style == null) { continue; }
+                    GUI.DrawIndicator(spriteBatch, icon.Target.DrawPosition + icon.Offset, cam, icon.VisibleRange,
+                        style.GetDefaultSprite(), style.Color * icon.Alpha, createOffset: icon.CreateOffset, label: icon.Label);
                 }
             }
 
             if (!HideHUD)
             {
-                if (character.SelectedItem != null &&
-                    (character.CanInteractWith(character.SelectedItem) || Screen.Selected == GameMain.SubEditorScreen))
+                if (WorldRenderPoses.TryGetItemHud(character, out Item selected, out _, out var equipped))
                 {
-                    character.SelectedItem.DrawHUD(spriteBatch, cam, character);
+                    selected?.DrawHUD(spriteBatch, cam, character);
+                    foreach (Item item in equipped) { item.DrawHUD(spriteBatch, cam, character); }
                 }
-                if (character.Inventory != null)
+                else
                 {
-                    foreach (Item item in character.Inventory.AllItems)
+                    if (character.SelectedItem is { } selectedItem &&
+                        (character.CanInteractWith(selectedItem) || Screen.Selected == GameMain.SubEditorScreen))
                     {
-                        if (character.HasEquippedItem(item))
+                        selectedItem.DrawHUD(spriteBatch, cam, character);
+                    }
+                    if (character.Inventory != null)
+                    {
+                        foreach (Item item in character.Inventory.AllItems)
                         {
-                            item.DrawHUD(spriteBatch, cam, character);
+                            if (character.HasEquippedItem(item))
+                            {
+                                item.DrawHUD(spriteBatch, cam, character);
+                            }
                         }
                     }
                 }

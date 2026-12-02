@@ -10,6 +10,8 @@ namespace Barotrauma;
 public sealed class ThreadManager : IDisposable
 {
     [ThreadStatic] private static bool executingRuntimeParallelWork;
+    [ThreadStatic] private static WorkScope? runningSimulationScope;
+    public static bool IsClientSimulationThread => runningSimulationScope != null;
     private static readonly object initializationGate = new();
     private static ThreadManager? current;
     public static ThreadManager? Current => Volatile.Read(ref current);
@@ -20,6 +22,8 @@ public sealed class ThreadManager : IDisposable
     private readonly HashSet<WorkScope> scopes = new HashSet<WorkScope>();
     private readonly CoreWorkers workers;
     private readonly ParallelPatchExecutor patches;
+    private WorkScope? clientSimulation;
+    private Action? restoreRenderAffinity;
     private bool stopping;
     private bool dispatchClosed;
 
@@ -27,19 +31,23 @@ public sealed class ThreadManager : IDisposable
     public WorkScope Process { get; }
     public string? StartupWarning { get; }
 
-    private ThreadManager(string[] args)
+    private ThreadManager(string[] args, bool reserveClientCores)
     {
         var (cores, automatic) = PhysicalCore.Select(args, out string? warning);
         StartupWarning = warning;
         if (warning != null) { Console.Error.WriteLine($"Warning: {warning}"); }
-        workers = new CoreWorkers(cores, automatic);
+        workers = new CoreWorkers(cores, automatic, reserveClientCores);
         patches = new ParallelPatchExecutor(workers);
         Process = CreateScope("Process");
     }
 
     public static ThreadManager Initialize() => Initialize(Array.Empty<string>());
 
-    public static ThreadManager Initialize(string[] args)
+    public static ThreadManager Initialize(string[] args) => Initialize(args, reserveClientCores: false);
+
+    public static ThreadManager InitializeClient(string[] args) => Initialize(args, reserveClientCores: true);
+
+    private static ThreadManager Initialize(string[] args, bool reserveClientCores)
     {
         lock (initializationGate)
         {
@@ -47,7 +55,7 @@ public sealed class ThreadManager : IDisposable
             {
                 throw new InvalidOperationException("ThreadManager is already initialized.");
             }
-            var manager = new ThreadManager(args);
+            var manager = new ThreadManager(args, reserveClientCores);
             Volatile.Write(ref current, manager);
             return manager;
         }
@@ -84,6 +92,62 @@ public sealed class ThreadManager : IDisposable
             scope.Dispose();
             throw;
         }
+    }
+
+    /// <summary>Starts the fixed-rate simulation on the reserved client core. Dispose the scope on the main thread.</summary>
+    public WorkScope StartClientSimulation(Action<ClientSimulationTick, CancellationToken> update, Action<Exception> onFailure)
+    {
+        EnsureMainThread();
+        EnsureOutsideParallelWork();
+        ArgumentNullException.ThrowIfNull(update);
+        ArgumentNullException.ThrowIfNull(onFailure);
+        if (Volatile.Read(ref clientSimulation) != null)
+        {
+            throw new InvalidOperationException("The client simulation thread is already registered.");
+        }
+
+        var scope = CreateScope("Client simulation");
+        try
+        {
+            restoreRenderAffinity = workers.BindRenderThread();
+            Volatile.Write(ref clientSimulation, scope);
+            scope.StartSimulationThread(stopping =>
+            {
+                try
+                {
+                    ClientSimulationClock.Run(update, stopping);
+                }
+                catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+                {
+                    // Shutdown can cancel work dispatched by a simulation step.
+                }
+                catch (Exception error)
+                {
+                    if (!TryPostToMainThread(() => onFailure(error)))
+                    {
+                        DebugConsoleCore.Log($"Client simulation failed: {error}");
+                    }
+                }
+            });
+            return scope;
+        }
+        catch
+        {
+            scope.Dispose();
+            throw;
+        }
+    }
+
+    public WorkScope? GetSimulationWorkScope()
+    {
+        var scope = runningSimulationScope;
+        if (scope != null && ReferenceEquals(scope, Volatile.Read(ref clientSimulation)))
+        {
+            return scope.Stopping.IsCancellationRequested ? null : scope;
+        }
+        return Thread.CurrentThread == MainThread && Volatile.Read(ref clientSimulation) == null &&
+            !Process.Stopping.IsCancellationRequested &&
+            Environment.ProcessorCount >= 2 ? Process : null;
     }
 
     public bool TryPostToMainThread(Action action)
@@ -129,6 +193,11 @@ public sealed class ThreadManager : IDisposable
             }
             action();
             return true;
+        }
+
+        if (runningSimulationScope != null)
+        {
+            throw new InvalidOperationException("Client simulation cannot synchronously invoke the main thread. Use TryPostToMainThread instead.");
         }
 
         // The main thread waits for every iteration before it can process its queue again.
@@ -281,6 +350,18 @@ public sealed class ThreadManager : IDisposable
         lock (gate)
         {
             scopes.Remove(scope);
+            if (ReferenceEquals(clientSimulation, scope))
+            {
+                try
+                {
+                    restoreRenderAffinity?.Invoke();
+                }
+                finally
+                {
+                    restoreRenderAffinity = null;
+                    Volatile.Write(ref clientSimulation, null);
+                }
+            }
         }
     }
 
@@ -290,7 +371,7 @@ public sealed class ThreadManager : IDisposable
         private readonly CancellationTokenSource stop = new CancellationTokenSource();
         private readonly Dictionary<Task, Task> tasks = new();
         private readonly ThreadManager? manager;
-        private readonly Thread requestThread;
+        private Thread requestThread;
         private Task? stopCompletion;
         private int finalized;
 
@@ -319,6 +400,12 @@ public sealed class ThreadManager : IDisposable
         }
 
         public Thread StartThread(string name, Action<CancellationToken> action, bool background = true)
+            => StartThread(name, action, background, simulation: false);
+
+        internal void StartSimulationThread(Action<CancellationToken> action)
+            => StartThread(Name, action, background: true, simulation: true);
+
+        private Thread StartThread(string name, Action<CancellationToken> action, bool background, bool simulation)
         {
             EnsureRequestThread();
             ArgumentNullException.ThrowIfNull(action);
@@ -333,9 +420,14 @@ public sealed class ThreadManager : IDisposable
                     Action? release = null;
                     try
                     {
-                        try { release = manager?.workers.EnterDedicated(); }
+                        try
+                        {
+                            if (simulation) { manager!.workers.BindSimulationThread(); }
+                            else { release = manager?.workers.EnterDedicated(); }
+                        }
                         catch (Exception error) { ready.SetException(error); return; }
                         ready.SetResult();
+                        if (simulation) { runningSimulationScope = this; }
                         if (context == null) { action(Stopping); }
                         else { ExecutionContext.Run(context, _ => action(Stopping), null); }
                     }
@@ -345,6 +437,7 @@ public sealed class ThreadManager : IDisposable
                     }
                     finally
                     {
+                        if (simulation) { runningSimulationScope = null; }
                         try { release?.Invoke(); }
                         finally { exited.SetResult(); }
                     }
@@ -354,6 +447,7 @@ public sealed class ThreadManager : IDisposable
                 // Shutdown takes this same lock before collecting the work it must wait for.
                 // Enter the caller's context only after publishing readiness. AsyncLocal
                 // callbacks can synchronously call back into the requesting thread.
+                if (simulation) { requestThread = thread; }
                 thread.UnsafeStart();
                 TrackLocked(exited.Task, exited.Task);
                 ready.Task.GetAwaiter().GetResult();
@@ -507,6 +601,10 @@ public sealed class ThreadManager : IDisposable
         public void Dispose()
         {
             EnsureOutsideParallelWork();
+            if (manager != null && ReferenceEquals(Volatile.Read(ref manager.clientSimulation), this))
+            {
+                manager.EnsureMainThread();
+            }
             RequestStop();
             FinishStop(null);
         }

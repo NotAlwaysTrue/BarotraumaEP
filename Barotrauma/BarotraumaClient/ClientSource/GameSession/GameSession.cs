@@ -248,6 +248,11 @@ namespace Barotrauma
 
         partial void UpdateProjSpecific(float deltaTime)
         {
+            if (!ThreadManager.IsClientSimulationThread) { UpdateInterface(deltaTime); }
+        }
+
+        internal void UpdateInterface(float deltaTime)
+        {
             if (GUI.DisableHUD) { return; }
 
             if (tabMenu == null)

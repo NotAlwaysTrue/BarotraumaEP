@@ -86,6 +86,9 @@ namespace Barotrauma
         private readonly Vector3[] tempCorners = new Vector3[4];
 
         public void RenderWater(SpriteBatch spriteBatch, RenderTarget2D texture, Camera cam)
+            => RenderWater(spriteBatch, texture, cam, null);
+
+        internal void RenderWater(SpriteBatch spriteBatch, RenderTarget2D texture, Camera cam, WaterRenderFrame frame)
         {
             spriteBatch.GraphicsDevice.BlendState = BlendState.NonPremultiplied;
 
@@ -103,7 +106,8 @@ namespace Barotrauma
                 WaterEffect.CurrentTechnique = WaterEffect.Techniques["WaterShader"];
             }
 
-            Vector2 offset = WavePos;
+            Vector2 wavePosition = frame?.WavePosition ?? WavePos;
+            Vector2 offset = wavePosition;
             if (cam != null)
             {
                 offset += (cam.Position - new Vector2(cam.WorldView.Width / 2.0f, -cam.WorldView.Height / 2.0f));
@@ -158,8 +162,10 @@ namespace Barotrauma
             {
                 if (!PositionInIndoorsBuffer.ContainsKey(subVerts.Key) || PositionInIndoorsBuffer[subVerts.Key] == 0) { continue; }
 
-                offset = WavePos;
-                if (subVerts.Key.Submarine != null) { offset -= subVerts.Key.Submarine.WorldPosition; }
+                Vector2 submarinePosition = frame == null
+                    ? subVerts.Key.Submarine?.WorldPosition ?? Vector2.Zero
+                    : frame.InteriorOffsets[subVerts.Key];
+                offset = wavePosition - submarinePosition;
                 if (cam != null)
                 {
                     offset += cam.Position - new Vector2(cam.WorldView.Width / 2.0f, -cam.WorldView.Height / 2.0f);
@@ -204,13 +210,16 @@ namespace Barotrauma
 
         private readonly List<EntityGrid> buffersToRemove = new List<EntityGrid>();
         public void ResetBuffers()
+            => ResetBuffers(null);
+
+        internal void ResetBuffers(WaterRenderFrame frame)
         {
             PositionInBuffer = 0;
             PositionInIndoorsBuffer.Clear();
             buffersToRemove.Clear();
             foreach (var buffer in IndoorsVertices.Keys)
             {
-                if (buffer.Submarine?.Removed ?? false)
+                if (frame == null ? buffer.Submarine?.Removed == true : !frame.InteriorOffsets.ContainsKey(buffer))
                 {
                     buffersToRemove.Add(buffer);
                 }

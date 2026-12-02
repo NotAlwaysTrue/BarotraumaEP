@@ -377,6 +377,8 @@ namespace Barotrauma
 
         private void DynamicRenderAtlas(GraphicsDevice gd, IEnumerable<uint> characters)
         {
+            if (GameMain.IsExiting || gd?.IsDisposed == true) { return; }
+
             if (System.Threading.Thread.CurrentThread != GameMain.MainThread)
             {
                 CrossThread.RequestExecutionOnMainThread(() =>
