@@ -408,7 +408,8 @@ namespace Barotrauma
             UpdateWaterAndAir(deltaTime, null);
         }
 
-        internal bool CanUpdateInParallel => GetType() == typeof(Gap) && IsRoomToRoom == wasRoomToRoom;
+        // Disabled gaps skip UpdateFlow, so wasRoomToRoom is not kept current for them. They do no work in the batch.
+        internal bool CanUpdateInParallel => GetType() == typeof(Gap) && (IsDisabled || IsRoomToRoom == wasRoomToRoom);
 
         internal int UpdatesUntilExteriorFlood => (flowForce.LengthSquared() < 1.0f ? 8 : 4) - updateCount;
 
