@@ -4,7 +4,7 @@ using Barotrauma.Plugins;
 
 namespace Barotrauma
 {
-    internal sealed class HullGapUpdateBatch
+    internal sealed partial class HullGapUpdateBatch
     {
         // Most gap updates only advance a counter. Look for substantial recursive flooding
         // before paying for a graph traversal and a synchronous thread-pool dispatch.
@@ -52,20 +52,36 @@ namespace Barotrauma
             if (topology.Count != 0) { ClearTopology(); }
         }
 
+        // Implemented in HullGapUpdateBatch.Diagnostics.cs (DEBUG or EPPROBE builds only).
+        // Without an implementation the compiler removes the calls and their arguments.
+        partial void RecordHullDecision(HullGapBatchDecision decision, MapEntity blocker = null);
+        partial void RecordGapDecision(HullGapBatchDecision decision, MapEntity blocker = null);
+
         internal bool TryUpdateHulls(List<Hull> hulls, List<Gap> gaps, float deltaTime, Camera cam, bool checkWorkload = true)
         {
-            if (hulls.Count < (checkWorkload ? MinimumHulls : 2) || GetSimulationScope() is not { } work)
+            if (hulls.Count < (checkWorkload ? MinimumHulls : 2))
             {
+                RecordHullDecision(HullGapBatchDecision.TooFewEntities);
+                return false;
+            }
+            if (GetSimulationScope() is not { } work)
+            {
+                RecordHullDecision(HullGapBatchDecision.NoSimulationScope);
                 return false;
             }
 
-            if (!ModCompability.CanRunHullUpdatesInParallel()) { return false; }
+            if (!ModCompability.CanRunHullUpdatesInParallel())
+            {
+                RecordHullDecision(HullGapBatchDecision.BlockedByModPatches);
+                return false;
+            }
 
             if (checkWorkload)
             {
                 if (hullRetryFrames > 0 && cachedHullCount == hulls.Count && topology.Count == hulls.Count + gaps.Count)
                 {
                     hullRetryFrames--;
+                    RecordHullDecision(HullGapBatchDecision.WaitingToRecheck);
                     return false;
                 }
                 hullRetryFrames = 0;
@@ -76,16 +92,28 @@ namespace Barotrauma
                     totalSamples += hull?.ActiveWaveSamples ?? 0;
                     if (totalSamples >= MinimumHullWaveSamples) { break; }
                 }
-                if (totalSamples < MinimumHullWaveSamples) { return false; }
+                if (totalSamples < MinimumHullWaveSamples)
+                {
+                    RecordHullDecision(HullGapBatchDecision.TooFewWaveSamples);
+                    return false;
+                }
             }
 
             foreach (Hull hull in hulls)
             {
                 // Fire and flora can read or change other hulls between water updates.
-                if (hull == null || !hull.CanBatchWaterUpdate) { return false; }
+                if (hull == null || !hull.CanBatchWaterUpdate)
+                {
+                    RecordHullDecision(HullGapBatchDecision.HullNotBatchable, hull);
+                    return false;
+                }
             }
 
-            if (!MatchesTopology(hulls, gaps) && !RebuildTopology(hulls, gaps)) { return false; }
+            if (!MatchesTopology(hulls, gaps) && !RebuildTopology(hulls, gaps))
+            {
+                RecordHullDecision(HullGapBatchDecision.UnsupportedTopology);
+                return false;
+            }
             idleFrames = 0;
             hullJobs ??= CreateHullJobs(hulls);
             int substantialJobs = 0;
@@ -106,6 +134,7 @@ namespace Barotrauma
                 // A connected layout usually persists for many ticks. Serial processing is
                 // safe while waiting to see whether topology or wave workload has changed.
                 if (checkWorkload) { hullRetryFrames = HullRetryDelay - 1; }
+                RecordHullDecision(HullGapBatchDecision.TooFewJobs);
                 return false;
             }
 
@@ -122,6 +151,7 @@ namespace Barotrauma
                     hull.UpdateWater(deltaTime);
                 }
             });
+            RecordHullDecision(HullGapBatchDecision.Parallel);
             return true;
         }
 
@@ -150,10 +180,15 @@ namespace Barotrauma
             IReadOnlyList<int> orderedIndices = null, bool checkWorkload = true)
         {
             int minimumCount = checkWorkload ? MinimumGaps : 2;
-            if (topology.Count == 0 && gaps.Count < minimumCount) { return false; }
+            if (topology.Count == 0 && gaps.Count < minimumCount)
+            {
+                RecordGapDecision(HullGapBatchDecision.TooFewEntities);
+                return false;
+            }
 
             if (GetSimulationScope() is not { } work)
             {
+                RecordGapDecision(HullGapBatchDecision.NoSimulationScope);
                 return false;
             }
 
@@ -162,9 +197,17 @@ namespace Barotrauma
             {
                 ClearTopology();
             }
-            if (gaps.Count < minimumCount) { return false; }
+            if (gaps.Count < minimumCount)
+            {
+                RecordGapDecision(HullGapBatchDecision.TooFewEntities);
+                return false;
+            }
 
-            if (!ModCompability.CanRunGapUpdatesInParallel()) { return false; }
+            if (!ModCompability.CanRunGapUpdatesInParallel())
+            {
+                RecordGapDecision(HullGapBatchDecision.BlockedByModPatches);
+                return false;
+            }
 
             try
             {
@@ -177,19 +220,41 @@ namespace Barotrauma
                             pendingFloods.Add(index);
                         }
                     }
-                    if (pendingFloods.Count < MinimumFloodSources) { return false; }
+                    if (pendingFloods.Count < MinimumFloodSources)
+                    {
+                        RecordGapDecision(HullGapBatchDecision.TooFewFloodSources);
+                        return false;
+                    }
                 }
 
                 foreach (Gap gap in gaps)
                 {
-                    if (gap == null || !gap.CanUpdateInParallel) { return false; }
+                    if (gap == null || !gap.CanUpdateInParallel)
+                    {
+                        RecordGapDecision(HullGapBatchDecision.GapNotParallelSafe, gap);
+                        return false;
+                    }
                 }
-                if (!MatchesTopology(hulls, gaps) && !RebuildTopology(hulls, gaps)) { return false; }
+                if (!MatchesTopology(hulls, gaps) && !RebuildTopology(hulls, gaps))
+                {
+                    RecordGapDecision(HullGapBatchDecision.UnsupportedTopology);
+                    return false;
+                }
 
                 idleFrames = 0;
-                if (groupCount < 2 || (checkWorkload && !HasEnoughWork(hulls.Count))) { return false; }
+                if (groupCount < 2)
+                {
+                    RecordGapDecision(HullGapBatchDecision.TooFewGroups);
+                    return false;
+                }
+                if (checkWorkload && !HasEnoughWork(hulls.Count))
+                {
+                    RecordGapDecision(HullGapBatchDecision.NotEnoughFloodWork);
+                    return false;
+                }
 
                 UpdateGroups(work, hulls.Count, gaps, orderedIndices, deltaTime);
+                RecordGapDecision(HullGapBatchDecision.Parallel);
                 return true;
             }
             finally
