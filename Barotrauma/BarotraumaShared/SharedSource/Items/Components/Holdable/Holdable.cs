@@ -60,11 +60,6 @@ namespace Barotrauma.Items.Components
         /// </summary>
         public Structure AttachTargetStructure { get; private set; }
 
-       /// <summary>
-       /// Has the item been deattached at some point during the round?
-       /// </summary>
-        public bool DeattachedDuringRound { get; private set; }
-
         /// <summary>
         /// The item's original physics body (if one exists). When the item is attached to a wall, it's <see cref="Item.body"/> gets set to null,
         /// and we use this field to keep track of the original body.
@@ -1139,7 +1134,6 @@ namespace Barotrauma.Items.Components
                 Holdable holdable = spawnedItem.GetComponent<Holdable>();
                 if (holdable != null)
                 {
-                    holdable.DeattachedDuringRound = true;
                     if (AllowInGameSpriteDepthEditing)
                     {
                         holdable.item.SpriteDepth = item.SpriteDepth;
@@ -1333,7 +1327,6 @@ namespace Barotrauma.Items.Components
 
             if (wasAttached)
             {
-                DeattachedDuringRound = true;
                 OnDeattached?.Invoke();
             }
         }
@@ -1820,16 +1813,23 @@ namespace Barotrauma.Items.Components
         public override void OnItemLoaded()
         {
             if (item.Submarine != null && item.Submarine.Loading) { return; }
-            OnMapLoaded();
+            //not a map load: the item was spawned or cloned, the constructor (or clone) has already determined whether it should be attached
+            RefreshAttachedState(isMapLoad: false);
             item.SetActiveSprite();
         }
 
         public override void OnMapLoaded()
         {
+            RefreshAttachedState(isMapLoad: true);
+        }
+
+        private void RefreshAttachedState(bool isMapLoad)
+        {
             if (!attachable) { return; }
             
             //the Holdable component didn't get loaded from an instance of the item, just the prefab xml = a mod or update must've made the item movable/detachable
-            if (!loadedFromInstance)
+            //only relevant when loading a map, freshly spawned items also have no instance data but should not be attached by default (unless placed in the sub editor, handled in the constructor)
+            if (isMapLoad && !loadedFromInstance)
             {
                 if (attachedByDefault)
                 {
