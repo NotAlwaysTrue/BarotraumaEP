@@ -8,9 +8,9 @@ using System.Threading.Tasks;
 namespace Barotrauma;
 
 // Own only threads created by EP. The CLR pool remains available for async I/O and other tasks.
-internal sealed class CoreWorkers : IDisposable
+internal sealed partial class CoreWorkers : IDisposable
 {
-    private sealed class Lane(PhysicalCore core)
+    private sealed partial class Lane(PhysicalCore core)
     {
         internal readonly PhysicalCore Core = core;
         internal int Dedicated;
@@ -18,6 +18,11 @@ internal sealed class CoreWorkers : IDisposable
         private Batch? pending;
         private Thread? thread;
         private bool stopping;
+
+        // Implemented in CoreWorkers.Diagnostics.cs (DEBUG or EPPROBE builds only).
+        // Without an implementation the compiler removes the calls.
+        partial void BatchStarting();
+        partial void BatchFinished();
 
         // Called under the allocator lock. Report an affinity failure before accepting a batch.
         internal void Start(CoreWorkers scheduler)
@@ -39,7 +44,9 @@ internal sealed class CoreWorkers : IDisposable
                     signal.Wait();
                     Batch? batch = Interlocked.Exchange(ref pending, null);
                     if (Volatile.Read(ref stopping)) { return; }
+                    BatchStarting();
                     batch?.Execute(workerContext);
+                    BatchFinished();
                 }
             })
             {
@@ -141,6 +148,7 @@ internal sealed class CoreWorkers : IDisposable
                 if (first >= end) { return; }
                 long last = Math.Min(first + chunk, end);
                 for (long i = first; i < last; i++) { action((int)i); }
+                CountIterations(last - first);
             }
         }
 
@@ -163,6 +171,7 @@ internal sealed class CoreWorkers : IDisposable
     }
 
     [ThreadStatic] private static bool onComputeWorker;
+    static partial void CountIterations(long count);
     internal static bool IsComputeWorker => onComputeWorker;
     private readonly object gate = new();
     private readonly Lane[] lanes;
