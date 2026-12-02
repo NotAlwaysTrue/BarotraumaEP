@@ -73,27 +73,28 @@ namespace Barotrauma
             //calculate the "center of mass" of the swarm and the distance to the closest character in the swarm
             float closestDistSqr = float.MaxValue;
             Vector2 center = Vector2.Zero;
-            AICharacter closest = null;
+            Vector2 ownPosition = ai.Character.SimPosition;
+            Vector2 closestPosition = default;
             foreach (AICharacter member in Members)
             {
-                center += member.SimPosition;
+                Vector2 position = member.SimPosition;
+                center += position;
                 if (member == ai.Character) { continue; }
-                float distSqr = Vector2.DistanceSquared(member.SimPosition, ai.Character.SimPosition);
+                float distSqr = Vector2.DistanceSquared(position, ownPosition);
                 if (distSqr < closestDistSqr)
                 {
                     closestDistSqr = distSqr;
-                    closest = member;
+                    closestPosition = position;
                 }
             }
+            if (closestDistSqr == float.MaxValue) { return; }
             center /= Members.Count;
-
-            if (closest == null) { return; }
 
             //steer away from the closest if too close
             float closestDist = (float)Math.Sqrt(closestDistSqr);
             if (closestDist < minDistFromClosest)
             {
-                Vector2 diff = closest.SimPosition - ai.SimPosition;
+                Vector2 diff = closestPosition - ownPosition;
                 if (diff.LengthSquared() < 0.0001f)
                 {
                     diff = Vector2.UnitX;
@@ -101,10 +102,14 @@ namespace Barotrauma
                 ai.SteeringManager.SteeringManual(deltaTime, -diff);
             }
             //steer closer to the center of mass if too far
-            else if (Vector2.DistanceSquared(center, ai.SimPosition) > maxDistFromCenter * maxDistFromCenter)
+            else
             {
-                float distFromCenter = Vector2.Distance(center, ai.SimPosition);
-                ai.SteeringManager.SteeringSeek(center, (distFromCenter - maxDistFromCenter) / 10.0f);
+                float centerDistSqr = Vector2.DistanceSquared(center, ownPosition);
+                if (centerDistSqr > maxDistFromCenter * maxDistFromCenter)
+                {
+                    float distFromCenter = MathF.Sqrt(centerDistSqr);
+                    ai.SteeringManager.SteeringSeek(center, (distFromCenter - maxDistFromCenter) / 10.0f);
+                }
             }
 
             //keep the characters moving in roughly the same direction
