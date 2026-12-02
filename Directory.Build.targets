@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    EPProbe=true defines EPPROBE in every project of this repository: the read-only diagnostics hooks
+    (code under #if DEBUG || EPPROBE) in an optimized Release build. Debug builds have them anyway.
+    For testing with EPProbe; never for shipped builds.
+    Set it as an environment variable ($env:EPProbe = 'true'), not with -p:. The build runs nested
+    dotnet builds (BuildDLC.props rebuilds the game project for the DLC) that do not get -p: properties
+    and would overwrite the output without the hooks.
+  -->
+  <PropertyGroup Condition="'$(EPProbe)' == 'true'">
+    <DefineConstants>$(DefineConstants);EPPROBE</DefineConstants>
+  </PropertyGroup>
+</Project>
