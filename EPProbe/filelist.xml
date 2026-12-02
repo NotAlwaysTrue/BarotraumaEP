@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<contentpackage name="EPProbe" corepackage="false" modversion="0.1.0" gameversion="1.15.33.2">
+  <PluginInfo file="%ModDir%/PluginInfo.xml" />
+</contentpackage>
