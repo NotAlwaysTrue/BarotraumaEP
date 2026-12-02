@@ -3334,8 +3334,7 @@ namespace Barotrauma
             bool prioritizeOutpost = false;
             if (Level.IsLoadedOutpost)
             {
-                int hostilesInOutpostCount = 0;
-                int hostilesInSubmarineCount = 0;
+                // Any hostile on a player submarine takes precedence over the entire outpost.
                 foreach (var potentialEnemy in Character.CharacterList)
                 {
                     if (Character == potentialEnemy) { continue; }
@@ -3343,15 +3342,15 @@ namespace Barotrauma
                     {
                         if (potentialEnemy.Submarine is { Info.IsOutpost: true })
                         {
-                            hostilesInOutpostCount++;
+                            prioritizeOutpost = true;
                         }
                         else if (potentialEnemy.Submarine is { Info.IsPlayer: true })
                         {
-                            hostilesInSubmarineCount++;
+                            prioritizeOutpost = false;
+                            break;
                         }
                     }
                 }
-                prioritizeOutpost = hostilesInSubmarineCount == 0 && hostilesInOutpostCount > 0;
             }
 
             foreach (AITarget aiTarget in AITarget.List)
@@ -3378,7 +3377,7 @@ namespace Barotrauma
                 {
                     if (aiTarget.Entity.Submarine?.Info is { IsPlayer: true }) { continue; }
                 }
-                var targetingTags = GetTargetingTags(aiTarget);
+                IEnumerable<Identifier> targetingTags = null;
 
                 #region Filter out targets by entity type, based on contextual information.
                 Door door = null;
@@ -3441,6 +3440,7 @@ namespace Barotrauma
                                 continue;
                             }
                         }
+                        targetingTags = GetTargetingTags(aiTarget);
                         if (door == null && targetingFromOutsideToInside)
                         {
                             if (item.Submarine?.Info is { IsRuin: true })
@@ -3512,6 +3512,7 @@ namespace Barotrauma
                 #endregion
 
                 #region Choose valid targeting params.
+                targetingTags ??= GetTargetingTags(aiTarget);
                 if (targetingTags.None()) { continue; }
                 CharacterParams.TargetParams matchingTargetParams = null;
                 foreach (var targetParams in GetTargetParams(targetingTags))
