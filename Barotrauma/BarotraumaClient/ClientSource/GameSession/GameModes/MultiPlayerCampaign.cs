@@ -191,7 +191,7 @@ namespace Barotrauma
         public override void Start()
         {
             base.Start();
-            CoroutineManager.StartCoroutine(DoInitialCameraTransition(), "MultiplayerCampaign.DoInitialCameraTransition");
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, DoInitialCameraTransition(), "MultiplayerCampaign.DoInitialCameraTransition");
         }
 
         protected override void LoadInitialLevel()
@@ -467,7 +467,7 @@ namespace Barotrauma
             else
             {
                 IsFirstRound = false;
-                CoroutineManager.StartCoroutine(DoLevelTransition(), "LevelTransition");
+                CoroutineManager.StartCoroutine(CoroutineThread.Main, DoLevelTransition(), "LevelTransition");
             }
         }
 

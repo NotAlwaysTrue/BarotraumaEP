@@ -1752,11 +1752,11 @@ namespace Barotrauma
             {
                 if (args.Length > 0 && int.TryParse(args[0], out int amount)) 
                 {
-                    CoroutineManager.StartCoroutine(TestMaps(amount: amount));
+                    CoroutineManager.StartCoroutine(CoroutineThread.Main, TestMaps(amount: amount));
                 }
                 else
                 {
-                    CoroutineManager.StartCoroutine(TestMaps());
+                    CoroutineManager.StartCoroutine(CoroutineThread.Main, TestMaps());
                 }
             },
             null));
@@ -1768,7 +1768,7 @@ namespace Barotrauma
                     ThrowError("Please provide the seed of the map to test.");
                     return;
                 }
-                CoroutineManager.StartCoroutine(TestMaps(fixedSeed: args[0], amount: 1));
+                CoroutineManager.StartCoroutine(CoroutineThread.Main, TestMaps(fixedSeed: args[0], amount: 1));
             },
             null));
 
@@ -1776,11 +1776,11 @@ namespace Barotrauma
             {
                 if (args.Length > 0 && int.TryParse(args[0], out int amount))
                 {
-                    CoroutineManager.StartCoroutine(TestLevels(amount: amount));
+                    CoroutineManager.StartCoroutine(CoroutineThread.Main, TestLevels(amount: amount));
                 }
                 else
                 {
-                    CoroutineManager.StartCoroutine(TestLevels());
+                    CoroutineManager.StartCoroutine(CoroutineThread.Main, TestLevels());
                 }
             },
             null));
@@ -1792,7 +1792,7 @@ namespace Barotrauma
                     ThrowError("Please provide the seed of the level to test.");
                     return;
                 }
-                CoroutineManager.StartCoroutine(TestLevels(fixedSeed: args[0], amount: 1));
+                CoroutineManager.StartCoroutine(CoroutineThread.Main, TestLevels(fixedSeed: args[0], amount: 1));
             },
             null));
 
@@ -3918,7 +3918,7 @@ namespace Barotrauma
 #if CLIENT
             if (createMessageBox)
             {
-                CoroutineManager.StartCoroutine(CreateMessageBox(error));
+                CoroutineManager.StartCoroutine(CoroutineThread.Main, CreateMessageBox(error));
             }
             else
             {

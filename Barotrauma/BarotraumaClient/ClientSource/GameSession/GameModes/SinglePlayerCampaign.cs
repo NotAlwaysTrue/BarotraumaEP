@@ -238,7 +238,7 @@ namespace Barotrauma
             GameMain.GameSession.StartRound(level, mirrorLevel: mirror);
             GameMain.GameScreen.Select();
 
-            CoroutineManager.StartCoroutine(DoInitialCameraTransition(), "SinglePlayerCampaign.DoInitialCameraTransition");
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, DoInitialCameraTransition(), "SinglePlayerCampaign.DoInitialCameraTransition");
 
             yield return CoroutineStatus.Success;
         }

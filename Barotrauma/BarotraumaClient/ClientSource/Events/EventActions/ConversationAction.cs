@@ -334,7 +334,7 @@ namespace Barotrauma
                 if (isClosingOption)
                 {
                     //close with a brief delay so the user has time to see which option some other client chose
-                    CoroutineManager.Invoke(lastMessageBox.Close, delay: 2.0f);
+                    CoroutineManager.Invoke(CoroutineThread.Main, lastMessageBox.Close, delay: 2.0f);
                 }
             }
         }

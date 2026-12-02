@@ -125,7 +125,7 @@ namespace Barotrauma
                     yield return new WaitForSeconds(0.1f, ignorePause: true);
                 }
             }
-            var selfQueryCoroutine = CoroutineManager.StartCoroutine(dequeueCoroutine(),
+            var selfQueryCoroutine = CoroutineManager.StartCoroutine(CoroutineThread.Main, dequeueCoroutine(),
                 $"{nameof(SteamDedicatedServerProvider)}.{nameof(RetrieveServers)}.{nameof(dequeueCoroutine)}");
             queryCoroutine = selfQueryCoroutine;
             

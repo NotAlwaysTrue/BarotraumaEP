@@ -443,7 +443,7 @@ namespace Barotrauma
                     {                        
                         if (selectedSubmarine == null)
                         {
-                            CoroutineManager.StartCoroutine(SelectOwnSubmarineWithDelay(subToDisplay, display));
+                            CoroutineManager.StartCoroutine(CoroutineThread.Main, SelectOwnSubmarineWithDelay(subToDisplay, display));
                         }
                         else
                         {

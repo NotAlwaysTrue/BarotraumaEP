@@ -93,6 +93,8 @@ namespace Barotrauma.Networking
         private RoundInitStatus roundInitStatus = RoundInitStatus.NotStarted;
 
         public bool RoundStarting => roundInitStatus == RoundInitStatus.Starting || roundInitStatus == RoundInitStatus.WaitingForStartGameFinalize;
+        internal bool CanRunIndependentWorld => connected && GameStarted &&
+            roundInitStatus == RoundInitStatus.Started && !EntityEventManager.MidRoundSyncing;
 
         private readonly List<Client> otherClients;
 
@@ -331,7 +333,7 @@ namespace Barotrauma.Networking
             ClientPeer = CreateNetPeer();
             ClientPeer.Start();
 
-            CoroutineManager.StartCoroutine(WaitForStartingInfo(), "WaitForStartingInfo");
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, WaitForStartingInfo(), "WaitForStartingInfo");
         }
 
         public static void SetLobbyPublic(bool isPublic)
@@ -513,10 +515,13 @@ namespace Barotrauma.Networking
 
                     if (myCharacter is { } speakingCharacter)
                     {
-                        var messageType = !VoipCapture.Instance.ForceLocal && ChatMessage.CanUseRadio(speakingCharacter, out _) ? ChatMessageType.Radio : ChatMessageType.Default;
-                        //same check as in VoipServer: do not show speech bubble if the character is unable to speak for whatever reason (dead, unconscious, or some affliction)
-                        if (speakingCharacter.SpeechImpediment < 100.0f)
+                        bool useRadio = !VoipCapture.Instance.ForceLocal;
+                        if (!GameMain.TryQueueGameplayCommand(ShowSpeakingBubble)) { ShowSpeakingBubble(); }
+
+                        void ShowSpeakingBubble()
                         {
+                            if (speakingCharacter.Removed || speakingCharacter.SpeechImpediment >= 100.0f) { return; }
+                            var messageType = useRadio && ChatMessage.CanUseRadio(speakingCharacter, out _) ? ChatMessageType.Radio : ChatMessageType.Default;
                             speakingCharacter.ShowTextlessSpeechBubble(1.25f, ChatMessage.MessageColor[(int)messageType]);
                         }
                     }
@@ -529,6 +534,8 @@ namespace Barotrauma.Networking
 
             try
             {
+                if (AwaitingWorldOwnership) { GameMain.TryProcessGameplayHandoff(ProcessWorldHandoff); }
+
                 //wait until the round has been initialized before processing pending messages
                 if (roundInitStatus != RoundInitStatus.WaitingForStartGameFinalize)
                 {
@@ -544,20 +551,7 @@ namespace Barotrauma.Networking
             }
             catch (Exception e)
             {
-                string errorMsg = "Error while reading a message from server. ";
-                if (GameMain.Client == null) { errorMsg += "Client disposed."; }
-                AppendExceptionInfo(ref errorMsg, out Entity causingEntity, e);
-
-                string targetSite = e.TargetSite?.ToString() ?? "unknown";
-                GameAnalyticsManager.AddErrorEventOnce("GameClient.Update:CheckServerMessagesException" + targetSite, GameAnalyticsManager.ErrorSeverity.Error, errorMsg);
-                DebugConsole.ThrowError(errorMsg, contentPackage: causingEntity?.ContentPackage);
-                new GUIMessageBox(TextManager.Get("Error"), TextManager.GetWithVariables("MessageReadError", ("[message]", e.Message), ("[targetsite]", targetSite)))
-                {
-                    DisplayInLoadingScreens = true
-                };
-                Quit();
-                GUI.DisableHUD = false;
-                GameMain.ServerListScreen.Select();
+                HandleServerMessageError(e);
                 return;
             }
 
@@ -569,9 +563,13 @@ namespace Barotrauma.Networking
             {
                 EndVoteTickBox.Visible = ServerSettings.AllowEndVoting && HasSpawned;
 
-                RespawnManager?.Update(deltaTime);
+                if (RespawnManager is { } respawnManager &&
+                    !GameMain.TryQueueGameplayCommand(() => respawnManager.Update(deltaTime)))
+                {
+                    respawnManager.Update(deltaTime);
+                }
 
-                if (updateTimer <= DateTime.Now)
+                if (!AwaitingWorldOwnership && updateTimer <= DateTime.Now)
                 {
                     SendIngameUpdate();
                 }
@@ -618,11 +616,95 @@ namespace Barotrauma.Networking
         /// </summary>
         private readonly List<IReadMessage> pendingIncomingMessages = new List<IReadMessage>();
         private readonly List<IReadMessage> incomingMessagesToProcess = new List<IReadMessage>();
+        private readonly Queue<IReadMessage> worldHandoffMessages = new Queue<IReadMessage>();
+        internal bool AwaitingWorldOwnership => worldHandoffMessages.Count != 0;
 
         private CoroutineHandle startGameCoroutine;
         private bool requestNewRoundStart;
 
+        private void HandleServerMessageError(Exception error)
+        {
+            GameMain.StopGameplaySimulation();
+            string errorMsg = "Error while reading a message from server. ";
+            if (GameMain.Client == null) { errorMsg += "Client disposed."; }
+            AppendExceptionInfo(ref errorMsg, out Entity causingEntity, error);
+            string targetSite = error.TargetSite?.ToString() ?? "unknown";
+            GameAnalyticsManager.AddErrorEventOnce("GameClient.Update:CheckServerMessagesException" + targetSite, GameAnalyticsManager.ErrorSeverity.Error, errorMsg);
+            DebugConsole.ThrowError(errorMsg, contentPackage: causingEntity?.ContentPackage);
+            new GUIMessageBox(TextManager.Get("Error"), TextManager.GetWithVariables("MessageReadError", ("[message]", error.Message), ("[targetsite]", targetSite)))
+            {
+                DisplayInLoadingScreens = true
+            };
+            Quit();
+            GUI.DisableHUD = false;
+            GameMain.ServerListScreen.Select();
+        }
+
         private void ReadDataMessage(IReadMessage inc)
+        {
+            if (AwaitingWorldOwnership || (GameMain.HasGameplaySimulation && RequiresWorldOwnership(inc)))
+            {
+                worldHandoffMessages.Enqueue(inc);
+                GameMain.TryProcessGameplayHandoff(ProcessWorldHandoff);
+                return;
+            }
+            ProcessDataMessage(inc);
+        }
+
+        private void ProcessWorldHandoff()
+        {
+            while (worldHandoffMessages.TryDequeue(out var message)) { ProcessDataMessage(message); }
+        }
+
+        private static bool RequiresWorldOwnership(IReadMessage message)
+        {
+            var header = (ServerPacketHeader)message.PeekByte();
+            if (header is ServerPacketHeader.PING_REQUEST or ServerPacketHeader.CLIENT_PINGS
+                or ServerPacketHeader.VOICE or ServerPacketHeader.VOICE_AMPLITUDE_DEBUG)
+            {
+                return false;
+            }
+            if (header != ServerPacketHeader.UPDATE_INGAME) { return true; }
+
+            // The network callback owns the packet cursor until the entire packet
+            // can be delivered. Legacy handlers that touch the UI and world run
+            // together at a step boundary with the original segment order.
+            int start = message.BitPosition;
+            try
+            {
+                message.ReadByte(); // packet header
+                message.ReadSingle(); // sending time
+                message.ReadSingle(); // round time remaining
+                bool needsWorld = false;
+                SegmentTableReader<ServerNetSegment>.Read(message, (segment, payload) =>
+                {
+                    needsWorld = segment switch
+                    {
+                        ServerNetSegment.EntityPosition => false,
+                        ServerNetSegment.EntityEvent => ClientEntityEventManager.RequiresMainThread(payload),
+                        ServerNetSegment.SyncIds => ReadCampaignUpdateFlag(payload),
+                        _ => true
+                    };
+                    return needsWorld
+                        ? SegmentTableReader<ServerNetSegment>.BreakSegmentReading.Yes
+                        : SegmentTableReader<ServerNetSegment>.BreakSegmentReading.No;
+                });
+                return needsWorld;
+            }
+            finally
+            {
+                message.BitPosition = start;
+            }
+
+            static bool ReadCampaignUpdateFlag(IReadMessage payload)
+            {
+                payload.ReadUInt16(); // last chat acknowledgement
+                payload.ReadUInt16(); // last entity event acknowledgement
+                return payload.ReadBoolean();
+            }
+        }
+
+        private void ProcessDataMessage(IReadMessage inc)
         {
             NetStats.RegisterReceivedPacket(inc);
             ServerPacketHeader header = (ServerPacketHeader)inc.ReadByte();
@@ -782,7 +864,7 @@ namespace Barotrauma.Networking
 
                     if (readyToStart && !CoroutineManager.IsCoroutineRunning("WaitForStartRound"))
                     {
-                        CoroutineManager.StartCoroutine(NetLobbyScreen.WaitForStartRound(startButton: null), "WaitForStartRound");
+                        CoroutineManager.StartCoroutine(CoroutineThread.Main, NetLobbyScreen.WaitForStartRound(startButton: null), "WaitForStartRound");
                     }
                     break;
                 case ServerPacketHeader.WARN_STARTGAME:
@@ -818,7 +900,7 @@ namespace Barotrauma.Networking
                             {
                                 //start without a loading screen if playing a campaign round
                                 DebugConsole.Log($"Starting {nameof(StartGame)} coroutine...");
-                                startGameCoroutine = CoroutineManager.StartCoroutine(StartGame(inc));
+                                startGameCoroutine = CoroutineManager.StartCoroutine(CoroutineThread.Main, StartGame(inc));
                             }
                             else
                             {
@@ -889,7 +971,7 @@ namespace Barotrauma.Networking
                     }
 
                     roundInitStatus = RoundInitStatus.Interrupted;
-                    CoroutineManager.StartCoroutine(EndGame(endMessage, transitionType, traitorResults, forceElapsedWorldSteps == -1 ? null : forceElapsedWorldSteps), "EndGame");
+                    CoroutineManager.StartCoroutine(CoroutineThread.Main, EndGame(endMessage, transitionType, traitorResults, forceElapsedWorldSteps == -1 ? null : forceElapsedWorldSteps), "EndGame");
                     GUI.SetSavingIndicatorState(save);
                     break;
                 case ServerPacketHeader.CAMPAIGN_SETUP_INFO:
@@ -1098,6 +1180,8 @@ namespace Barotrauma.Networking
         /// </summary>
         private void OnClientPeerDisconnect(PeerDisconnectPacket disconnectPacket)
         {
+            worldHandoffMessages.Clear();
+            GameMain.StopGameplaySimulation();
             bool wasConnected = connected;
             connected = false;
             connectCancelled = true;
@@ -1216,7 +1300,7 @@ namespace Barotrauma.Networking
             queueBox.Buttons[1].OnClicked += (btn, userdata) =>
             {
                 CloseReconnectBox();
-                CoroutineManager.StartCoroutine(WaitInServerQueue(), "WaitInServerQueue");
+                CoroutineManager.StartCoroutine(CoroutineThread.Main, WaitInServerQueue(), "WaitInServerQueue");
                 return true;
             };
         }
@@ -1852,7 +1936,7 @@ namespace Barotrauma.Networking
                 if (roundInitStatus != RoundInitStatus.Interrupted)
                 {
                     DebugConsole.ThrowError(roundInitStatus.ToString());
-                    CoroutineManager.StartCoroutine(EndGame(""));
+                    CoroutineManager.StartCoroutine(CoroutineThread.Main, EndGame(""));
                     startGameCoroutine = null;
                     yield return CoroutineStatus.Failure;
                 }
@@ -2382,11 +2466,13 @@ namespace Barotrauma.Networking
             });
         }
 
-        readonly List<IServerSerializable> debugEntityList = new List<IServerSerializable>();
         private void ReadIngameUpdate(IReadMessage inc)
         {
-            debugEntityList.Clear();
-            
+            var debugEntityList = new List<IServerSerializable>();
+            var packet = inc;
+            ReadOnlyMessage copiedPacket = null;
+            List<(ServerNetSegment Segment, IReadMessage Message)> worldSegments = null;
+            ushort? entityEventAck = null;
             float sendingTime = inc.ReadSingle() - 0.0f;//TODO: reimplement inc.SenderConnection.RemoteTimeOffset;
 
             EndRoundTimeRemaining = inc.ReadSingle();
@@ -2398,7 +2484,16 @@ namespace Barotrauma.Networking
                 {
                     case ServerNetSegment.SyncIds:
                         lastSentChatMsgID = inc.ReadUInt16();
-                        LastSentEntityEventID = inc.ReadUInt16();
+                        ushort ack = inc.ReadUInt16();
+                        if (GameMain.HasGameplaySimulation)
+                        {
+                            FlushWorldSegments();
+                            entityEventAck = ack;
+                        }
+                        else
+                        {
+                            LastSentEntityEventID = ack;
+                        }
 
                         bool campaignUpdated = inc.ReadBoolean();
                         inc.ReadPadBits();
@@ -2414,7 +2509,14 @@ namespace Barotrauma.Networking
                     case ServerNetSegment.EntityPosition:
                     case ServerNetSegment.EntityEvent:
                     case ServerNetSegment.EntityEventInitial:
-                        return ReadIngameWorldSegment(segment, inc, sendingTime);
+                        if (!GameMain.HasGameplaySimulation)
+                        {
+                            return ReadIngameWorldSegment(segment, inc, sendingTime, debugEntityList);
+                        }
+                        copiedPacket ??= new ReadOnlyMessage(packet.Buffer, false, 0, packet.LengthBytes, packet.Sender);
+                        worldSegments ??= new List<(ServerNetSegment, IReadMessage)>();
+                        worldSegments.Add((segment, SegmentTableReader<ServerNetSegment>.CopySegmentBounds(inc, copiedPacket)));
+                        break;
                     case ServerNetSegment.ClientList:
                         ReadClientList(inc);
                         break;
@@ -2472,10 +2574,45 @@ namespace Barotrauma.Networking
                     (prevSegments.Any() ? $" Previous segments: {string.Join(", ", prevSegments)}" : ""),
                     ex);
             });
+
+            FlushWorldSegments();
+
+            void FlushWorldSegments()
+            {
+                var segments = worldSegments;
+                var ack = entityEventAck;
+                worldSegments = null;
+                entityEventAck = null;
+                if (segments == null && !ack.HasValue) { return; }
+                if (!GameMain.TryQueueGameplayCommand(Apply)) { Apply(); }
+
+                void Apply()
+                {
+                    try
+                    {
+                        if (ack.HasValue) { LastSentEntityEventID = ack.Value; }
+                        if (segments == null) { return; }
+                        var entities = new List<IServerSerializable>();
+                        foreach (var (segment, message) in segments)
+                        {
+                            message.BitPosition = 0;
+                            if (ReadIngameWorldSegment(segment, message, sendingTime, entities)
+                                == SegmentTableReader<ServerNetSegment>.BreakSegmentReading.Yes) { break; }
+                        }
+                    }
+                    catch (Exception error) when (ThreadManager.IsClientSimulationThread)
+                    {
+                        ThreadManager.Instance.TryPostToMainThread(() =>
+                        {
+                            if (connected && ReferenceEquals(GameMain.Client, this)) { HandleServerMessageError(error); }
+                        });
+                    }
+                }
+            }
         }
 
         private SegmentTableReader<ServerNetSegment>.BreakSegmentReading ReadIngameWorldSegment(
-            ServerNetSegment segment, IReadMessage inc, float sendingTime)
+            ServerNetSegment segment, IReadMessage inc, float sendingTime, List<IServerSerializable> debugEntityList)
         {
             switch (segment)
             {
@@ -2597,6 +2734,26 @@ namespace Barotrauma.Networking
 
         private void SendIngameUpdate()
         {
+            var connection = ClientPeer?.ServerConnection;
+            if (connection == null) { return; }
+
+            ushort chatAck = ChatMessage.LastID;
+            ushort clientListAck = LastClientListUpdateID;
+            bool discardedCampaignCharacter = GameMain.NetLobbyScreen.CampaignCharacterDiscarded;
+            chatMsgQueue.RemoveAll(cMsg => !NetIdUtils.IdMoreRecent(cMsg.NetStateID, lastSentChatMsgID));
+            var chatMessages = chatMsgQueue.Take(ChatMessage.MaxMessagesPerPacket).ToArray();
+            if (!GameMain.TryQueueGameplayCommand(Send)) { Send(); }
+
+            void Send()
+            {
+                var message = WriteIngameUpdate(connection, chatAck, clientListAck, discardedCampaignCharacter, chatMessages);
+                SendOnClientThread(connection, message, DeliveryMethod.Unreliable, requireActiveRound: true);
+            }
+        }
+
+        private IWriteMessage WriteIngameUpdate(NetworkConnection connection, ushort chatAck, ushort clientListAck,
+            bool discardedCampaignCharacter, IReadOnlyList<ChatMessage> chatMessages)
+        {
             IWriteMessage outmsg = new WriteOnlyMessage();
             outmsg.WriteByte((byte)ClientPacketHeader.UPDATE_INGAME);
             outmsg.WriteBoolean(EntityEventManager.MidRoundSyncingDone);
@@ -2606,9 +2763,9 @@ namespace Barotrauma.Networking
             {
                 segmentTable.StartNewSegment(ClientNetSegment.SyncIds);
                 //outmsg.Write(GameMain.NetLobbyScreen.LastUpdateID);
-                outmsg.WriteUInt16(ChatMessage.LastID);
+                outmsg.WriteUInt16(chatAck);
                 outmsg.WriteUInt16(SpoofEntityManagerReceivedId ? (ushort)1 : EntityEventManager.LastReceivedID);
-                outmsg.WriteUInt16(LastClientListUpdateID);
+                outmsg.WriteUInt16(clientListAck);
 
                 if (!(GameMain.GameSession?.GameMode is MultiPlayerCampaign campaign) || campaign.LastSaveID == 0)
                 {
@@ -2623,24 +2780,23 @@ namespace Barotrauma.Networking
                         outmsg.WriteUInt16(campaign.GetLastUpdateIdForFlag(flag));
                     }
 
-                    outmsg.WriteBoolean(GameMain.NetLobbyScreen.CampaignCharacterDiscarded);
+                    outmsg.WriteBoolean(discardedCampaignCharacter);
                 }
 
                 Character.Controlled?.ClientWriteInput(segmentTable, outmsg);
                 GameMain.GameScreen.Cam?.ClientWrite(segmentTable, outmsg);
 
-                EntityEventManager.Write(segmentTable, outmsg, ClientPeer?.ServerConnection);
+                EntityEventManager.Write(segmentTable, outmsg, connection);
 
-                chatMsgQueue.RemoveAll(cMsg => !NetIdUtils.IdMoreRecent(cMsg.NetStateID, lastSentChatMsgID));
-                for (int i = 0; i < chatMsgQueue.Count && i < ChatMessage.MaxMessagesPerPacket; i++)
+                foreach (var chatMessage in chatMessages)
                 {
-                    if (outmsg.LengthBytes + chatMsgQueue[i].EstimateLengthBytesClient() > MsgConstants.MTU - 5)
+                    if (outmsg.LengthBytes + chatMessage.EstimateLengthBytesClient() > MsgConstants.MTU - 5)
                     {
                         //not enough room in this packet
                         break;
                     }
 
-                    chatMsgQueue[i].ClientWrite(segmentTable, outmsg);
+                    chatMessage.ClientWrite(segmentTable, outmsg);
                 }
             }
 
@@ -2649,7 +2805,27 @@ namespace Barotrauma.Networking
                 DebugConsole.ThrowError($"Maximum packet size exceeded ({outmsg.LengthBytes} > {MsgConstants.MTU})");
             }
 
-            ClientPeer.Send(outmsg, DeliveryMethod.Unreliable);
+            return outmsg;
+        }
+
+        private void SendOnClientThread(NetworkConnection connection, IWriteMessage message, DeliveryMethod method,
+            bool requireActiveRound = false)
+        {
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                ThreadManager.Instance.TryPostToMainThread(Send);
+            }
+            else
+            {
+                Send();
+            }
+
+            void Send()
+            {
+                if (!connected || !ReferenceEquals(GameMain.Client, this) ||
+                    (requireActiveRound && (!GameStarted || Screen.Selected != GameMain.GameScreen))) { return; }
+                if (ClientPeer is { } peer && ReferenceEquals(peer.ServerConnection, connection)) { peer.Send(message, method); }
+            }
         }
 
         public void SendChatMessage(ChatMessage msg)
@@ -2946,7 +3122,9 @@ namespace Barotrauma.Networking
             {
                 throw new InvalidCastException($"Entity is not {nameof(IClientSerializable)}");
             }
-            EntityEventManager.CreateEvent(clientSerializable, extraData, requireControlledCharacter, pluginContentPackageHash);
+            if (!GameMain.TryQueueGameplayCommand(Create)) { Create(); }
+
+            void Create() => EntityEventManager.CreateEvent(clientSerializable, extraData, requireControlledCharacter, pluginContentPackageHash);
         }
 
         public bool HasPermission(ClientPermissions permission)
@@ -2975,6 +3153,8 @@ namespace Barotrauma.Networking
 
         public void Quit()
         {
+            worldHandoffMessages.Clear();
+            GameMain.StopGameplaySimulation();
             ClientPeer?.Close(PeerDisconnectPacket.WithReason(DisconnectReason.Disconnected));
             
             GUIMessageBox.MessageBoxes.RemoveAll(c => c?.UserData is RoundSummary);
@@ -3093,23 +3273,31 @@ namespace Barotrauma.Networking
         public override void AddChatMessage(ChatMessage message)
         {
             if (string.IsNullOrEmpty(message.Text)) { return; }
-            if (message.SenderCharacter is { IsDead: false } sender)
+            if (!GameMain.TryQueueGameplayCommand(ShowSpeechBubble)) { ShowSpeechBubble(); }
+            if (ThreadManager.IsClientSimulationThread)
             {
-                if (message.Text.IsNullOrEmpty())
-                {
-                    sender.ShowTextlessSpeechBubble(2.0f, message.Color);
-                }
-                else
+                ThreadManager.Instance.TryPostToMainThread(AddToChat);
+            }
+            else
+            {
+                AddToChat();
+            }
+
+            void ShowSpeechBubble()
+            {
+                if (message.SenderCharacter is { Removed: false, IsDead: false } sender)
                 {
                     sender.ShowSpeechBubble(message.Color, message.Text);
-                    if (!sender.IsBot)
-                    {
-                        sender.TextChatVolume = 1f;
-                    }
+                    if (!sender.IsBot) { sender.TextChatVolume = 1f; }
                 }
             }
-            GameMain.NetLobbyScreen.NewChatMessage(message);
-            chatBox.AddMessage(message);
+
+            void AddToChat()
+            {
+                if (!ReferenceEquals(GameMain.Client, this)) { return; }
+                GameMain.NetLobbyScreen.NewChatMessage(message);
+                chatBox.AddMessage(message);
+            }
         }
 
         public override void KickPlayer(string kickedName, string reason)
@@ -3792,7 +3980,7 @@ namespace Barotrauma.Networking
                     OnClicked = (btn, userdata) =>
                     {
                         chatBox.InputBox.Text = $"{client.Name}; ";
-                        CoroutineManager.StartCoroutine(selectCoroutine());
+                        CoroutineManager.StartCoroutine(CoroutineThread.Main, selectCoroutine());
                         return false;
                     }
                 };
@@ -3939,7 +4127,10 @@ namespace Barotrauma.Networking
                     }
                     break;
             }
-            ClientPeer.Send(outMsg, DeliveryMethod.Reliable);
+            if (ClientPeer?.ServerConnection is { } connection)
+            {
+                SendOnClientThread(connection, outMsg, DeliveryMethod.Reliable);
+            }
 
             WriteEventErrorData(error, expectedId, eventId, entityId);
         }

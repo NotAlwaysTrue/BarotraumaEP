@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using System;
@@ -65,7 +65,7 @@ namespace Barotrauma
                     OnStateChangedProjSpecific();
                     if (Phase == MissionPhase.AllItemsDestroyed)
                     {
-                        CoroutineManager.InvokeWorld(() =>
+                        CoroutineManager.Invoke(CoroutineThread.Simulation, () =>
                         {
                             if (boss != null && !boss.Removed)
                             {

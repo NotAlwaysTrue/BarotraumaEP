@@ -754,7 +754,7 @@ namespace Barotrauma
             {
                 if (newHull != null)
                 {
-                    CoroutineManager.Invoke(() =>
+                    CoroutineManager.Invoke(CoroutineThread.Simulation, () =>
                     {
                         if (character != null && !character.Removed)
                         {

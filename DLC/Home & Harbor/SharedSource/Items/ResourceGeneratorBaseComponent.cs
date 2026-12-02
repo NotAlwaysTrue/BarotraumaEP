@@ -159,7 +159,7 @@ namespace HomeAndHarbor
 
 #if SERVER
             // Make sure the clients know about the state of the resource generator
-            CoroutineManager.Invoke(() =>
+            CoroutineManager.Invoke(CoroutineThread.Simulation, () =>
             {
                 if (item.FullyInitialized && !item.Removed)
                 {

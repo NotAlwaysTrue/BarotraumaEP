@@ -182,7 +182,7 @@ namespace Barotrauma
                 {
                     if (Screen.Selected is { IsEditor: true })
                     {
-                        CoroutineManager.Invoke(() =>
+                        CoroutineManager.Invoke(CoroutineThread.Simulation, () =>
                         {
                             Item newItem = new Item(itemPrefab, Vector2.Zero, submarine: null);
                             if (slot == InvSlotType.None)

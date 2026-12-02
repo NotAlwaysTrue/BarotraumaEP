@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using System;
 using System.Collections.Generic;
@@ -50,6 +50,7 @@ namespace Barotrauma.Tutorials
         private readonly EventPrefab eventPrefab;
 
         private CoroutineHandle tutorialCoroutine;
+        private CoroutineHandle deadCoroutine;
         private CoroutineHandle completedCoroutine;
 
         private Character character;
@@ -160,7 +161,7 @@ namespace Barotrauma.Tutorials
                 }
             }
 
-            tutorialCoroutine = CoroutineManager.StartCoroutine(UpdateState());
+            tutorialCoroutine = CoroutineManager.StartCoroutine(CoroutineThread.Simulation, UpdateState());
 
             GameMain.GameSession.CrewManager.AllowCharacterSwitch = TutorialPrefab.AllowCharacterSwitch;
             GameMain.GameSession.CrewManager.AutoHideCrewList();
@@ -207,7 +208,10 @@ namespace Barotrauma.Tutorials
                 }
                 if (character.IsDead)
                 {
-                    CoroutineManager.StartCoroutine(Dead());
+                    if (!CoroutineManager.IsCoroutineRunning(deadCoroutine))
+                    {
+                        deadCoroutine = CoroutineManager.StartCoroutine(CoroutineThread.Main, Dead());
+                    }
                 }
                 else if (Character.Controlled == null)
                 {
@@ -231,7 +235,10 @@ namespace Barotrauma.Tutorials
         private IEnumerable<CoroutineStatus> Dead()
         {
             GUI.PreventPauseMenuToggle = true;
-            Character.Controlled = character = null;
+            while (!GameMain.TryProcessGameplayHandoff(() => Character.Controlled = character = null))
+            {
+                yield return CoroutineStatus.Running;
+            }
             Stop();
 
             GameAnalyticsManager.AddDesignEvent("Tutorial:Died");
@@ -283,15 +290,17 @@ namespace Barotrauma.Tutorials
         public void Complete()
         {
             GameAnalyticsManager.AddDesignEvent($"Tutorial:{Identifier}:Completed");
-            completedCoroutine = CoroutineManager.StartCoroutine(TutorialCompleted());
+            completedCoroutine = CoroutineManager.StartCoroutine(CoroutineThread.Main, TutorialCompleted());
 
             IEnumerable<CoroutineStatus> TutorialCompleted()
             {
                 while (GUI.PauseMenuOpen) { yield return CoroutineStatus.Running; }
 
                 GUI.PreventPauseMenuToggle = true;
-                Character.Controlled.ClearInputs();
-                Character.Controlled = null;
+                while (!GameMain.TryProcessGameplayHandoff(ClearCharacterControl))
+                {
+                    yield return CoroutineStatus.Running;
+                }
                 GameAnalyticsManager.AddDesignEvent("Tutorial:Completed");
 
                 yield return new WaitForSeconds(WaitBeforeFade);
@@ -346,6 +355,12 @@ namespace Barotrauma.Tutorials
 
                 Stop();
                 onEnd();
+            }
+
+            static void ClearCharacterControl()
+            {
+                Character.Controlled?.ClearInputs();
+                Character.Controlled = null;
             }
         }
 

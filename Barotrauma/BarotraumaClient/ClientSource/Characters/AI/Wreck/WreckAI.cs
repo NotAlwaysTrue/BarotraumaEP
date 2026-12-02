@@ -14,7 +14,7 @@ namespace Barotrauma
             {
                 CoroutineManager.StopCoroutines(fadeOutRoutine);
             }
-            fadeOutRoutine = CoroutineManager.StartCoroutine(FadeOutColors(Config.DeadEntityColorFadeOutTime));
+            fadeOutRoutine = CoroutineManager.StartCoroutine(CoroutineThread.Simulation, FadeOutColors(Config.DeadEntityColorFadeOutTime));
         }
 
         private IEnumerable<CoroutineStatus> FadeOutColors(float time)

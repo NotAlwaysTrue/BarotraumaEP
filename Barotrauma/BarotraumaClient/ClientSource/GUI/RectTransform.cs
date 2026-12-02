@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Xna.Framework;
@@ -771,11 +771,11 @@ namespace Barotrauma
         public void MoveOverTime(Point targetPos, float duration, Action onDoneMoving = null)
         {
             animTargetPos = targetPos;
-            CoroutineManager.StartCoroutine(DoMoveAnimation(targetPos, duration, onDoneMoving));
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, DoMoveAnimation(targetPos, duration, onDoneMoving));
         }
         public void ScaleOverTime(Point targetSize, float duration)
         {
-            CoroutineManager.StartCoroutine(DoScaleAnimation(targetSize, duration));
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, DoScaleAnimation(targetSize, duration));
         }
 
         private IEnumerable<CoroutineStatus> DoMoveAnimation(Point targetPos, float duration, Action onDoneMoving = null)

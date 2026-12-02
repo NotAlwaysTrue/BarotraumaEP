@@ -3475,7 +3475,7 @@ namespace Barotrauma
                 if (!duplicateFound)
                 {
                     delayedSignals.Add((signal, connection));
-                    CoroutineManager.StartCoroutine(DelaySignal(signal, connection));
+                    CoroutineManager.StartCoroutine(CoroutineThread.Simulation, DelaySignal(signal, connection));
                 }
             }
             else
@@ -4123,7 +4123,7 @@ namespace Barotrauma
 
             ChatMessageType messageType = sayInRadio ? ChatMessageType.Radio : ChatMessageType.Default;
 
-            CoroutineManager.Invoke(() =>
+            CoroutineManager.Invoke(CoroutineThread.Main, () =>
             {
 #if SERVER
                 GameMain.NetworkMember.CreateEntityEvent(this, new SayMessageEventData(messageToSay.Value, sayInRadio, ignoredClient));
@@ -4456,7 +4456,7 @@ namespace Barotrauma
                 {
                     CoroutineManager.StopCoroutines(logPropertyChangeCoroutine);
                 }
-                logPropertyChangeCoroutine = CoroutineManager.Invoke(() =>
+                logPropertyChangeCoroutine = CoroutineManager.Invoke(CoroutineThread.Simulation, () =>
                 {
                     var logMessageType = HasTag(Barotrauma.Tags.LogicItem) ? ServerLog.MessageType.Wiring : ServerLog.MessageType.ItemInteraction;
                     GameServer.Log($"{GameServer.CharacterLogName(sender.Character)} set the value \"{property.Name}\" of the item \"{Name}\" to \"{logValue}\".", logMessageType);

@@ -379,7 +379,7 @@ namespace Barotrauma.Items.Components
             //make sure the clients know about the states of the checkboxes and text fields
             if (customInterfaceElementList.Any())
             {
-                CoroutineManager.Invoke(() =>
+                CoroutineManager.Invoke(CoroutineThread.Simulation, () =>
                 {
                     if (item.FullyInitialized && !item.Removed) { item.CreateServerEvent(this); }
                 }, delay: 0.1f);

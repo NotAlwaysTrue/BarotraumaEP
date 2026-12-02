@@ -4835,7 +4835,7 @@ namespace Barotrauma
                 messageType = ChatMessageType.Radio;
             }
 
-            CoroutineManager.Invoke(() =>
+            CoroutineManager.Invoke(CoroutineThread.Main, () =>
             {
 #if SERVER
                 GameMain.Server?.SendChatMessage(messageToSay.Value, messageType, senderClient: null, this, ignoreClient: ignoredClient);

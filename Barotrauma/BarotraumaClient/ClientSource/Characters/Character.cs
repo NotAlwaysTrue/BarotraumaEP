@@ -74,10 +74,19 @@ namespace Barotrauma
                     }
                 }
                 controlled = value;
-                if (controlled != null)
+                if (value != null)
                 {
-                    controlled.Enabled = true;
-                    controlled.AnimController.Frozen = false;
+                    if (!GameMain.TryQueueGameplayCommand(EnableControlledCharacter))
+                    {
+                        EnableControlledCharacter();
+                    }
+                }
+
+                void EnableControlledCharacter()
+                {
+                    if (controlled != value || value.Removed) { return; }
+                    value.Enabled = true;
+                    value.AnimController.Frozen = false;
                 }
             }
         }

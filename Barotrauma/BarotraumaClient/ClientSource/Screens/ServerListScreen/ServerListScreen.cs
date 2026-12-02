@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.IO;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
@@ -1195,7 +1195,7 @@ namespace Barotrauma
             };
             
             // Focus on and select all the text, for easier input/deletion (after the dialog is shown, apparently it takes a moment)
-            CoroutineManager.Invoke(() =>
+            CoroutineManager.Invoke(CoroutineThread.Main, () =>
             {
                 endpointBox.Select(ignoreSelectSound: true);
             }, 0.1f);

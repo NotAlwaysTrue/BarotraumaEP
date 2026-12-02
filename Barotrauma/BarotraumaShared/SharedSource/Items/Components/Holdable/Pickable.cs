@@ -1,4 +1,4 @@
-﻿using Barotrauma.Abilities;
+using Barotrauma.Abilities;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using System;
@@ -134,7 +134,7 @@ namespace Barotrauma.Items.Components
                     activePicker = picker;
                     item.CreateServerEvent(this);
 #endif
-                    pickingCoroutine = CoroutineManager.StartCoroutine(WaitForPick(picker, abilityPickingTime.Value));
+                    pickingCoroutine = CoroutineManager.StartCoroutine(CoroutineThread.Simulation, WaitForPick(picker, abilityPickingTime.Value));
                 }
                 return false;
             }

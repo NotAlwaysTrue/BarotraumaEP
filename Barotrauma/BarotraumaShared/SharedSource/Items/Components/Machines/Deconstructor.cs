@@ -483,7 +483,7 @@ namespace Barotrauma.Items.Components
                 if (type == ActionType.OnDeconstructed)
                 {
                     // This needs to run next frame because the status effect might enqueue items to be spawned next frame
-                    CoroutineManager.Invoke(() =>
+                    CoroutineManager.Invoke(CoroutineThread.Simulation, () =>
                     {
                         if (character.Removed) { return; }
 

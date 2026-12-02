@@ -1,4 +1,4 @@
-﻿using Barotrauma.Items.Components;
+using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -148,7 +148,7 @@ namespace Barotrauma
                         int amount = Rand.Range(monsterCountRange.X, monsterCountRange.Y + 1);
                         for (int i = 0; i < amount; i++)
                         {
-                            CoroutineManager.InvokeWorld(() =>
+                            CoroutineManager.Invoke(CoroutineThread.Simulation, () =>
                             {
                                 //round ended before the coroutine finished
                                 if (GameMain.GameSession == null || Level.Loaded == null) { return; }

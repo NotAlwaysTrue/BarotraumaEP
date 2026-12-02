@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using System.Collections.Generic;
 using System.Xml.Linq;
@@ -61,7 +61,7 @@ namespace Barotrauma.Items.Components
             sendStateTimer = 0.1f;
             if (sendStateCoroutine == null)
             {
-                sendStateCoroutine = CoroutineManager.StartCoroutine(SendStateAfterDelay());
+                sendStateCoroutine = CoroutineManager.StartCoroutine(CoroutineThread.Simulation, SendStateAfterDelay());
             }
         }
 

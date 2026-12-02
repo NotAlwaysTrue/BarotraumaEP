@@ -96,7 +96,7 @@ namespace Barotrauma
             this.fadeOutDuration = fadeOutDuration;
             currentHighlightColor = color;
             HighlightTimer = 1.0f;
-            highlightCoroutine = CoroutineManager.StartCoroutine(UpdateBorderHighlight());
+            highlightCoroutine = CoroutineManager.StartCoroutine(CoroutineThread.Main, UpdateBorderHighlight());
         }
 
         private float currentHighlightState, fadeInDuration, fadeOutDuration;
@@ -136,7 +136,7 @@ namespace Barotrauma
             newSlot.fadeInDuration = fadeInDuration;
             newSlot.fadeOutDuration = fadeOutDuration;
             newSlot.currentHighlightColor = currentHighlightColor;
-            newSlot.highlightCoroutine = CoroutineManager.StartCoroutine(newSlot.UpdateBorderHighlight());
+            newSlot.highlightCoroutine = CoroutineManager.StartCoroutine(CoroutineThread.Main, newSlot.UpdateBorderHighlight());
         }
     }
 
@@ -2237,7 +2237,7 @@ namespace Barotrauma
             if (syncItemsDelay > 0.0f || GameMain.Client.MidRoundSyncing || NetIdUtils.IdMoreRecent(lastEventID, GameMain.Client.EntityEventManager.LastReceivedID))
             {
                 if (syncItemsCoroutine != null) CoroutineManager.StopCoroutines(syncItemsCoroutine);
-                syncItemsCoroutine = CoroutineManager.StartCoroutine(SyncItemsAfterDelay(lastEventID));
+                syncItemsCoroutine = CoroutineManager.StartCoroutine(CoroutineThread.Simulation, SyncItemsAfterDelay(lastEventID));
             }
             else
             {

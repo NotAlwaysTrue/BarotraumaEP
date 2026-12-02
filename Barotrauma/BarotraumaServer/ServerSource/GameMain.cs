@@ -367,7 +367,7 @@ namespace Barotrauma
                     }
                     SteamManager.Update((float)Timing.Step);
                     TaskPool.Update();
-                    CoroutineManager.Update(paused: false, (float)Timing.Step);
+                    CoroutineManager.UpdateMainThread(paused: false, (float)Timing.Step);
 
                     foreach (var hook in PluginData.GetHooks<PluginOnPostUpdateDelegate>())
                     {
@@ -459,7 +459,7 @@ namespace Barotrauma
 
         public CoroutineHandle ShowLoading(IEnumerable<CoroutineStatus> loader, bool waitKeyHit = true)
         {
-            return CoroutineManager.StartCoroutine(loader);
+            return CoroutineManager.StartCoroutine(CoroutineThread.Main, loader);
         }
 
         public void Exit()

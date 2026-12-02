@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using FarseerPhysics;
@@ -624,7 +624,7 @@ namespace Barotrauma
         {
             if (crewList.Content.GetChildByUserData(killedCharacter) is GUIComponent characterComponent)
             {
-                CoroutineManager.StartCoroutine(KillCharacterAnim(characterComponent));
+                CoroutineManager.StartCoroutine(CoroutineThread.Main, KillCharacterAnim(characterComponent));
             }
             RemoveCharacter(killedCharacter, resetCrewListIndex: resetCrewListIndex);
         }
