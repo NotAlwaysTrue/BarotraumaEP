@@ -58,6 +58,13 @@ namespace Barotrauma
 
         private readonly Queue<Impact> impactQueue = new Queue<Impact>();
 
+        // Keep world-list order for floating-point sums and avoid retaining removed hulls or vessels.
+        private readonly List<int> buoyancyHullIndices = new();
+        private readonly List<ulong> buoyancyGroup = new();
+        private uint buoyancyMembershipRevision;
+        private int cachedWorldHullCount = -1;
+        private List<Hull>.Enumerator buoyancyHullListStamp;
+
         private float forceUpwardsTimer;
         private const float ForceUpwardsDelay = 30.0f;
 
@@ -537,6 +544,34 @@ namespace Barotrauma
             }
         }
 
+        private bool BuoyancyHullsAreCurrent()
+        {
+            if (cachedWorldHullCount != Hull.HullList.Count || buoyancyMembershipRevision != Hull.BuoyancyMembershipRevision) { return false; }
+
+            // A plugin can replace or reorder hulls in the public list without changing its count.
+            var stamp = buoyancyHullListStamp;
+            try
+            {
+                stamp.MoveNext();
+                return true;
+            }
+            catch (InvalidOperationException) { return false; }
+        }
+
+        private void RebuildBuoyancyHulls(IEnumerable<Submarine> connectedSubs)
+        {
+            buoyancyGroup.Clear();
+            foreach (Submarine sub in connectedSubs) { buoyancyGroup.Add(sub.CreationIndex); }
+            buoyancyHullIndices.Clear();
+            for (int i = 0; i < Hull.HullList.Count; i++)
+            {
+                if (Hull.HullList[i].Submarine is { } owner && connectedSubs.Contains(owner)) { buoyancyHullIndices.Add(i); }
+            }
+            cachedWorldHullCount = Hull.HullList.Count;
+            buoyancyMembershipRevision = Hull.BuoyancyMembershipRevision;
+            buoyancyHullListStamp = Hull.HullList.GetEnumerator();
+        }
+
         private Vector2 CalculateBuoyancy()
         {
             if (Submarine.LockY) { return Vector2.Zero; }
@@ -548,10 +583,24 @@ namespace Barotrauma
             var connectedSubs = submarine.GetConnectedSubs();
             float waterVolume = 0.0f;
             float volume = 0.0f;
-            float totalMass = connectedSubs.Sum(s => s.SubBody.Body.Mass);
-            foreach (Hull hull in Hull.HullList)
+            double massSum = 0.0;
+            int groupIndex = 0;
+            bool sameGroup = true;
+            foreach (Submarine sub in connectedSubs)
             {
-                if (hull.Submarine == null || !connectedSubs.Contains(hull.Submarine)) { continue; }
+                massSum += sub.SubBody.Body.Mass;
+                sameGroup &= groupIndex < buoyancyGroup.Count && buoyancyGroup[groupIndex] == sub.CreationIndex;
+                groupIndex++;
+            }
+            float totalMass = (float)massSum;
+            if (!sameGroup || groupIndex != buoyancyGroup.Count || !BuoyancyHullsAreCurrent())
+            {
+                RebuildBuoyancyHulls(connectedSubs);
+            }
+
+            foreach (int i in buoyancyHullIndices)
+            {
+                Hull hull = Hull.HullList[i];
                 if (hull.Submarine.PhysicsBody is not { BodyType: BodyType.Dynamic }) { continue; }
                 waterVolume += hull.WaterVolume;
                 volume += hull.Volume;                            

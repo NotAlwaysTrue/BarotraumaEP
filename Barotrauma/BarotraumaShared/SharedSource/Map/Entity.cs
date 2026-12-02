@@ -54,7 +54,16 @@ namespace Barotrauma
 
         public virtual Vector2 DrawPosition => Submarine == null ? Position : Submarine.DrawPosition + Position;
 
-        public Submarine Submarine { get; set; }
+        private Submarine submarine;
+        public Submarine Submarine
+        {
+            get => submarine;
+            set
+            {
+                if (this is Hull && submarine != value) { Hull.InvalidateBuoyancyMembership(); }
+                submarine = value;
+            }
+        }
 
         public AITarget AiTarget => aiTarget;
 
@@ -98,7 +107,7 @@ namespace Barotrauma
 
         public Entity(Submarine submarine, ushort id)
         {
-            this.Submarine = submarine;
+            this.submarine = submarine;
             spawnTime = Timing.TotalTime;
 
             if (dictionary.Count >= MaxEntityCount)
