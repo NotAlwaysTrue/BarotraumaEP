@@ -15,6 +15,7 @@ public sealed class WorldPositionIndex<T> where T : class, ISpatialEntity
     private readonly List<Sample> samples = new();
     // For small sets a direct scan avoids the cost of sorting and tree traversal.
     private const int LinearLimit = 12;
+    private bool useTree;
     private readonly IComparer<int> byX, byY;
     private int[] xOrder = Array.Empty<int>(), yOrder = Array.Empty<int>(), scratch = Array.Empty<int>(), nodes = Array.Empty<int>();
 
@@ -33,13 +34,13 @@ public sealed class WorldPositionIndex<T> where T : class, ISpatialEntity
     }
 
     /// <summary>Replaces the snapshot with the current world positions of these candidates.</summary>
-    public void Capture(IEnumerable<T> candidates)
+    public void Capture(IEnumerable<T> candidates, int expectedQueries = int.MaxValue)
     {
         Clear();
         try
         {
             foreach (T target in candidates) { Add(target.WorldPosition, target); }
-            Build();
+            Build(expectedQueries);
         }
         catch
         {
@@ -68,10 +69,13 @@ public sealed class WorldPositionIndex<T> where T : class, ISpatialEntity
     public void Clear() => samples.Clear();
     internal void Add(Vector2 position, T target) => samples.Add(new(position, target));
 
-    internal void Build()
+    internal void Build(int expectedQueries = int.MaxValue)
     {
         int count = samples.Count;
-        if (count <= LinearLimit) { return; }
+        // Sorting on two axes costs O(n log n). Short batches still benefit from
+        // reading each entity's world transform once, using a flat snapshot.
+        useTree = count > LinearLimit && expectedQueries >= 24 * System.Numerics.BitOperations.Log2((uint)count);
+        if (!useTree) { return; }
         if (nodes.Length < count)
         {
             int capacity = Math.Max(count, nodes.Length * 2);
@@ -123,9 +127,19 @@ public sealed class WorldPositionIndex<T> where T : class, ISpatialEntity
     {
         int winner = -1;
         float best = limit;
-        if (samples.Count <= LinearLimit)
+        if (!useTree)
         {
-            for (int i = 0; i < samples.Count; i++) { Consider(i); }
+            for (int i = 0; i < samples.Count; i++)
+            {
+                var sample = samples[i];
+                if (exclude != null && ReferenceEquals(sample.Target, exclude)) { continue; }
+                float distance = Vector2.DistanceSquared(position, sample.Position);
+                if (distance < best)
+                {
+                    best = distance;
+                    winner = i;
+                }
+            }
         }
         else
         {
@@ -168,7 +182,7 @@ public sealed class WorldPositionIndex<T> where T : class, ISpatialEntity
     public void FindWithin(Vector2 position, float radiusSquared, List<int> matches)
     {
         matches.Clear();
-        if (samples.Count <= LinearLimit)
+        if (!useTree)
         {
             for (int i = 0; i < samples.Count; i++) { Consider(i); }
         }

@@ -61,7 +61,7 @@ namespace Barotrauma
                         && !Plugins.PluginLoader.LoadedPlugins.Any())
                     {
                         targets = new();
-                        targets.Capture(candidates);
+                        targets.Capture(candidates, viewerCount - viewersChecked + 1);
                         matches = new();
                     }
                     else

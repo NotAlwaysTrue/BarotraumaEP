@@ -1847,7 +1847,7 @@ namespace Barotrauma
             {
                 // Connecting a branch adds links and intermediate points, never parent candidates.
                 parentPositions = new();
-                parentPositions.Capture(parentTunnel.WayPoints);
+                parentPositions.Capture(parentTunnel.WayPoints, tunnel.WayPoints.Count);
             }
             foreach (WayPoint wayPoint in tunnel.WayPoints)
             {
