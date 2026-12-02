@@ -112,6 +112,39 @@ namespace Barotrauma.Networking
 
         private UInt16? firstNewID;
 
+        internal static bool RequiresMainThread(IReadMessage message)
+        {
+            int start = message.BitPosition;
+            try
+            {
+                message.ReadPadBits();
+                message.ReadUInt16(); // first event ID
+                int count = message.ReadByte();
+                for (int i = 0; i < count; i++)
+                {
+                    ushort entityId = message.ReadUInt16();
+                    uint packageHash = message.ReadUInt32();
+                    uint payloadBytes = message.ReadVariableUInt32();
+                    // Spawning and respawn-shuttle resets can construct item HUDs. Plugin
+                    // handlers also retain their original main-thread entry point.
+                    if (entityId is Entity.EntitySpawnerID or Entity.RespawnManagerID || packageHash != VanillaEventHash)
+                    {
+                        return true;
+                    }
+                    if (payloadBytes > (message.LengthBits - message.BitPosition) / 8)
+                    {
+                        return true; // Let the regular reader diagnose malformed events.
+                    }
+                    message.BitPosition += (int)payloadBytes * 8;
+                }
+                return false;
+            }
+            finally
+            {
+                message.BitPosition = start;
+            }
+        }
+
         private readonly List<IServerSerializable> tempEntityList = new List<IServerSerializable>();
         /// <summary>
         /// Read the events from the message, ignoring ones we've already received. Returns false if reading the events fails.

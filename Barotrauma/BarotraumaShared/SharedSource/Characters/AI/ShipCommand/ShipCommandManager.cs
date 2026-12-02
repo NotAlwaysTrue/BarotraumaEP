@@ -699,7 +699,7 @@ namespace Barotrauma
                     //disable AI so the bot doesn't try to get out before launching
                     boarder.AIController.Enabled = false;
                     //1 sec delay to launching the pod to make it easier to see what's going on
-                    CoroutineManager.Invoke(() =>
+                    CoroutineManager.Invoke(CoroutineThread.Simulation, () =>
                     {
                         boarder.AIController.Enabled = true;
                         if (selectedLauncher.Item is not { Removed: false } || boarder is not { Removed: false }) { return; }

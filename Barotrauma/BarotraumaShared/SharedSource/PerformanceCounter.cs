@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -109,15 +109,18 @@ namespace Barotrauma
                 lastSecondMark = currentSecond;
             }
 
-            if (currentTime - lastMinuteMark >= 60 * 1000 &&
-                /* we don't need info of the FPS every minute, we can get a good sample size just by logging a small sample */
-                GameAnalyticsManager.ShouldLogRandomSample())
+            if (currentTime - lastMinuteMark >= 60 * 1000)
             {
-                //the FPS could be even higher than this on a high-end monitor, but let's restrict it to 144 to reduce the number of distinct event IDs
-                const int MaxFPS = 144;
                 AverageFramesPerSecondInPastMinute = averageFramesPerSecondBuffer.Average();
-                GameAnalyticsManager.AddDesignEvent($"FPS:{MathHelper.Clamp((int)AverageFramesPerSecondInPastMinute, 0, MaxFPS)}");
-                GameAnalyticsManager.AddDesignEvent($"FPSLowest:{MathHelper.Clamp((int)averageFramesPerSecondBuffer.Min(), 0, MaxFPS)}");
+
+                if (GameAnalyticsManager.ShouldLogRandomSample())
+                {
+                    // Cap telemetry values to limit the number of distinct event IDs.
+                    const int MaxFPS = 144;
+                    GameAnalyticsManager.AddDesignEvent($"FPS:{MathHelper.Clamp((int)AverageFramesPerSecondInPastMinute, 0, MaxFPS)}");
+                    GameAnalyticsManager.AddDesignEvent($"FPSLowest:{MathHelper.Clamp((int)averageFramesPerSecondBuffer.Min(), 0, MaxFPS)}");
+                }
+
                 averageFramesPerSecondBuffer.Clear();
                 lastMinuteMark = currentTime;
             }

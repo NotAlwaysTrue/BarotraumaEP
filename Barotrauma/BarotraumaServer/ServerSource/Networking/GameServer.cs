@@ -382,7 +382,7 @@ namespace Barotrauma.Networking
             foreach (Client otherClient in connectedClients)
             {
                 if (otherClient == newClient) { continue; }
-                CoroutineManager.StartCoroutine(SendClientPermissionsAfterClientListSynced(newClient, otherClient));
+                CoroutineManager.StartCoroutine(CoroutineThread.Main, SendClientPermissionsAfterClientListSynced(newClient, otherClient));
             }
 
             // Send current debug values to the new client
@@ -2689,12 +2689,12 @@ namespace Barotrauma.Networking
             if (applyPerks && CheckIfAnyPerksAreIncompatible(selectedSub, selectedEnemySub.Fallback(selectedSub), selectedMode, out var incompatiblePerks))
             {
                 isRoundStartWarningActive = true;
-                CoroutineManager.StartCoroutine(WarnAndDelayStartGame(incompatiblePerks, selectedSub, selectedEnemySub, selectedShuttle, selectedMode), nameof(WarnAndDelayStartGame));
+                CoroutineManager.StartCoroutine(CoroutineThread.Main, WarnAndDelayStartGame(incompatiblePerks, selectedSub, selectedEnemySub, selectedShuttle, selectedMode), nameof(WarnAndDelayStartGame));
                 return TryStartGameResult.Success;
             }
 
             initiatedStartGame = true;
-            startGameCoroutine = CoroutineManager.StartCoroutine(InitiateStartGame(selectedSub, selectedEnemySub, selectedShuttle, selectedMode), "InitiateStartGame");
+            startGameCoroutine = CoroutineManager.StartCoroutine(CoroutineThread.Main, InitiateStartGame(selectedSub, selectedEnemySub, selectedShuttle, selectedMode), "InitiateStartGame");
 
             return TryStartGameResult.Success;
         }
@@ -2790,7 +2790,7 @@ namespace Barotrauma.Networking
                 yield return CoroutineStatus.Running;
             }
 
-            CoroutineManager.StartCoroutine(InitiateStartGame(selectedSub, selectedEnemySub, selectedShuttle, selectedMode), "InitiateStartGame");
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, InitiateStartGame(selectedSub, selectedEnemySub, selectedShuttle, selectedMode), "InitiateStartGame");
             yield return CoroutineStatus.Success;
         }
 
@@ -4315,7 +4315,7 @@ namespace Barotrauma.Networking
 
             foreach (Client recipient in connectedClients)
             {
-                CoroutineManager.StartCoroutine(SendClientPermissionsAfterClientListSynced(recipient, client));
+                CoroutineManager.StartCoroutine(CoroutineThread.Main, SendClientPermissionsAfterClientListSynced(recipient, client));
             }
             ServerSettings.SaveClientPermissions();
         }

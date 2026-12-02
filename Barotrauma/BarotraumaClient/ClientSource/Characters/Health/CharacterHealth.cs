@@ -759,7 +759,7 @@ namespace Barotrauma
             prosthesesTickBox.Selected = isOpen;
             if (flashTickBox)
             {
-                CoroutineManager.Invoke(() => { prosthesesTickBox.Flash(GUIStyle.Green); }, delay: 0.5f);
+                CoroutineManager.Invoke(CoroutineThread.Main, () => { prosthesesTickBox.Flash(GUIStyle.Green); }, delay: 0.5f);
             }
             if (isOpen)
             {

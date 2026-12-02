@@ -623,7 +623,7 @@ namespace Barotrauma
 
         public void ScrollToEnd(float duration)
         {
-            CoroutineManager.StartCoroutine(ScrollCoroutine());
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, ScrollCoroutine());
 
             IEnumerable<CoroutineStatus> ScrollCoroutine()
             {

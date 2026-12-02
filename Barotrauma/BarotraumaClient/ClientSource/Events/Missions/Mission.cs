@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -174,7 +174,7 @@ namespace Barotrauma
                 message = ModifyMessage(message);
             }
 
-            CoroutineManager.StartCoroutine(ShowMessageBoxWhenRoundSummaryIsNotActive(header, message));
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, ShowMessageBoxWhenRoundSummaryIsNotActive(header, message));
         }
 
         private IEnumerable<CoroutineStatus> ShowMessageBoxWhenRoundSummaryIsNotActive(LocalizedString header, LocalizedString message)

@@ -182,7 +182,7 @@ namespace Barotrauma
         {
             if (repairable.ForceDeteriorationTimer > 0.0f && !character.IsTraitor)
             {
-                CoroutineManager.Invoke(() =>
+                CoroutineManager.Invoke(CoroutineThread.Main, () =>
                 {
                     if (!CanDisplayHints()) { return; }
                     DisplayHint($"repairingsabotageditem".ToIdentifier());
@@ -233,9 +233,9 @@ namespace Barotrauma
             Reset();
             TimeRoundStarted = GameMain.GameScreen.GameTime;
 
-            var initRoundHandle = CoroutineManager.StartCoroutine(InitRound(), "HintManager.InitRound");
+            var initRoundHandle = CoroutineManager.StartCoroutine(CoroutineThread.Main, InitRound(), "HintManager.InitRound");
             if (!CanDisplayHints(requireGameScreen: false, requireControllingCharacter: false)) { return; }
-            CoroutineManager.StartCoroutine(DisplayRoundStartedHints(initRoundHandle), "HintManager.DisplayRoundStartedHints");
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, DisplayRoundStartedHints(initRoundHandle), "HintManager.DisplayRoundStartedHints");
 
             static IEnumerable<CoroutineStatus> InitRound()
             {

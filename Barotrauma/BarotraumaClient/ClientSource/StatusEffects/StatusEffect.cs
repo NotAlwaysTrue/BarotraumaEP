@@ -236,7 +236,7 @@ namespace Barotrauma
                 if (playSoundAfterLoadedCoroutine != null) { return; }
                 if (selectedSound.Sound.Loading)
                 {
-                    playSoundAfterLoadedCoroutine = CoroutineManager.StartCoroutine(PlaySoundAfterLoaded(selectedSound));                    
+                    playSoundAfterLoadedCoroutine = CoroutineManager.StartCoroutine(CoroutineThread.Simulation, PlaySoundAfterLoaded(selectedSound));
                 }
                 else
                 {

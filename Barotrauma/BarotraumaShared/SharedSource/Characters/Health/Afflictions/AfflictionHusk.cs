@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using System.Xml.Linq;
 using System;
@@ -275,7 +275,7 @@ namespace Barotrauma
             }
 
             //create the AI husk in a coroutine to ensure that we don't modify the character list while enumerating it
-            CoroutineManager.StartWorldCoroutine(CreateAIHusk());
+            CoroutineManager.StartCoroutine(CoroutineThread.Simulation, CreateAIHusk());
         }
 
         private IEnumerable<CoroutineStatus> CreateAIHusk()

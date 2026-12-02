@@ -35,7 +35,7 @@ namespace Barotrauma
         {
             if (duration <= 0.0f) return;
 
-            CoroutineManager.StartCoroutine(UpdateColorFade(from, to, duration, ignorePausing));
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, UpdateColorFade(from, to, duration, ignorePausing));
         }
 
         private IEnumerable<CoroutineStatus> UpdateColorFade(Color from, Color to, float duration, bool ignorePausing = true)

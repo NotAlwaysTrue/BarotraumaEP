@@ -90,7 +90,7 @@ namespace Barotrauma
                 {
                     CoroutineManager.StopCoroutines(scrollCoroutine);
                 }
-                scrollCoroutine = CoroutineManager.StartCoroutine(ScrollCoroutine(component, duration));
+                scrollCoroutine = CoroutineManager.StartCoroutine(CoroutineThread.Main, ScrollCoroutine(component, duration));
             }
         }
 

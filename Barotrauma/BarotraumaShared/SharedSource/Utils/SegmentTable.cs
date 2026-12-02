@@ -136,15 +136,11 @@ readonly ref struct SegmentTableReader<T> where T : struct
     private class SegmentReadMsg : IReadMessage
     {
         private readonly IReadMessage underlyingMsg;
-        private readonly IReadOnlyList<Segment<T>> segments;
-        private readonly int segmentIndex;
         private readonly int offset;
         private readonly int lengthBits;
-        public SegmentReadMsg(IReadMessage underlyingMsg, IReadOnlyList<Segment<T>> segments, int segmentIndex, int offset, int lengthBits)
+        public SegmentReadMsg(IReadMessage underlyingMsg, int offset, int lengthBits)
         {
             this.underlyingMsg = underlyingMsg;
-            this.segments = segments;
-            this.segmentIndex = segmentIndex;
             this.offset = offset;
             this.lengthBits = lengthBits;
 
@@ -154,6 +150,10 @@ readonly ref struct SegmentTableReader<T> where T : struct
                     $"Segment table is corrupt, segment length is invalid: {offset} + {lengthBits} >= {underlyingMsg.LengthBits}");
             }
         }
+
+#if CLIENT
+        public IReadMessage CopyBounds(IReadMessage packet) => new SegmentReadMsg(packet, offset, lengthBits);
+#endif
 
         private void Check()
         {
@@ -247,6 +247,12 @@ readonly ref struct SegmentTableReader<T> where T : struct
     
     public IReadOnlyList<Segment<T>> Segments => segments;
 
+#if CLIENT
+    // The caller owns the copied packet and must position each bounded reader before use.
+    internal static IReadMessage CopySegmentBounds(IReadMessage segment, IReadMessage copiedPacket) =>
+        ((SegmentReadMsg)segment).CopyBounds(copiedPacket);
+#endif
+
     public enum BreakSegmentReading
     {
         No,
@@ -295,8 +301,6 @@ readonly ref struct SegmentTableReader<T> where T : struct
             {
                 if (segmentDataReader(segment.Identifier, new SegmentReadMsg(
                         msg,
-                        segments,
-                        i,
                         offset: segmentTable.PointerLocation + segment.Pointer,
                         lengthBits: (i < segmentTable.Segments.Count - 1 ? segments[i + 1].Pointer : tablePointer) -
                                     segment.Pointer))

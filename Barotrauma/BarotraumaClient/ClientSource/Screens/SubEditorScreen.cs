@@ -1652,7 +1652,7 @@ namespace Barotrauma
 
             if (GameSettings.CurrentConfig.EnableSubmarineAutoSave && enableAutoSave)
             {
-                CoroutineManager.StartCoroutine(AutoSaveCoroutine(), "SubEditorAutoSave");
+                CoroutineManager.StartCoroutine(CoroutineThread.Main, AutoSaveCoroutine(), "SubEditorAutoSave");
             }
 
             ImageManager.OnEditorSelected();
@@ -1738,7 +1738,7 @@ namespace Barotrauma
             if (Selected is SubEditorScreen)
             {
                 AutoSave();
-                CoroutineManager.StartCoroutine(AutoSaveCoroutine(), "SubEditorAutoSave");
+                CoroutineManager.StartCoroutine(CoroutineThread.Main, AutoSaveCoroutine(), "SubEditorAutoSave");
             }
             yield return CoroutineStatus.Success;
         }

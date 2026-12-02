@@ -2242,7 +2242,7 @@ namespace Barotrauma
                     {
                         //if a campaign is active, and we're not setting one up atm, start button continues the existing campaign
                         GameMain.Client.RequestStartRound(continueCampaign: GameMain.GameSession?.GameMode is CampaignMode && CampaignSetupFrame is not { Visible: true });
-                        CoroutineManager.StartCoroutine(WaitForStartRound(StartButton), "WaitForStartRound");
+                        CoroutineManager.StartCoroutine(CoroutineThread.Main, WaitForStartRound(StartButton), "WaitForStartRound");
                     }
                     return true;
                 }

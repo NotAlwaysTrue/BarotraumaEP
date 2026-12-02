@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -290,7 +290,7 @@ namespace Barotrauma.Networking
             // Using an extra local method here to reduce chance of error whenever we need to change this
             void performSend() => SendMsgInternal(headers, body);
 #if DEBUG
-            CoroutineManager.Invoke(() =>
+            CoroutineManager.Invoke(CoroutineThread.Main, () =>
                 {
                     if (GameMain.Client == null) { return; }
 

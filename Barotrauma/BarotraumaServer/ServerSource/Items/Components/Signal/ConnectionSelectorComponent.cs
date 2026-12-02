@@ -14,7 +14,7 @@ namespace Barotrauma.Items.Components
             sendStateTimer = 0.5f;
             if (sendStateCoroutine == null)
             {
-                sendStateCoroutine = CoroutineManager.StartCoroutine(SendStateAfterDelay());
+                sendStateCoroutine = CoroutineManager.StartCoroutine(CoroutineThread.Simulation, SendStateAfterDelay());
             }
         }
 
