@@ -88,6 +88,7 @@
     <PackageReference Include="HarmonyX" Version="2.16.0" />
     <PackageReference Include="RestSharp" Version="106.13.0" />
     <PackageReference Include="System.Collections.Immutable" Version="[9.0.0]" />
+    <PackageReference Include="System.Reflection.Metadata" Version="[9.0.0]" />
   </ItemGroup>
 
   <ItemGroup>
