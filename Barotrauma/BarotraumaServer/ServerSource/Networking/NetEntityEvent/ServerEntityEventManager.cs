@@ -50,6 +50,7 @@ namespace Barotrauma.Networking
         //list of unique events (i.e. !IsDuplicate) created during the round
         //used for syncing clients who join mid-round
         private readonly List<ServerEntityEvent> uniqueEvents;
+        private Dictionary<Entity, List<ServerEntityEvent>> uniqueEventsByEntity = new(ReferenceEqualityComparer.Instance);
 
         private UInt16 lastSentToAll;
         private UInt16 lastSentToAnyone;
@@ -63,7 +64,35 @@ namespace Barotrauma.Networking
 
         public List<ServerEntityEvent> UniqueEvents
         {
-            get { return uniqueEvents; }
+            get
+            {
+                // Plugins may retain and mutate this list. Once exposed, look up duplicates in the live list.
+                uniqueEventsByEntity = null;
+                return uniqueEvents;
+            }
+        }
+
+        internal IReadOnlyList<ServerEntityEvent> UniqueEventHistory => uniqueEvents;
+
+        internal bool HasUniqueEvents(Entity entity) => uniqueEventsByEntity?.ContainsKey(entity)
+            ?? uniqueEvents.Any(ev => ev.Entity == entity);
+
+        internal void RemoveUniqueEventsFor(Entity entity)
+        {
+            uniqueEvents.RemoveAll(ev => ev.Entity == entity);
+            uniqueEventsByEntity?.Remove(entity);
+        }
+
+        internal void TruncateUniqueEvents(int count)
+        {
+            for (int i = uniqueEvents.Count - 1; i >= count && uniqueEventsByEntity != null; i--)
+            {
+                Entity entity = uniqueEvents[i].Entity;
+                var bucket = uniqueEventsByEntity[entity];
+                bucket.RemoveAt(bucket.Count - 1);
+                if (bucket.Count == 0) { uniqueEventsByEntity.Remove(entity); }
+            }
+            uniqueEvents.RemoveRange(count, uniqueEvents.Count - count);
         }
 
         private class BufferedEvent
@@ -128,7 +157,7 @@ namespace Barotrauma.Networking
             var newEvent = new ServerEntityEvent(entity, id: (UInt16)(ID + 1), pluginContentPackageHash);
             if (extraData != null) newEvent.SetData(extraData);
 
-            bool inGameClientsPresent = server.ConnectedClients.Count(c => c.InGame) > 0;
+            bool inGameClientsPresent = server.ConnectedClients.Any(c => c.InGame);
 
             //remove old events that have been sent to all clients, they are redundant now
             //  keep at least one event in the list (lastSentToAll == e.ID) so we can use it to keep track of the latest ID
@@ -144,21 +173,28 @@ namespace Barotrauma.Networking
             {
                 //we already have an identical event that's waiting to be sent
                 // -> no need to add a new one
-                if (events[i].IsDuplicate(newEvent) && !events[i].Sent) return;
+                if (!events[i].Sent && events[i].IsDuplicate(newEvent)) return;
             }
 
             ID++;
 
             events.Add(newEvent);
 
-            if (!uniqueEvents.Any(e => e.IsDuplicate(newEvent)))
+            List<ServerEntityEvent> candidates = uniqueEvents;
+            if (uniqueEventsByEntity != null && !uniqueEventsByEntity.TryGetValue(newEvent.Entity, out candidates))
             {
-                //create a copy of the event and give it a new ID
-                var uniqueEvent = new ServerEntityEvent(entity, id: (UInt16)(uniqueEvents.Count + 1), pluginContentPackageHash);
-                uniqueEvent.SetData(extraData);
-
-                uniqueEvents.Add(uniqueEvent);
+                candidates = new List<ServerEntityEvent>();
+                uniqueEventsByEntity.Add(newEvent.Entity, candidates);
             }
+            foreach (var candidate in candidates)
+            {
+                if (candidate.IsDuplicate(newEvent)) { return; }
+            }
+
+            var uniqueEvent = new ServerEntityEvent(entity, id: (UInt16)(uniqueEvents.Count + 1), pluginContentPackageHash);
+            uniqueEvent.SetData(extraData);
+            uniqueEvents.Add(uniqueEvent);
+            if (uniqueEventsByEntity != null) { candidates.Add(uniqueEvent); }
         }
 
         /// <summary>
@@ -597,6 +633,7 @@ namespace Barotrauma.Networking
             lastSentToAll = 0;
 
             uniqueEvents.Clear();
+            uniqueEventsByEntity?.Clear();
 
             foreach (Client c in server.ConnectedClients)
             {
