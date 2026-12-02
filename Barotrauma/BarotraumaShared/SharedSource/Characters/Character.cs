@@ -2688,16 +2688,15 @@ namespace Barotrauma
                     {
                         if (attackTarget is Character targetCharacter)
                         {
-                            dist = ConvertUnits.ToDisplayUnits(Vector2.Distance(Submarine.LastPickedPosition, attackLimb.SimPosition));
+                            Vector2 attackPosition = attackLimb.SimPosition;
+                            float nearestSquared = Vector2.DistanceSquared(Submarine.LastPickedPosition, attackPosition);
                             foreach (Limb limb in targetCharacter.AnimController.Limbs)
                             {
                                 if (limb.IsSevered || limb.Removed) { continue; }
-                                float tempDist = ConvertUnits.ToDisplayUnits(Vector2.Distance(limb.SimPosition, attackLimb.SimPosition));
-                                if (tempDist < dist)
-                                {
-                                    dist = tempDist;
-                                }
+                                float distanceSquared = Vector2.DistanceSquared(limb.SimPosition, attackPosition);
+                                if (distanceSquared < nearestSquared) { nearestSquared = distanceSquared; }
                             }
+                            dist = ConvertUnits.ToDisplayUnits(MathF.Sqrt(nearestSquared));
                         }
                         attackLimb.UpdateAttack(deltaTime, attackPos, attackTarget, out AttackResult attackResult, dist);
                         if (!attackLimb.attack.IsRunning)
