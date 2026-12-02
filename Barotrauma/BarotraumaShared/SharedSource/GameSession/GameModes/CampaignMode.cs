@@ -653,6 +653,12 @@ namespace Barotrauma
 
         public void LoadNewLevel()
         {
+#if CLIENT
+            if (GameMain.DeferGameplayTransition(() =>
+            {
+                if (ReferenceEquals(GameMain.GameSession?.Campaign, this)) { LoadNewLevel(); }
+            })) { return; }
+#endif
             if (GameMain.NetworkMember != null && GameMain.NetworkMember.IsClient) 
             {
                 return;

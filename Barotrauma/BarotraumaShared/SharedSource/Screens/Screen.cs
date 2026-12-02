@@ -6,6 +6,9 @@
 
         public static void SelectNull()
         {
+#if CLIENT
+            GameMain.StopGameplaySimulation();
+#endif
             Selected = null;
         }
 

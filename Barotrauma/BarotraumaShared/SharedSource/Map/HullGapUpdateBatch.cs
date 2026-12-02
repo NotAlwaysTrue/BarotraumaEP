@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading;
 using Barotrauma.Plugins;
 
 namespace Barotrauma
@@ -144,10 +143,7 @@ namespace Barotrauma
 
         private static ThreadManager.WorkScope GetSimulationScope()
         {
-            return ThreadManager.Current is { } threads && Thread.CurrentThread == threads.MainThread &&
-                !threads.Process.Stopping.IsCancellationRequested && Environment.ProcessorCount >= 2
-                ? threads.Process
-                : null;
+            return ThreadManager.Current?.GetSimulationWorkScope();
         }
 
         internal bool TryUpdate(List<Hull> hulls, List<Gap> gaps, float deltaTime,

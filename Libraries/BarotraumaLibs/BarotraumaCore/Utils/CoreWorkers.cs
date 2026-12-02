@@ -165,8 +165,12 @@ internal sealed class CoreWorkers : IDisposable
     internal static bool IsComputeWorker => onComputeWorker;
     private readonly object gate = new();
     private readonly Lane[] lanes;
+    private readonly Lane[] computeCandidates;
     private readonly Lane[] dedicatedLanes;
-    private readonly bool hybrid;
+    private readonly bool spreadDedicated;
+    private readonly bool dedicatedSharesComputeLanes;
+    private readonly PhysicalCore? renderCore;
+    private readonly PhysicalCore? simulationCore;
     private Lane[] computeLanes;
     private int runningBatch;
     private sealed class DedicatedThread(int id, Lane lane)
@@ -176,16 +180,41 @@ internal sealed class CoreWorkers : IDisposable
     }
     private readonly List<DedicatedThread> dedicated = new();
 
-    internal CoreWorkers(PhysicalCore[] cores, bool automatic)
+    internal CoreWorkers(PhysicalCore[] cores, bool automatic, bool reserveClientCores = false)
     {
         lanes = cores.Select(c => new Lane(c)).ToArray();
         int fastest = cores.Max(c => c.Performance);
-        hybrid = automatic && cores.Any(c => c.Performance < fastest);
-        computeLanes = hybrid ? lanes.Where(l => l.Core.Performance == fastest).ToArray() : lanes;
-        // Keep the first selected core available for forward progress. A one-core budget shares it.
-        dedicatedLanes = hybrid ? lanes.Where(l => l.Core.Performance < fastest).ToArray() :
-            lanes.Length == 1 ? lanes : lanes.Skip(1).Reverse().ToArray();
+        bool hybrid = automatic && cores.Any(c => c.Performance < fastest);
+        Lane[] eligible = hybrid ? lanes.Where(lane => lane.Core.Performance == fastest).ToArray() : lanes;
+        Lane[] available = lanes;
+        if (reserveClientCores)
+        {
+            Lane simulation = eligible[0];
+            Lane render = eligible.Length > 1 ? eligible[1] : simulation;
+            simulationCore = simulation.Core;
+            renderCore = render.Core;
+            available = lanes.Where(lane => lane != simulation && lane != render).ToArray();
+            eligible = eligible.Where(lane => lane != simulation && lane != render).ToArray();
+            if (available.Length == 0) { available = new[] { render }; }
+        }
+
+        computeCandidates = computeLanes = eligible;
+        Lane[] efficiencyLanes = hybrid
+            ? available.Where(lane => lane.Core.Performance < fastest).ToArray()
+            : Array.Empty<Lane>();
+        spreadDedicated = efficiencyLanes.Length > 0;
+        // Keep one candidate available for forward progress when the budget permits it.
+        Lane? protectedLane = computeCandidates.FirstOrDefault();
+        Lane[] unprotected = available.Where(lane => lane != protectedLane).Reverse().ToArray();
+        dedicatedLanes = spreadDedicated ? efficiencyLanes : unprotected.Length > 0 ? unprotected : available;
+        dedicatedSharesComputeLanes = dedicatedLanes.Any(lane => computeCandidates.Contains(lane) && lane != protectedLane);
     }
+
+    internal Action BindRenderThread() =>
+        (renderCore ?? throw new InvalidOperationException("Client cores were not reserved.")).BindTemporarily();
+
+    internal void BindSimulationThread() =>
+        (simulationCore ?? throw new InvalidOperationException("Client cores were not reserved.")).Bind();
 
     internal Action EnterDedicated()
     {
@@ -234,13 +263,16 @@ internal sealed class CoreWorkers : IDisposable
     private Lane DedicatedLane(int slot)
     {
         // Fill pairs on homogeneous cores, then spread any overflow evenly.
-        int lane = !hybrid && slot < dedicatedLanes.Length * 2 ? slot / 2 : slot % dedicatedLanes.Length;
+        int lane = !spreadDedicated && slot < dedicatedLanes.Length * 2 ? slot / 2 : slot % dedicatedLanes.Length;
         return dedicatedLanes[lane];
     }
 
     private void RefreshComputeLanes()
     {
-        if (!hybrid) { computeLanes = lanes.Where(l => l == lanes[0] || l.Dedicated == 0).ToArray(); }
+        if (dedicatedSharesComputeLanes)
+        {
+            computeLanes = computeCandidates.Where((lane, index) => index == 0 || lane.Dedicated == 0).ToArray();
+        }
     }
 
     internal bool TryRun(int start, int end, Action<int> action, CancellationToken token, ParallelPatchExecutor patches)
@@ -256,6 +288,7 @@ internal sealed class CoreWorkers : IDisposable
             lock (gate)
             {
                 int count = (int)Math.Min((long)end - start, computeLanes.Length);
+                if (count == 0) { return false; }
                 for (int i = 0; i < count; i++) { computeLanes[i].Start(); }
                 batch = new Batch(start, end, count, action, token, patches);
                 for (int i = 0; i < count && !batch.IsFinished; i++)

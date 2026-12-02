@@ -621,6 +621,9 @@ namespace Barotrauma
 
         public void StartRound(LevelData? levelData, bool mirrorLevel = false)
         {
+#if CLIENT
+            GameMain.StopGameplaySimulation();
+#endif
 #if DEBUG
             DateTime startTime = DateTime.Now;
 #endif
@@ -1311,6 +1314,9 @@ namespace Barotrauma
         public void EndRound(string endMessage, CampaignMode.TransitionType transitionType = CampaignMode.TransitionType.None,
             TraitorManager.TraitorResults? traitorResults = null, bool createRoundSummary = true, bool endMissions = true)
         {
+#if CLIENT
+            GameMain.StopGameplaySimulation();
+#endif
             RoundEnding = true;
 
             //Clear the grids to allow for garbage collection

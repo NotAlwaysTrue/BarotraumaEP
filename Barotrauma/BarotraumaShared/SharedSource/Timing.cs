@@ -28,26 +28,37 @@ namespace Barotrauma
 
         public static double Alpha
         {
-            get { return alpha; }
+            get
+            {
+#if CLIENT
+                if (ThreadManager.IsClientSimulationThread) { return 1.0; }
+#endif
+                return alpha;
+            }
             set { alpha = Math.Min(Math.Max(value, 0.0), 1.0); }
         }
 
         public static double Interpolate(double previous, double current)
         {
-            return current * alpha + previous * (1.0 - alpha);
+            double fraction = Alpha;
+            return current * fraction + previous * (1.0 - fraction);
         }
 
         public static float Interpolate(float previous, float current)
         {
-            return current * (float)alpha + previous * (1.0f - (float)alpha);
+            float fraction = (float)Alpha;
+            return current * fraction + previous * (1.0f - fraction);
         }
 
-        public static float InterpolateRotation(float previous, float current)
+        public static float InterpolateRotation(float previous, float current) =>
+            InterpolateRotationAt(previous, current, (float)Alpha);
+
+        internal static float InterpolateRotationAt(float previous, float current, float fraction)
         {
             //use a somewhat high epsilon - very small differences aren't visible
             if (MathUtils.NearlyEqual(previous, current, epsilon: 0.02f)) { return current; }
             float angleDiff = MathUtils.GetShortestAngle(previous, current);
-            return previous + angleDiff * (float)alpha;
+            return previous + angleDiff * fraction;
         }
 
         public static Vector2 Interpolate(Vector2 previous, Vector2 current)

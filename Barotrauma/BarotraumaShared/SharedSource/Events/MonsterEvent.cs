@@ -656,7 +656,7 @@ namespace Barotrauma
                 int i = 0;
                 foreach (Character monster in monsters)
                 {
-                    CoroutineManager.Invoke(() =>
+                    CoroutineManager.InvokeWorld(() =>
                     {
                         //round ended before the coroutine finished
                         if (GameMain.GameSession == null || Level.Loaded == null) { return; }

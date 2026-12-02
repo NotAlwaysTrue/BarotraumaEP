@@ -150,12 +150,15 @@ namespace Barotrauma
             get { return shaderTransform; }
         }
 
-        public Camera()
+        public Camera() : this(presentationOnly: false) { }
+
+        internal Camera(bool presentationOnly)
         {
             zoom = prevZoom = targetZoom = 1.0f;
             rotation = 0.0f;
             position = Vector2.Zero;
 
+            if (presentationOnly) { return; }
             CreateMatrices();
 
             UpdateTransform(false);
@@ -216,25 +219,8 @@ namespace Barotrauma
             }
 
             Vector2 interpolatedPosition = interpolate ? Timing.Interpolate(prevPosition, position) : position;
-
             float interpolatedZoom = interpolate ? Timing.Interpolate(prevZoom, zoom) : zoom;
-
-            WorldView = new Rectangle((int)(interpolatedPosition.X - WorldView.Width / 2.0),
-                                      (int)(interpolatedPosition.Y + WorldView.Height / 2.0),
-                                      WorldView.Width, WorldView.Height);
-            
-            transform = Matrix.CreateTranslation(
-                new Vector3(-interpolatedPosition.X, interpolatedPosition.Y, 0)) *
-                Matrix.CreateScale(new Vector3(interpolatedZoom, interpolatedZoom, 1)) *
-                Matrix.CreateRotationZ(rotation) * viewMatrix;
-
-            shaderTransform = Matrix.CreateTranslation(
-                new Vector3(
-                    -interpolatedPosition.X - Resolution.X / interpolatedZoom / 2.0f,
-                    -interpolatedPosition.Y - Resolution.Y / interpolatedZoom / 2.0f, 0)) *
-                Matrix.CreateScale(new Vector3(interpolatedZoom, interpolatedZoom, 1)) *
-
-                viewMatrix * Matrix.CreateRotationZ(-rotation);
+            ApplyTransform(interpolatedPosition, interpolatedZoom);
 
             if (updateListener)
             {
@@ -255,6 +241,48 @@ namespace Barotrauma
                 prevZoom = zoom;
             }
         }
+
+        private void ApplyTransform(Vector2 interpolatedPosition, float interpolatedZoom)
+        {
+            WorldView = new Rectangle((int)(interpolatedPosition.X - WorldView.Width / 2.0),
+                                      (int)(interpolatedPosition.Y + WorldView.Height / 2.0),
+                                      WorldView.Width, WorldView.Height);
+
+            transform = Matrix.CreateTranslation(
+                new Vector3(-interpolatedPosition.X, interpolatedPosition.Y, 0)) *
+                Matrix.CreateScale(new Vector3(interpolatedZoom, interpolatedZoom, 1)) *
+                Matrix.CreateRotationZ(rotation) * viewMatrix;
+
+            shaderTransform = Matrix.CreateTranslation(
+                new Vector3(
+                    -interpolatedPosition.X - Resolution.X / interpolatedZoom / 2.0f,
+                    -interpolatedPosition.Y - Resolution.Y / interpolatedZoom / 2.0f, 0)) *
+                Matrix.CreateScale(new Vector3(interpolatedZoom, interpolatedZoom, 1)) *
+
+                viewMatrix * Matrix.CreateRotationZ(-rotation);
+        }
+
+        internal readonly record struct RenderState(Vector2 PreviousPosition, Vector2 Position,
+            float PreviousZoom, float Zoom, float Rotation, Matrix ViewMatrix, Rectangle WorldView, Point Resolution);
+
+        internal RenderState CaptureRenderState() =>
+            new(prevPosition, position, prevZoom, zoom, rotation, viewMatrix, WorldView, Resolution);
+
+        internal void ApplyRenderState(RenderState state, float alpha)
+        {
+            position = state.Position;
+            zoom = state.Zoom;
+            rotation = state.Rotation;
+            viewMatrix = state.ViewMatrix;
+            WorldView = state.WorldView;
+            Resolution = state.Resolution;
+            ApplyTransform(state.Position * alpha + state.PreviousPosition * (1.0f - alpha),
+                state.Zoom * alpha + state.PreviousZoom * (1.0f - alpha));
+        }
+
+        internal Rectangle GetSimulationView() =>
+            new((int)(position.X - WorldView.Width / 2.0f), (int)(position.Y + WorldView.Height / 2.0f),
+                WorldView.Width, WorldView.Height);
 
         private Vector2 previousOffset;
         

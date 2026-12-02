@@ -23,6 +23,7 @@ namespace Barotrauma
         private readonly List<SpriteDeformation> lightSpriteDeformations = new List<SpriteDeformation>();
         
         private Vector2 position;
+        private Vector2 previousPosition;
 
         private Vector3 velocity;
 
@@ -40,9 +41,13 @@ namespace Barotrauma
 
         public Swarm Swarm;
 
-        Vector2 drawPosition;
-
         private bool flippedHorizontally;
+
+        internal readonly record struct RenderState(Vector2 PreviousPosition, Vector2 Position, float Depth,
+            Vector2 Velocity, bool Flipped, float Alpha, Vector2[,] Deformation, Vector2[,] LightDeformation);
+
+        internal RenderState CaptureRenderState() => new(previousPosition, position, Depth, Velocity,
+            flippedHorizontally, alpha, CurrentSpriteDeformation, CurrentLightSpriteDeformation);
 
         public Vector2[,] CurrentSpriteDeformation
         {
@@ -76,14 +81,16 @@ namespace Barotrauma
             set;
         }
 
-        public Vector3 Position => new Vector3(position.X, position.Y, Depth);
+        public Vector3 Position => WorldRenderPoses.TryGetBackgroundCreature(this, out var state)
+            ? new Vector3(state.Position, state.Depth)
+            : new Vector3(position, Depth);
 
         public BackgroundCreature(BackgroundCreaturePrefab prefab, Vector2 position)
         {
             this.Prefab = prefab;
             this.position = position;
 
-            drawPosition = position;
+            previousPosition = position;
 
             steeringManager = new SteeringManager(this);
 
@@ -154,6 +161,7 @@ namespace Barotrauma
         
         public void Update(float deltaTime)
         {
+            previousPosition = position;
             position += new Vector2(velocity.X, velocity.Y) * deltaTime;
             Depth = MathHelper.Clamp(Depth + velocity.Z * deltaTime, Prefab.MinDepth, Prefab.MaxDepth);
 
@@ -262,25 +270,35 @@ namespace Barotrauma
 
         public void DrawLightSprite(SpriteBatch spriteBatch, Camera cam)
         {
-            Draw(spriteBatch, cam, Prefab.LightSprite, Prefab.DeformableLightSprite, CurrentLightSpriteDeformation, Color.White * alpha);
+            if (!TryGetRenderState(out RenderState state)) { return; }
+            Draw(spriteBatch, cam, Prefab.LightSprite, Prefab.DeformableLightSprite, state.LightDeformation, Color.White * state.Alpha, state);
         }
 
         public void Draw(SpriteBatch spriteBatch, Camera cam)
         {
+            if (!TryGetRenderState(out RenderState state)) { return; }
             Color color =
                 Prefab.FadeOut ?
-                Color.Lerp(Color.White, Level.Loaded.BackgroundColor, Depth / Prefab.FadeOutDepth) * alpha :
-                Color.White * alpha;
+                Color.Lerp(Color.White, Level.Loaded.BackgroundColor, state.Depth / Prefab.FadeOutDepth) * state.Alpha :
+                Color.White * state.Alpha;
 
             Draw(spriteBatch,
                 cam,
                 Prefab.Sprite,
                 Prefab.DeformableSprite,
-                CurrentSpriteDeformation, 
-                color);
+                state.Deformation,
+                color, state);
         }
 
-        private void Draw(SpriteBatch spriteBatch, Camera cam, Sprite sprite, DeformableSprite deformableSprite, Vector2[,] currentSpriteDeformation, Color color)
+        private bool TryGetRenderState(out RenderState state)
+        {
+            if (WorldRenderPoses.HasFrame) { return WorldRenderPoses.TryGetBackgroundCreature(this, out state); }
+            state = CaptureRenderState();
+            return true;
+        }
+
+        private void Draw(SpriteBatch spriteBatch, Camera cam, Sprite sprite, DeformableSprite deformableSprite,
+            Vector2[,] currentSpriteDeformation, Color color, RenderState state)
         {
             if (sprite == null && deformableSprite == null) { return; }
             if (color.A == 0) { return; }
@@ -288,20 +306,20 @@ namespace Barotrauma
             float rotation = 0.0f;
             if (!Prefab.DisableRotation)
             {
-                rotation = MathUtils.VectorToAngle(new Vector2(velocity.X, -velocity.Y));
-                if (flippedHorizontally) { rotation -= MathHelper.Pi; }
+                rotation = MathUtils.VectorToAngle(new Vector2(state.Velocity.X, -state.Velocity.Y));
+                if (state.Flipped) { rotation -= MathHelper.Pi; }
             }
 
-            drawPosition = GetDrawPosition(cam);
+            Vector2 drawPosition = ProjectDrawPosition(cam, state.Position, state.Depth);
 
-            float scale = GetScale();
+            float scale = GetScale(state.Depth);
             sprite?.Draw(spriteBatch,
                 new Vector2(drawPosition.X, -drawPosition.Y),
                 color,
                 rotation, 
                 scale,
-                flippedHorizontally ? SpriteEffects.FlipHorizontally : SpriteEffects.None,
-                Math.Min(Depth / MaxDepth, 1.0f));
+                state.Flipped ? SpriteEffects.FlipHorizontally : SpriteEffects.None,
+                Math.Min(state.Depth / MaxDepth, 1.0f));
 
             if (deformableSprite != null)
             {
@@ -314,30 +332,30 @@ namespace Barotrauma
                     deformableSprite.Reset();
                 }
                 deformableSprite?.Draw(cam,
-                    new Vector3(drawPosition.X, drawPosition.Y, Math.Min(Depth / 10000.0f, 1.0f)),
+                    new Vector3(drawPosition.X, drawPosition.Y, Math.Min(state.Depth / MaxDepth, 1.0f)),
                     deformableSprite.Origin,
                     rotation,
                     Vector2.One * scale,
                     color,
-                    mirror: flippedHorizontally);
+                    mirror: state.Flipped);
             }
         }
 
-        public Vector2 GetDrawPosition(Camera cam)
+        public Vector2 GetDrawPosition(Camera cam) => ProjectDrawPosition(cam, WorldPosition, Depth);
+
+        private static Vector2 ProjectDrawPosition(Camera cam, Vector2 drawPosition, float depth)
         {
-            Vector2 drawPosition = WorldPosition;
-            if (Depth >= 0)
+            if (depth >= 0)
             {
                 Vector2 camOffset = drawPosition - cam.WorldViewCenter;
-                drawPosition -= camOffset * Depth / MaxDepth;
+                drawPosition -= camOffset * depth / MaxDepth;
             }
             return drawPosition;
         }
 
-        public float GetScale()
-        {
-            return Math.Max(1.0f - Depth / MaxDepth, 0.05f) * Prefab.Scale;
-        }
+        public float GetScale() => GetScale(Depth);
+
+        private float GetScale(float depth) => Math.Max(1.0f - depth / MaxDepth, 0.05f) * Prefab.Scale;
 
         public Rectangle GetExtents(Camera cam)
         {

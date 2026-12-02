@@ -850,6 +850,15 @@ namespace Barotrauma
         /// </summary>
         public void SetCharacterOrder(Character character, Order order, bool isNewOrder = true)
         {
+            if (GameMain.TryQueueGameplayCommand(() =>
+            {
+                if (ReferenceEquals(GameMain.GameSession?.CrewManager, this) &&
+                    character?.Removed != true && order?.TargetEntity?.Removed != true)
+                {
+                    SetCharacterOrder(character, order, isNewOrder);
+                }
+            })) { return; }
+
             if (order != null && order.TargetAllCharacters)
             {
                 Hull hull = order.TargetHull;
@@ -958,12 +967,74 @@ namespace Barotrauma
             }
         }
 
+        private void AddCharacterToInterface(Character character)
+        {
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                Order[] orders = character.CurrentOrders?.ToArray() ?? Array.Empty<Order>();
+                ThreadManager.Instance.TryPostToMainThread(() =>
+                {
+                    if (ReferenceEquals(GameMain.GameSession?.CrewManager, this) && !character.Removed)
+                    {
+                        AddCharacterToInterface(character, orders);
+                    }
+                });
+                return;
+            }
+            AddCharacterToInterface(character, character.CurrentOrders);
+        }
+
+        private void AddCharacterToInterface(Character character, IEnumerable<Order> orders)
+        {
+            AddCharacterToCrewList(character);
+            if (orders != null)
+            {
+                foreach (Order order in orders) { AddCurrentOrderIcon(character, order); }
+            }
+            foreach (var hook in PluginData.GetHooks<PluginCrewChangedDelegate>())
+            {
+                hook(character, isAdded: true);
+            }
+        }
+
+        private void RemoveCharacterFromInterface(Character character, bool removeInfo, bool resetCrewListIndex)
+        {
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                ThreadManager.Instance.TryPostToMainThread(() =>
+                {
+                    if (ReferenceEquals(GameMain.GameSession?.CrewManager, this))
+                    {
+                        RemoveCharacterFromInterface(character, removeInfo, resetCrewListIndex);
+                    }
+                });
+                return;
+            }
+            if (removeInfo) { RemoveCharacterFromCrewList(character); }
+            if (resetCrewListIndex) { ResetCrewListIndex(character); }
+            foreach (var hook in PluginData.GetHooks<PluginCrewChangedDelegate>())
+            {
+                hook(character, isAdded: false);
+            }
+        }
+
         /// <summary>
         /// Displays the specified order in the crew UI next to the character.
         /// </summary>
         public void AddCurrentOrderIcon(Character character, Order order)
         {
             if (character == null) { return; }
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                ThreadManager.Instance.TryPostToMainThread(() =>
+                {
+                    if (ReferenceEquals(GameMain.GameSession?.CrewManager, this) && !character.Removed)
+                    {
+                        AddCurrentOrderIcon(character, order);
+                    }
+                });
+                return;
+            }
 
             var characterComponent = crewList.Content.GetChildByUserData(character);
 
@@ -1361,6 +1432,10 @@ namespace Barotrauma
             if (ConversationAction.IsDialogOpen) { return; }
             if (!AllowCharacterSwitch) { return; }
             if (character == null || character.Removed) { return; }
+            if (GameMain.DeferGameplayTransition(() =>
+            {
+                if (ReferenceEquals(GameMain.GameSession?.CrewManager, this)) { SelectCharacter(character); }
+            })) { return; }
             //make the previously selected character wait in place for some time
             //(so they don't immediately start idling and walking away from their station)
             var aiController = Character.Controlled?.AIController;
@@ -1487,6 +1562,11 @@ namespace Barotrauma
         }
 
         partial void UpdateProjectSpecific(float deltaTime)
+        {
+            if (!ThreadManager.IsClientSimulationThread) { UpdateInterface(deltaTime); }
+        }
+
+        internal void UpdateInterface(float deltaTime)
         {
             // Quick selection
             if (GameMain.IsSingleplayer && GUI.KeyboardDispatcher.Subscriber == null)
@@ -3732,52 +3812,49 @@ namespace Barotrauma
 
         #region Reports
 
+        internal readonly record struct ReportAvailability(bool Visible, bool Fire, bool Breach, bool Intruders);
+
+        internal static ReportAvailability CaptureReportAvailability(Character controlled, IEnumerable<Character> characters)
+        {
+            if (controlled?.CurrentHull is not { Submarine: { } submarine } hull ||
+                !(controlled.SpeechImpediment < 100.0f) || submarine.TeamID != controlled.TeamID ||
+                submarine.Info.IsWreck || controlled.ShouldLockHud() || !ChatMessage.CanUseRadio(controlled))
+            {
+                return default;
+            }
+
+            return new ReportAvailability(
+                Visible: true,
+                Fire: hull.FireSources.Count > 0,
+                Breach: hull.ConnectedGaps.Any(gap => !gap.IsRoomToRoom && gap.Open > 0.0f),
+                Intruders: characters.Any(character => character.CurrentHull == hull &&
+                    AIObjectiveFightIntruders.IsValidTarget(character, controlled, targetCharactersInOtherSubs: false)));
+        }
+
         /// <summary>
         /// Enables/disables report buttons when needed
         /// </summary>
         public void UpdateReports()
         {
-            bool canIssueOrders = false;
-            if (Character.Controlled?.CurrentHull?.Submarine != null && Character.Controlled.SpeechImpediment < 100.0f)
+            ReportAvailability reports = WorldRenderPoses.CrewReports ??
+                CaptureReportAvailability(Character.Controlled, Character.CharacterList);
+            ReportButtonFrame.Visible = reports.Visible && GameMain.Client is not { IsBlockedBySpamFilter: true };
+            if (!ReportButtonFrame.Visible) { return; }
+
+            var reportButtonParent = ChatBox ?? GameMain.Client?.ChatBox;
+            if (reportButtonParent == null) { return; }
+            ReportButtonFrame.RectTransform.AbsoluteOffset = new Point(reportButtonParent.GUIFrame.Rect.Right + (int)(10 * GUI.Scale), reportButtonParent.GUIFrame.Rect.Y);
+
+            ToggleReportButton("reportfire", reports.Fire);
+            ToggleReportButton("reportbreach", reports.Breach);
+            ToggleReportButton("reportintruders", reports.Intruders);
+            foreach (GUIComponent reportButton in ReportButtonFrame.Children)
             {
-                canIssueOrders = 
-                    ChatMessage.CanUseRadio(Character.Controlled) &&
-                    Character.Controlled?.CurrentHull?.Submarine?.TeamID == Character.Controlled.TeamID &&
-                    !Character.Controlled.CurrentHull.Submarine.Info.IsWreck &&
-                    GameMain.Client is not { IsBlockedBySpamFilter: true };
-            }
-
-            if (canIssueOrders)
-            {
-                ReportButtonFrame.Visible = !Character.Controlled.ShouldLockHud();
-                if (!ReportButtonFrame.Visible) { return; }
-
-                var reportButtonParent = ChatBox ?? GameMain.Client?.ChatBox;
-                if (reportButtonParent == null) { return; }
-
-                ReportButtonFrame.RectTransform.AbsoluteOffset = new Point(reportButtonParent.GUIFrame.Rect.Right + (int)(10 * GUI.Scale), reportButtonParent.GUIFrame.Rect.Y);
-
-                bool hasFires = Character.Controlled.CurrentHull.FireSources.Count > 0;
-                ToggleReportButton("reportfire", hasFires);
-
-                bool hasLeaks = Character.Controlled.CurrentHull.ConnectedGaps.Any(g => !g.IsRoomToRoom && g.Open > 0.0f);
-                ToggleReportButton("reportbreach", hasLeaks);
-
-                bool hasIntruders = Character.CharacterList.Any(c => c.CurrentHull == Character.Controlled.CurrentHull && AIObjectiveFightIntruders.IsValidTarget(c, Character.Controlled, targetCharactersInOtherSubs: false));
-                ToggleReportButton("reportintruders", hasIntruders);
-
-                foreach (GUIComponent reportButton in ReportButtonFrame.Children)
+                var highlight = reportButton.GetChildByUserData("highlighted");
+                if (highlight.Visible)
                 {
-                    var highlight = reportButton.GetChildByUserData("highlighted");
-                    if (highlight.Visible)
-                    {
-                        highlight.RectTransform.LocalScale = new Vector2(1.25f + (float)Math.Sin(Timing.TotalTime * 5.0f) * 0.25f);
-                    }
+                    highlight.RectTransform.LocalScale = new Vector2(1.25f + (float)Math.Sin(Timing.TotalTime * 5.0f) * 0.25f);
                 }
-            }
-            else
-            {
-                ReportButtonFrame.Visible = false;
             }
         }
 

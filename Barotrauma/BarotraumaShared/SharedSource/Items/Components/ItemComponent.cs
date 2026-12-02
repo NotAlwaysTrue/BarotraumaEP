@@ -723,12 +723,7 @@ namespace Barotrauma.Items.Components
                 channel.Dispose();
             }*/
 
-            if (GuiFrame != null)
-            {
-                GUI.RemoveFromUpdateList(GuiFrame, true);
-                GuiFrame.RectTransform.Parent = null;
-                GuiFrame = null;
-            }
+            RemoveComponentGuiFrame();
 #endif
 
             if (delayedCorrectionCoroutine != null)

@@ -235,7 +235,7 @@ namespace Barotrauma
             }
 
             Vector2 listenerPos = new Vector2(GameMain.SoundManager.ListenerPosition.X, GameMain.SoundManager.ListenerPosition.Y);
-            foreach (Gap gap in Gap.GapList)
+            foreach (Gap gap in WorldRenderPoses.RenderGaps)
             {
                 Vector2 diff = gap.WorldPosition - listenerPos;
                 if (Math.Abs(diff.X) < FlowSoundRange && Math.Abs(diff.Y) < FlowSoundRange)
@@ -330,7 +330,7 @@ namespace Barotrauma
             }
 
             Vector2 listenerPos = new Vector2(GameMain.SoundManager.ListenerPosition.X, GameMain.SoundManager.ListenerPosition.Y);
-            foreach (Hull hull in Hull.HullList)
+            foreach (Hull hull in WorldRenderPoses.RenderHulls)
             {
                 foreach (FireSource fs in hull.FireSources)
                 {
@@ -935,7 +935,7 @@ namespace Barotrauma
             }
 
             List<Character> monsterMusicCharacters = new List<Character>();
-            foreach (Character character in Character.CharacterList)
+            foreach (Character character in WorldRenderPoses.RenderCharacters)
             {
                 if (character.IsDead || !character.Enabled) { continue; }
                 if (character.AIController is not EnemyAIController { Enabled: true } enemyAI) { continue; }
@@ -984,7 +984,7 @@ namespace Barotrauma
             {
                 float floodedArea = 0.0f;
                 float totalArea = 0.0f;
-                foreach (Hull hull in Hull.HullList)
+                foreach (Hull hull in WorldRenderPoses.RenderHulls)
                 {
                     if (hull.Submarine != targetSubmarine) { continue; }
                     floodedArea += hull.WaterVolume;

@@ -18,7 +18,7 @@ namespace Barotrauma
 
         private readonly List<BackgroundCreature> visibleCreatures = [];
 
-        public IEnumerable<BackgroundCreature> VisibleCreatures => visibleCreatures;
+        public IEnumerable<BackgroundCreature> VisibleCreatures => WorldRenderPoses.BackgroundCreatures ?? visibleCreatures;
 
         public void SpawnCreatures(Level level, int count, Vector2? position = null)
         {
@@ -121,7 +121,7 @@ namespace Barotrauma
 
         public void DrawLights(SpriteBatch spriteBatch, Camera cam)
         {
-            foreach (BackgroundCreature creature in visibleCreatures)
+            foreach (BackgroundCreature creature in VisibleCreatures)
             {
                 creature.DrawLightSprite(spriteBatch, cam);
             }

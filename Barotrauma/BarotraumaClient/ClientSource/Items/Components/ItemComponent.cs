@@ -171,7 +171,21 @@ namespace Barotrauma.Items.Components
             }
         }
 
-        public GUIFrame GuiFrame { get; set; }
+        private GUIFrame guiFrame;
+        private volatile bool guiRemoved;
+        public GUIFrame GuiFrame
+        {
+            get
+            {
+                if (guiFrame == null && !guiRemoved && this is ItemContainer container)
+                {
+                    container.InitializeDeferredInventoryGui();
+                    if (guiRemoved) { RemoveComponentGuiFrame(); }
+                }
+                return guiFrame;
+            }
+            set => guiFrame = value;
+        }
 
         /// <summary>
         /// Overlay (just a non-interactable sprite) drawn when the item is selected, equipped or focused to via Controllers (e.g. when operating a turret via a periscope or a camera via a monitor).
@@ -576,7 +590,10 @@ namespace Barotrauma.Items.Components
                         break;
                     }
                     GuiFrameSource = subElement;
-                    ReloadGuiFrame();
+                    if (!ThreadManager.IsClientSimulationThread || this is not ItemContainer)
+                    {
+                        ReloadGuiFrame();
+                    }
                     break;
                 case "hudoverlayanimated":
                     HUDOverlay = new SpriteSheet(subElement);
@@ -648,17 +665,39 @@ namespace Barotrauma.Items.Components
 
         protected XElement GuiFrameSource;
 
+        private void RemoveComponentGuiFrame()
+        {
+            guiRemoved = true;
+            GUIFrame frame = guiFrame;
+            if (frame == null) { return; }
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                ThreadManager.Current?.TryPostToMainThread(DetachFrame);
+            }
+            else
+            {
+                DetachFrame();
+            }
+
+            void DetachFrame()
+            {
+                GUI.RemoveFromUpdateList(frame, true);
+                frame.RectTransform.Parent = null;
+                if (ReferenceEquals(guiFrame, frame)) { guiFrame = null; }
+            }
+        }
+
         protected void ReleaseGuiFrame()
         {
-            if (GuiFrame != null)
+            if (guiFrame != null)
             {
-                GuiFrame.RectTransform.Parent = null;
+                guiFrame.RectTransform.Parent = null;
             }
         }
 
         protected void ReloadGuiFrame()
         {
-            if (GuiFrame != null)
+            if (guiFrame != null)
             {
                 ReleaseGuiFrame();
             }

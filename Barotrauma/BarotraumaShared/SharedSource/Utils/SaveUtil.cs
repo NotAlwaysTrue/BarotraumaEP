@@ -174,6 +174,9 @@ namespace Barotrauma
 
         public static bool TrySaveGame(CampaignDataPath filePath, bool isSavingOnLoading = false)
         {
+#if CLIENT
+            GameMain.StopGameplaySimulation();
+#endif
             if (!isSavingOnLoading && File.Exists(filePath.SavePath))
             {
                 BackupSave(filePath.SavePath);

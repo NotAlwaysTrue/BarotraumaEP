@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using System;
@@ -217,27 +217,26 @@ namespace Barotrauma
 
     public static class PlayerInput
     {
-        static MouseState mouseState, oldMouseState;
-        static MouseState latestMouseState; //the absolute latest state, do NOT use for player interaction
-        static KeyboardState keyboardState, oldKeyboardState;
+        private sealed class InputState
+        {
+            internal MouseState Mouse, OldMouse;
+            internal KeyboardState Keyboard, OldKeyboard;
+            internal double TimeSincePrimaryClick, TimeSinceSecondaryClick;
+            internal Point LastPrimaryClickPosition, LastSecondaryClickPosition;
+            internal bool PrimaryDoubleClicked, SecondaryDoubleClicked, AllowInput, WindowWasActive;
+            internal Vector2 MouseSpeedPerSecond;
+        }
 
-        static double timeSincePrimaryClick;
-        static Point lastPrimaryClickPosition;
-        
-        static double timeSinceSecondaryClick;
-        static Point lastSecondaryClickPosition;
+        private static readonly InputState windowInput = new();
+        [ThreadStatic] private static InputState simulationInput;
+        private static InputState Input => ThreadManager.IsClientSimulationThread ? simulationInput ??= new InputState() : windowInput;
+        private static MouseState latestMouseState; // Display input only.
 
         const float DoubleClickDelay = 0.4f;
-        public static float MaxDoubleClickDistance 
+        public static float MaxDoubleClickDistance
         {
             get { return Math.Max(15.0f * Math.Max(GameMain.GraphicsHeight / 1920.0f, GameMain.GraphicsHeight / 1080.0f), 10.0f); }
         }
-
-        static bool primaryDoubleClicked;
-        static bool secondaryDoubleClicked;
-
-        static bool allowInput;
-        static bool wasWindowActive;
 
         public static readonly List<Keys> NumberKeys = new List<Keys> { Keys.D0, Keys.D1, Keys.D2, Keys.D3, Keys.D4, Keys.D5, Keys.D6, Keys.D7, Keys.D8, Keys.D9 };
 
@@ -262,7 +261,7 @@ namespace Barotrauma
 
         public static Vector2 MousePosition
         {
-            get { return new Vector2(mouseState.Position.X, mouseState.Position.Y); }
+            get { return new Vector2(Input.Mouse.Position.X, Input.Mouse.Position.Y); }
         }
 
         public static Vector2 LatestMousePosition
@@ -279,128 +278,128 @@ namespace Barotrauma
         {
             get
             {
-                return AllowInput ? MousePosition - new Vector2(oldMouseState.X, oldMouseState.Y) : Vector2.Zero;
+                return AllowInput ? MousePosition - new Vector2(Input.OldMouse.X, Input.OldMouse.Y) : Vector2.Zero;
             }
         }
 
         private static bool AllowInput
         {
-            get { return GameMain.WindowActive && allowInput; }
+            get { return Input.AllowInput && (ThreadManager.IsClientSimulationThread ? Input.WindowWasActive : GameMain.WindowActive); }
         }
 
-        public static Vector2 MouseSpeedPerSecond { get; private set; }
+        public static Vector2 MouseSpeedPerSecond => Input.MouseSpeedPerSecond;
 
         public static KeyboardState GetKeyboardState
         {
-            get { return keyboardState; }
+            get { return Input.Keyboard; }
         }
 
         public static KeyboardState GetOldKeyboardState
         {
-            get { return oldKeyboardState; }
+            get { return Input.OldKeyboard; }
         }
 
         public static int ScrollWheelSpeed
         {
-            get { return AllowInput ? mouseState.ScrollWheelValue - oldMouseState.ScrollWheelValue : 0; }
+            get { return AllowInput ? Input.Mouse.ScrollWheelValue - Input.OldMouse.ScrollWheelValue : 0; }
 
         }
 
         public static int HorizontalScrollWheelSpeed
         {
-            get { return AllowInput ? mouseState.HorizontalScrollWheelValue - oldMouseState.HorizontalScrollWheelValue : 0; }
+            get { return AllowInput ? Input.Mouse.HorizontalScrollWheelValue - Input.OldMouse.HorizontalScrollWheelValue : 0; }
         }
 
         public static bool PrimaryMouseButtonHeld()
         {
-            return AllowInput && mouseState.LeftButton == ButtonState.Pressed;
+            return AllowInput && Input.Mouse.LeftButton == ButtonState.Pressed;
         }
 
         public static bool PrimaryMouseButtonDown()
         {
             return AllowInput &&
-                oldMouseState.LeftButton == ButtonState.Released &&
-                mouseState.LeftButton == ButtonState.Pressed;
+                Input.OldMouse.LeftButton == ButtonState.Released &&
+                Input.Mouse.LeftButton == ButtonState.Pressed;
         }
 
         public static bool PrimaryMouseButtonReleased()
         {
-            return AllowInput && mouseState.LeftButton == ButtonState.Released;
+            return AllowInput && Input.Mouse.LeftButton == ButtonState.Released;
         }
 
 
         public static bool PrimaryMouseButtonClicked()
         {
             return (AllowInput &&
-                oldMouseState.LeftButton == ButtonState.Pressed
-                && mouseState.LeftButton == ButtonState.Released);
+                Input.OldMouse.LeftButton == ButtonState.Pressed
+                && Input.Mouse.LeftButton == ButtonState.Released);
         }
 
         public static bool SecondaryMouseButtonHeld()
         {
-            return AllowInput && mouseState.RightButton == ButtonState.Pressed;
+            return AllowInput && Input.Mouse.RightButton == ButtonState.Pressed;
         }
 
         public static bool SecondaryMouseButtonDown()
         {
             return AllowInput &&
-                oldMouseState.RightButton == ButtonState.Released &&
-                mouseState.RightButton == ButtonState.Pressed;
+                Input.OldMouse.RightButton == ButtonState.Released &&
+                Input.Mouse.RightButton == ButtonState.Pressed;
         }
 
         public static bool SecondaryMouseButtonReleased()
         {
-            return AllowInput && mouseState.RightButton == ButtonState.Released;
+            return AllowInput && Input.Mouse.RightButton == ButtonState.Released;
         }
 
         public static bool SecondaryMouseButtonClicked()
         {
             return (AllowInput &&
-                oldMouseState.RightButton == ButtonState.Pressed
-                && mouseState.RightButton == ButtonState.Released);
+                Input.OldMouse.RightButton == ButtonState.Pressed
+                && Input.Mouse.RightButton == ButtonState.Released);
         }
 
         public static bool MidButtonClicked()
         {
             return (AllowInput &&
-                oldMouseState.MiddleButton == ButtonState.Pressed
-                && mouseState.MiddleButton == ButtonState.Released);
+                Input.OldMouse.MiddleButton == ButtonState.Pressed
+                && Input.Mouse.MiddleButton == ButtonState.Released);
         }
 
         public static bool MidButtonHeld()
         {
-            return AllowInput && mouseState.MiddleButton == ButtonState.Pressed;
+            return AllowInput && Input.Mouse.MiddleButton == ButtonState.Pressed;
         }
 
         public static bool MidButtonDown()
         {
             return AllowInput &&
-                oldMouseState.MiddleButton == ButtonState.Released &&
-                mouseState.MiddleButton == ButtonState.Pressed;
+                Input.OldMouse.MiddleButton == ButtonState.Released &&
+                Input.Mouse.MiddleButton == ButtonState.Pressed;
         }
 
         public static bool Mouse4ButtonClicked()
         {
             return (AllowInput &&
-                oldMouseState.XButton1 == ButtonState.Pressed
-                && mouseState.XButton1 == ButtonState.Released);
+                Input.OldMouse.XButton1 == ButtonState.Pressed
+                && Input.Mouse.XButton1 == ButtonState.Released);
         }
 
         public static bool Mouse4ButtonHeld()
         {
-            return AllowInput && mouseState.XButton1 == ButtonState.Pressed;
+            return AllowInput && Input.Mouse.XButton1 == ButtonState.Pressed;
         }
 
         public static bool Mouse5ButtonClicked()
         {
             return (AllowInput &&
-                oldMouseState.XButton2 == ButtonState.Pressed
-                && mouseState.XButton2 == ButtonState.Released);
+                Input.OldMouse.XButton2 == ButtonState.Pressed
+                && Input.Mouse.XButton2 == ButtonState.Released);
         }
 
         public static bool Mouse5ButtonHeld()
         {
-            return AllowInput && mouseState.XButton2 == ButtonState.Pressed;
+            return AllowInput && Input.Mouse.XButton2 == ButtonState.Pressed;
         }
 
         public static bool MouseWheelUpClicked()
@@ -415,12 +414,12 @@ namespace Barotrauma
 
         public static bool DoubleClicked()
         {
-            return AllowInput && primaryDoubleClicked;
+            return AllowInput && Input.PrimaryDoubleClicked;
         }
         
         public static bool SecondaryDoubleClicked()
         {
-            return AllowInput && secondaryDoubleClicked;
+            return AllowInput && Input.SecondaryDoubleClicked;
         }
 
         public static bool KeyHit(InputType inputType)
@@ -440,7 +439,7 @@ namespace Barotrauma
 
         public static bool KeyHit(Keys button)
         {
-            return AllowInput && oldKeyboardState.IsKeyUp(button) && keyboardState.IsKeyDown(button);
+            return AllowInput && Input.OldKeyboard.IsKeyUp(button) && Input.Keyboard.IsKeyDown(button);
         }
 
         public static bool InventoryKeyHit(int index)
@@ -451,12 +450,12 @@ namespace Barotrauma
 
         public static bool KeyDown(Keys button)
         {
-            return AllowInput && keyboardState.IsKeyDown(button);
+            return AllowInput && Input.Keyboard.IsKeyDown(button);
         }
 
         public static bool KeyUp(Keys button)
         {
-            return AllowInput && keyboardState.IsKeyUp(button);
+            return AllowInput && Input.Keyboard.IsKeyUp(button);
         }
 
         public static bool IsShiftDown()
@@ -478,64 +477,85 @@ namespace Barotrauma
             return KeyDown(Keys.LeftAlt) || KeyDown(Keys.RightAlt);
         }
 
-        public static void Update(double deltaTime)
-        {
-            timeSincePrimaryClick += deltaTime;
-            timeSinceSecondaryClick += deltaTime;
+        internal readonly record struct PlatformSample(bool Active, MouseState Mouse, KeyboardState Keyboard);
 
-            if (!GameMain.WindowActive)
+        internal static void InitializeSimulationInput(PlatformSample sample)
+        {
+            InputState state = Input;
+            state.WindowWasActive = sample.Active;
+            state.AllowInput = sample.Active;
+            state.Mouse = state.OldMouse = sample.Mouse;
+            state.Keyboard = state.OldKeyboard = sample.Keyboard;
+        }
+
+        internal static PlatformSample ReadPlatformSample()
+        {
+            if (!GameMain.WindowActive) { return default; }
+            MouseState mouse = latestMouseState;
+            UpdateVariable();
+            return new PlatformSample(true, mouse, Keyboard.GetState());
+        }
+
+        public static void Update(double deltaTime) => ApplyPlatformSample(deltaTime, ReadPlatformSample());
+
+        internal static void ApplyPlatformSample(double deltaTime, PlatformSample input)
+        {
+            Input.TimeSincePrimaryClick += deltaTime;
+            Input.TimeSinceSecondaryClick += deltaTime;
+
+            if (!input.Active)
             {
-                wasWindowActive = false;
+                Input.WindowWasActive = false;
+                Input.AllowInput = false;
                 return;
             }
 
             //window was not active during the previous frame -> ignore inputs from this frame
-            if (!wasWindowActive)
+            if (!Input.WindowWasActive)
             {
-                wasWindowActive = true;
-                allowInput = false;
+                Input.WindowWasActive = true;
+                Input.AllowInput = false;
             }
             else
             {
-                allowInput = true;
+                Input.AllowInput = true;
             }
 
-            oldMouseState = mouseState;
-            mouseState = latestMouseState;
-            UpdateVariable();
+            Input.OldMouse = Input.Mouse;
+            Input.Mouse = input.Mouse;
 
-            oldKeyboardState = keyboardState;
-            keyboardState = Keyboard.GetState();
+            Input.OldKeyboard = Input.Keyboard;
+            Input.Keyboard = input.Keyboard;
 
-            MouseSpeedPerSecond = MouseSpeed / (float)deltaTime;
+            Input.MouseSpeedPerSecond = MouseSpeed / (float)deltaTime;
 
             // Split into two to not accept drag & drop releasing as part of a double-click
-            primaryDoubleClicked = false;
+            Input.PrimaryDoubleClicked = false;
             if (PrimaryMouseButtonClicked())
             {
-                primaryDoubleClicked = UpdateDoubleClicking(ref lastPrimaryClickPosition, ref timeSincePrimaryClick);
+                Input.PrimaryDoubleClicked = UpdateDoubleClicking(ref Input.LastPrimaryClickPosition, ref Input.TimeSincePrimaryClick);
             }           
 
             if (PrimaryMouseButtonDown())
             {
-                lastPrimaryClickPosition = mouseState.Position;                
+                Input.LastPrimaryClickPosition = Input.Mouse.Position;
             }
             
-            secondaryDoubleClicked = false;
+            Input.SecondaryDoubleClicked = false;
             if (SecondaryMouseButtonClicked())
             {
-                secondaryDoubleClicked = UpdateDoubleClicking(ref lastSecondaryClickPosition, ref timeSinceSecondaryClick);
+                Input.SecondaryDoubleClicked = UpdateDoubleClicking(ref Input.LastSecondaryClickPosition, ref Input.TimeSinceSecondaryClick);
             }
             
             if (SecondaryMouseButtonDown())
             {
-                lastSecondaryClickPosition = mouseState.Position;
+                Input.LastSecondaryClickPosition = Input.Mouse.Position;
             }
             
             bool UpdateDoubleClicking(ref Point lastClickPosition, ref double timeSinceClick)
             {
                 bool doubleClicked = false;
-                float dist = (mouseState.Position - lastClickPosition).ToVector2().Length();
+                float dist = (Input.Mouse.Position - lastClickPosition).ToVector2().Length();
                 
                 if (timeSinceClick < DoubleClickDelay && dist < MaxDoubleClickDistance)
                 {
@@ -544,7 +564,7 @@ namespace Barotrauma
                 }
                 else if (timeSinceClick < DoubleClickDelay)
                 {
-                    lastClickPosition = mouseState.Position;
+                    lastClickPosition = Input.Mouse.Position;
                 }
                 if (!doubleClicked && dist < MaxDoubleClickDistance)
                 {

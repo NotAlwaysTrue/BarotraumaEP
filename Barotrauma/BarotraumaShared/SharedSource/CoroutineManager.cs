@@ -101,7 +101,8 @@ namespace Barotrauma
         public readonly string Name;
 
         public Exception? Exception;
-        public bool AbortRequested;
+        public volatile bool AbortRequested;
+        internal bool WorldOwned { get; init; }
 
         public CoroutineHandle(IEnumerator<CoroutineStatus> coroutine, string name = "")
         {
@@ -117,13 +118,30 @@ namespace Barotrauma
     {
         static readonly List<CoroutineHandle> Coroutines = new List<CoroutineHandle>();
 
-        public static float DeltaTime { get; private set; }
+        private static float mainDeltaTime;
+        private static bool mainPaused;
 
-        public static bool Paused { get; private set; }
+        public static float DeltaTime =>
+#if CLIENT
+            ThreadManager.IsClientSimulationThread ? (float)Timing.Step :
+#endif
+            mainDeltaTime;
 
-        public static CoroutineHandle StartCoroutine(IEnumerable<CoroutineStatus> func, string name = "")
+        public static bool Paused =>
+#if CLIENT
+            !ThreadManager.IsClientSimulationThread &&
+#endif
+            mainPaused;
+
+        public static CoroutineHandle StartCoroutine(IEnumerable<CoroutineStatus> func, string name = "") =>
+            Register(func, name, worldOwned: false);
+
+        internal static CoroutineHandle StartWorldCoroutine(IEnumerable<CoroutineStatus> func, string name = "") =>
+            Register(func, name, worldOwned: true);
+
+        private static CoroutineHandle Register(IEnumerable<CoroutineStatus> func, string name, bool worldOwned)
         {
-            var handle = new CoroutineHandle(func.GetEnumerator(), name);
+            var handle = new CoroutineHandle(func.GetEnumerator(), name) { WorldOwned = worldOwned };
             lock (Coroutines)
             {
                 Coroutines.Add(handle);
@@ -136,6 +154,9 @@ namespace Barotrauma
         {
             return StartCoroutine(DoInvokeAfter(action, delay));
         }
+
+        internal static CoroutineHandle InvokeWorld(Action action, float delay = 0f) =>
+            StartWorldCoroutine(DoInvokeAfter(action, delay));
 
         private static IEnumerable<CoroutineStatus> DoInvokeAfter(Action? action, float delay)
         {
@@ -202,25 +223,26 @@ namespace Barotrauma
             }
         }
 
-        private static bool PerformCoroutineStep(CoroutineHandle handle)
+        private static bool PerformCoroutineStep(CoroutineHandle handle, float deltaTime)
         {
+            if (handle.AbortRequested) { return true; }
             var current = handle.Coroutine.Current;
             if (current != null)
             {
-                if (current.EndsCoroutine(handle) || handle.AbortRequested) { return true; }
-                if (!current.CheckFinished(DeltaTime)) { return false; }
+                if (current.EndsCoroutine(handle)) { return true; }
+                if (!current.CheckFinished(deltaTime)) { return false; }
             }
             if (!handle.Coroutine.MoveNext()) { return true; }
             return false;
         }
 
-        private static bool IsDone(CoroutineHandle handle)
+        private static bool IsDone(CoroutineHandle handle, float deltaTime)
         {
 #if !DEBUG
             try
             {
 #endif
-                return PerformCoroutineStep(handle);
+                return PerformCoroutineStep(handle, deltaTime);
 #if !DEBUG
             }
             catch (Exception e)
@@ -235,27 +257,53 @@ namespace Barotrauma
 #endif
         }
         // Updating just means stepping through all the coroutines
-        private static readonly List<CoroutineHandle> coroutinePass = new List<CoroutineHandle>();
+        private static readonly List<CoroutineHandle> mainCoroutinePass = new List<CoroutineHandle>();
+#if CLIENT
+        private static readonly List<CoroutineHandle> worldCoroutinePass = new List<CoroutineHandle>();
+
+        internal static void UpdateWorld(float deltaTime) =>
+            Advance(worldCoroutinePass, deltaTime, includeRegular: false, includeWorld: true);
+#endif
+
         public static void Update(bool paused, float deltaTime)
         {
-            Paused = paused;
-            DeltaTime = deltaTime;
+            mainPaused = paused;
+            mainDeltaTime = deltaTime;
+#if CLIENT
+            bool includeWorld = !GameMain.HasGameplaySimulation &&
+                (!paused || !GameMain.IsSingleplayer || Screen.Selected != GameMain.GameScreen);
+#else
+            const bool includeWorld = true;
+#endif
+            Advance(mainCoroutinePass, deltaTime, includeRegular: true, includeWorld: includeWorld);
+        }
 
+        private static void Advance(List<CoroutineHandle> pass, float deltaTime, bool includeRegular, bool includeWorld)
+        {
             // Do not optimize this as a for loop directly over the Coroutines list!
             // Coroutines are able to spawn new coroutines!
             lock (Coroutines)
             {
-                coroutinePass.AddRange(Coroutines);
-            }
-            foreach (var coroutine in coroutinePass)
-            {
-                if (!IsDone(coroutine)) { continue; }
-                lock (Coroutines)
+                foreach (var coroutine in Coroutines)
                 {
-                    Coroutines.Remove(coroutine);
+                    if (coroutine.WorldOwned ? includeWorld : includeRegular) { pass.Add(coroutine); }
                 }
             }
-            coroutinePass.Clear();
+            try
+            {
+                foreach (var coroutine in pass)
+                {
+                    if (!IsDone(coroutine, deltaTime)) { continue; }
+                    lock (Coroutines)
+                    {
+                        Coroutines.Remove(coroutine);
+                    }
+                }
+            }
+            finally
+            {
+                pass.Clear();
+            }
         }
 
         public static void ListCoroutines()
