@@ -615,7 +615,7 @@ namespace Barotrauma
                 {
 #if SERVER
                     int eventCount = GameMain.Server.EntityEventManager.Events.Count();
-                    int uniqueEventCount = GameMain.Server.EntityEventManager.UniqueEvents.Count();
+                    int uniqueEventCount = GameMain.Server.EntityEventManager.UniqueEventHistory.Count;
 #endif
                     HashSet<Submarine> connectedSubs = new HashSet<Submarine>() { sub };
                     foreach (Submarine otherSub in Submarine.Loaded)
@@ -632,7 +632,7 @@ namespace Barotrauma
 #if SERVER
                     //remove any events created during the removal of the entities
                     GameMain.Server.EntityEventManager.Events.RemoveRange(eventCount, GameMain.Server.EntityEventManager.Events.Count - eventCount);
-                    GameMain.Server.EntityEventManager.UniqueEvents.RemoveRange(uniqueEventCount, GameMain.Server.EntityEventManager.UniqueEvents.Count - uniqueEventCount);
+                    GameMain.Server.EntityEventManager.TruncateUniqueEvents(uniqueEventCount);
 #endif
                     if (remainingOutpostGenerationTries <= 0)
                     {
