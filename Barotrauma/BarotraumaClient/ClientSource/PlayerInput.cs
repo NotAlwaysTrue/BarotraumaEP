@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using System;
+using System.Runtime.CompilerServices;
 #if WINDOWS
 using System.Runtime.InteropServices;
 #endif
@@ -501,6 +502,8 @@ namespace Barotrauma
             return new PlatformSample(true, mouse, Keyboard.GetState());
         }
 
+        // Mods patch this entry point after the window update loop has already started.
+        [MethodImpl(MethodImplOptions.NoInlining)]
         public static void Update(double deltaTime) => ApplyPlatformSample(deltaTime, ReadPlatformSample());
 
         internal static void ApplyPlatformSample(double deltaTime, PlatformSample input)

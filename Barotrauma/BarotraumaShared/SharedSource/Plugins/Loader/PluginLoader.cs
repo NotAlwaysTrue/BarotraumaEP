@@ -575,7 +575,7 @@ namespace Barotrauma.Plugins
 
                 try
                 {
-                    plugin.PluginMains.ForEach(static x => x.OnContentLoaded());
+                    HarmonyPatchTransactions.RunPluginLoad(() => plugin.PluginMains.ForEach(static x => x.OnContentLoaded()));
                 }
                 catch (Exception e)
                 {
