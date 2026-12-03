@@ -10,7 +10,8 @@ namespace Barotrauma
         // before paying for a graph traversal and a synchronous thread-pool dispatch.
         private const int MinimumGaps = 1536;
         private const int MinimumFloodSources = 16;
-        private const int MinimumFloodWorkPerGroup = 8192;
+        // A flood step's cost grows with the number of leaking gaps.
+        private const int MinimumFloodsPerGroup = 16;
         private const int TopologyIdleLimit = 120;
         private const int MinimumHulls = 32;
         private const int MinimumHullWaveSamples = 8192;
@@ -40,7 +41,6 @@ namespace Barotrauma
         private int cachedHullCount;
         private int groupCount;
         private int idleFrames;
-        private int framesBeforeWorkloadCheck;
         private List<Hull>[] hullJobs;
         private int hullRetryFrames;
 #if CLIENT
@@ -163,11 +163,6 @@ namespace Barotrauma
                 ClearTopology();
             }
             if (gaps.Count < minimumCount) { return false; }
-            if (checkWorkload && framesBeforeWorkloadCheck > 0)
-            {
-                framesBeforeWorkloadCheck--;
-                return false;
-            }
 
             if (!ModCompability.CanRunGapUpdatesInParallel()) { return false; }
 
@@ -195,17 +190,6 @@ namespace Barotrauma
                 if (groupCount < 2 || (checkWorkload && !HasEnoughWork(hulls.Count))) { return false; }
 
                 UpdateGroups(work, hulls.Count, gaps, orderedIndices, deltaTime);
-                if (checkWorkload)
-                {
-                    // These leaks just ran. Recheck when the first one can run again.
-                    // Any newly active leak is still updated by the ordinary serial path.
-                    int framesToSkip = 7;
-                    foreach (int gap in pendingFloods)
-                    {
-                        framesToSkip = Math.Min(framesToSkip, gaps[gap].UpdatesUntilExteriorFlood - 1);
-                    }
-                    framesBeforeWorkloadCheck = framesToSkip;
-                }
                 return true;
             }
             finally
@@ -323,7 +307,7 @@ namespace Barotrauma
             for (int i = 0; i < groupCount; i++)
             {
                 Group group = groups[i];
-                if ((long)group.HullCount * group.PendingFloods >= MinimumFloodWorkPerGroup &&
+                if (group.PendingFloods >= MinimumFloodsPerGroup &&
                     ++substantialGroups >= 2)
                 {
                     return true;
@@ -413,7 +397,6 @@ namespace Barotrauma
             hullJobs = null;
             hullRetryFrames = 0;
             idleFrames = 0;
-            framesBeforeWorkloadCheck = 0;
             nodeIndices.Clear();
             topology.Clear();
             topologyLinks.Clear();
