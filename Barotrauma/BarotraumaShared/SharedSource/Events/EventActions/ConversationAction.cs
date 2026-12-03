@@ -265,14 +265,7 @@ namespace Barotrauma
                 if (dialogOpened)
                 {
 #if CLIENT
-                    dialogBox?.Close();
-                    GUIMessageBox.MessageBoxes.ForEachMod(mb => 
-                    { 
-                        if (mb.UserData as string == "ConversationAction")
-                        {
-                            (mb as GUIMessageBox)?.Close();
-                        }
-                    });
+                    CloseDialog(interruptOtherDialogs: true);
 #else
                     foreach (Client c in GameMain.Server.ConnectedClients)
                     {
@@ -335,9 +328,9 @@ namespace Barotrauma
 #if CLIENT
             if (shouldEndConversations)
             {
-                dialogBox?.Close();
-                dialogBox = null;
+                CloseDialog(interruptOtherDialogs: false);
             }
+            else { pendingDialogStart = null; }
 #endif
         }
 
@@ -346,6 +339,9 @@ namespace Barotrauma
         /// </summary>
         public void RetriggerAfter(float delay)
         {
+#if CLIENT
+            pendingDialogStart = null;
+#endif
             startDelay = delay;
             dialogOpened = false;
             selectedOption = -1;
@@ -648,6 +644,9 @@ namespace Barotrauma
                 if (IsBlockedByAnotherConversation(targetCharacter?.ToEnumerable(), BlockOtherConversationsDuration)) { return; }
             }
 
+#if CLIENT
+            if (IsBlockedByMenu || DeferDialogStart(speaker, targetCharacter)) { return; }
+#endif
 
             if (speaker?.AIController is HumanAIController humanAI)
             {

@@ -4,6 +4,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using SharpFont;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
@@ -48,6 +49,7 @@ namespace Barotrauma
         private int baseHeight;
 
         private readonly Dictionary<uint, GlyphData> texCoords;
+        private readonly ConcurrentDictionary<uint, float> dynamicGlyphAdvances;
         private readonly List<Texture2D> textures;
         private readonly GraphicsDevice graphicsDevice;
 
@@ -56,7 +58,8 @@ namespace Barotrauma
 
         private Vector2 currentDynamicAtlasCoords;
         private int currentDynamicAtlasNextY;
-        uint[] currentDynamicPixelBuffer;
+        private uint[] currentDynamicPixelBuffer;
+        private uint? dynamicAtlasSize;
 
         public bool DynamicLoading
         {
@@ -78,6 +81,19 @@ namespace Barotrauma
             }
             set
             {
+                if (DynamicLoading)
+                {
+                    using (new WriteLock(rwl))
+                    lock (face)
+                    {
+                        if (size == value) { return; }
+                        size = value;
+                        LoadBaseHeight();
+                        dynamicGlyphAdvances.Clear();
+                    }
+                    return;
+                }
+
                 size = value;
                 if (graphicsDevice != null) { RenderAtlas(graphicsDevice); }
             }
@@ -107,6 +123,8 @@ namespace Barotrauma
             Vector2 DrawOffset = default,
             float Advance = default,
             Rectangle TexCoords = default);
+
+        private readonly record struct RasterizedGlyph(float Advance, byte[] Bitmap = null, int Width = 0, Vector2 Offset = default);
 
         public static Dictionary<Identifier, uint> GetGlyphNamesForFont(string filePath, Range<uint> charRange)
         {
@@ -183,27 +201,14 @@ namespace Barotrauma
             uint baseChar = 0x54,
             TextManager.SpeciallyHandledCharCategory speciallyHandledCharCategory = TextManager.SpeciallyHandledCharCategory.None)
         {
+            this.filename = filename;
+            this.iconFont = iconFont;
             lock (globalMutex)
             {
                 Lib ??= new Library();
+                face = FontList.Find(font => font.filename == filename)?.face ?? new Face(Lib, filename);
             }
 
-            this.filename = filename;
-            this.face = null;
-            this.iconFont = iconFont;
-            using (new ReadLock(rwl))
-            {
-                foreach (ScalableFont font in FontList)
-                {
-                    if (font.filename == filename)
-                    {
-                        this.face = font.face;
-                        break;
-                    }
-                }
-            }
-
-            this.face ??= new Face(Lib, filename);
             this.size = size;
             this.textures = new List<Texture2D>();
             this.texCoords = new Dictionary<uint, GlyphData>();
@@ -213,7 +218,12 @@ namespace Barotrauma
             this.charRanges = charRanges ?? [0x20, 0xFFFF];
             this.baseChar = baseChar;
 
-            if (gd != null && !dynamicLoading)
+            if (dynamicLoading)
+            {
+                dynamicGlyphAdvances = new ConcurrentDictionary<uint, float>();
+                lock (face) { LoadBaseHeight(); }
+            }
+            else if (gd != null)
             {
                 RenderAtlas(gd);
             }
@@ -222,6 +232,75 @@ namespace Barotrauma
             {
                 FontList.Add(this);
             }
+        }
+
+        private void LoadBaseHeight()
+        {
+            face.SetPixelSizes(0, size);
+            face.LoadGlyph(face.GetCharIndex(baseChar), LoadFlags.Default, LoadTarget.Normal);
+            baseHeight = face.Glyph.Metrics.Height.ToInt32();
+        }
+
+        // The FreeType face and its glyph slot are shared by fonts using the same file.
+        private GlyphSlot LoadGlyph(uint character)
+        {
+            uint glyphIndex = face.GetCharIndex(character);
+            if (glyphIndex == 0) { return null; }
+            face.SetPixelSizes(0, size);
+            face.LoadGlyph(glyphIndex, LoadFlags.Default, LoadTarget.Normal);
+            return face.Glyph;
+        }
+
+        private RasterizedGlyph RasterizeGlyph(uint character)
+        {
+            lock (face)
+            {
+                GlyphSlot glyph = LoadGlyph(character);
+                if (glyph == null) { return default; }
+                float advance = (float)glyph.Metrics.HorizontalAdvance;
+                if (glyph.Metrics.Width == 0 || glyph.Metrics.Height == 0)
+                {
+                    return new RasterizedGlyph(Math.Max(advance, 0f));
+                }
+
+                glyph.RenderGlyph(RenderMode.Normal);
+                // SharpFont snapshots the native slot when Face.Glyph is read.
+                glyph = face.Glyph;
+                FTBitmap bitmap = glyph.Bitmap;
+                var offset = new Vector2(glyph.BitmapLeft, baseHeight * 14 / 10 - glyph.BitmapTop);
+                return new RasterizedGlyph(advance, bitmap.BufferData, bitmap.Width, offset);
+            }
+        }
+
+        private float GetGlyphAdvance(uint character)
+        {
+            if (!DynamicLoading) { return GetGlyphData(character).Advance; }
+            if (dynamicGlyphAdvances.TryGetValue(character, out float advance)) { return advance; }
+
+            // Layout can run on the simulation thread before the first draw of a glyph.
+            lock (face)
+            {
+                if (dynamicGlyphAdvances.TryGetValue(character, out advance)) { return advance; }
+
+                GlyphSlot glyph = LoadGlyph(character);
+                if (glyph != null)
+                {
+                    var metrics = glyph.Metrics;
+                    advance = (float)metrics.HorizontalAdvance;
+                    if (metrics.Width == 0 || metrics.Height == 0) { advance = Math.Max(advance, 0f); }
+                }
+                dynamicGlyphAdvances.TryAdd(character, advance);
+                return advance;
+            }
+        }
+
+        private float GetTextAdvance(uint character)
+        {
+            if (TextManager.IconRange.Contains(character) && iconFont != null)
+            {
+                return iconFont.GetGlyphAdvance(character) * (LineHeight / iconFont.LineHeight);
+            }
+            return GetGlyphAdvance(character);
         }
 
         /// <summary>
@@ -254,9 +333,7 @@ namespace Barotrauma
 
             using (new WriteLock(rwl))
             {
-                face.SetPixelSizes(0, size);
-                face.LoadGlyph(face.GetCharIndex(baseChar), LoadFlags.Default, LoadTarget.Normal);
-                baseHeight = face.Glyph.Metrics.Height.ToInt32();
+                lock (face) { LoadBaseHeight(); }
 
                 for (int i = 0; i < charRanges.Length; i += 2)
                 {
@@ -264,32 +341,15 @@ namespace Barotrauma
                     uint end = charRanges[i + 1];
                     for (uint j = start; j <= end; j++)
                     {
-                        uint glyphIndex = face.GetCharIndex(j);
-                        if (glyphIndex == 0)
+                        RasterizedGlyph glyph = RasterizeGlyph(j);
+                        if (glyph.Bitmap == null)
                         {
-                            texCoords.Add(j, new GlyphData(
-                                Advance: 0,
-                                TexIndex: -1));
+                            texCoords.Add(j, new GlyphData(Advance: glyph.Advance, TexIndex: -1));
                             continue;
                         }
-                        face.LoadGlyph(glyphIndex, LoadFlags.Default, LoadTarget.Normal);
-                        if (face.Glyph.Metrics.Width == 0 || face.Glyph.Metrics.Height == 0)
-                        {
-                            //glyph is empty, but char might still apply advance
-                            GlyphData blankData = new GlyphData(
-                                Advance: Math.Max((float)face.Glyph.Metrics.HorizontalAdvance, 0f),
-                                TexIndex: -1); //indicates no texture because the glyph is empty
-
-                            texCoords.Add(j, blankData);
-                            continue;
-                        }
-                        //stacktrace doesn't really work that well when RenderGlyph throws an exception
-                        face.Glyph.RenderGlyph(RenderMode.Normal);
-                        byte[] bitmap = face.Glyph.Bitmap.BufferData;
-                        int glyphWidth = face.Glyph.Bitmap.Width;
+                        byte[] bitmap = glyph.Bitmap;
+                        int glyphWidth = glyph.Width;
                         int glyphHeight = bitmap.Length / glyphWidth;
-
-                        //if (glyphHeight>lineHeight) lineHeight=glyphHeight;
 
                         if (glyphWidth > texDims - 1 || glyphHeight > texDims - 1)
                         {
@@ -321,10 +381,10 @@ namespace Barotrauma
                         }
 
                         GlyphData newData = new GlyphData(
-                            Advance: (float)face.Glyph.Metrics.HorizontalAdvance,
+                            Advance: glyph.Advance,
                             TexIndex: texIndex,
                             TexCoords: new Rectangle((int)currentCoords.X, (int)currentCoords.Y, glyphWidth, glyphHeight),
-                            DrawOffset: new Vector2(face.Glyph.BitmapLeft, baseHeight * 14 / 10 - face.Glyph.BitmapTop)
+                            DrawOffset: glyph.Offset
                         );
                         texCoords.Add(j, newData);
 
@@ -349,20 +409,20 @@ namespace Barotrauma
 
         private void DynamicRenderAtlas(GraphicsDevice gd, uint character)
         {
-            bool missingCharacterFound = false;
             using (new ReadLock(rwl))
             {
-                missingCharacterFound = !texCoords.ContainsKey(character);
+                if (dynamicAtlasSize == size && texCoords.ContainsKey(character)) { return; }
             }
-            if (!missingCharacterFound) { return; }
             DynamicRenderAtlas(gd, character.ToEnumerable());
         }
 
         private void DynamicRenderAtlas(GraphicsDevice gd, string str)
         {
+            if (str.Length == 0) { return; }
             bool missingCharacterFound = false;
             using (new ReadLock(rwl))
             {
+                missingCharacterFound = dynamicAtlasSize != size;
                 foreach (var character in str)
                 {
                     if (texCoords.ContainsKey(character)) { continue; }
@@ -388,19 +448,18 @@ namespace Barotrauma
                 return;
             }
 
-            byte[] bitmap;
-            int glyphWidth; int glyphHeight;
-            Fixed26Dot6 horizontalAdvance;
-            Vector2 drawOffset;
-
             using (new WriteLock(rwl))
             {
-                if (textures.Count == 0)
+                if (dynamicAtlasSize != size)
                 {
-                    face.SetPixelSizes(0, size);
-                    face.LoadGlyph(face.GetCharIndex(baseChar), LoadFlags.Default, LoadTarget.Normal);
-                    baseHeight = face.Glyph.Metrics.Height.ToInt32();
+                    textures.ForEach(texture => texture.Dispose());
+                    textures.Clear();
+                    texCoords.Clear();
+                    currentDynamicAtlasCoords = Vector2.Zero;
+                    currentDynamicAtlasNextY = 0;
+                    currentDynamicPixelBuffer = null;
                     textures.Add(new Texture2D(gd, texDims, texDims, false, SurfaceFormat.Color));
+                    dynamicAtlasSize = size;
                 }
 
                 bool anyChanges = false;
@@ -409,34 +468,17 @@ namespace Barotrauma
                 {
                     if (texCoords.ContainsKey(character)) { continue; }
 
-                    uint glyphIndex = face.GetCharIndex(character);
-                    if (glyphIndex == 0)
+                    RasterizedGlyph glyph = RasterizeGlyph(character);
+                    dynamicGlyphAdvances.TryAdd(character, glyph.Advance);
+                    if (glyph.Bitmap == null)
                     {
-                        texCoords.Add(character, new GlyphData(
-                            Advance: 0,
-                            TexIndex: -1));
+                        texCoords.Add(character, new GlyphData(Advance: glyph.Advance, TexIndex: -1));
                         continue;
                     }
 
-                    face.SetPixelSizes(0, size);
-                    face.LoadGlyph(glyphIndex, LoadFlags.Default, LoadTarget.Normal);
-                    if (face.Glyph.Metrics.Width == 0 || face.Glyph.Metrics.Height == 0)
-                    {
-                        //glyph is empty, but char might still apply advance
-                        GlyphData blankData = new GlyphData(
-                            Advance: Math.Max((float)face.Glyph.Metrics.HorizontalAdvance, 0f),
-                            TexIndex: -1); //indicates no texture because the glyph is empty
-                        texCoords.Add(character, blankData);
-                        continue;
-                    }
-
-                    //stacktrace doesn't really work that well when RenderGlyph throws an exception
-                    face.Glyph.RenderGlyph(RenderMode.Normal);
-                    bitmap = (byte[])face.Glyph.Bitmap.BufferData.Clone();
-                    glyphWidth = face.Glyph.Bitmap.Width;
-                    glyphHeight = bitmap.Length / glyphWidth;
-                    horizontalAdvance = face.Glyph.Metrics.HorizontalAdvance;
-                    drawOffset = new Vector2(face.Glyph.BitmapLeft, baseHeight * 14 / 10 - face.Glyph.BitmapTop);
+                    byte[] bitmap = glyph.Bitmap;
+                    int glyphWidth = glyph.Width;
+                    int glyphHeight = bitmap.Length / glyphWidth;
 
                     if (glyphWidth > texDims - 1 || glyphHeight > texDims - 1)
                     {
@@ -462,10 +504,10 @@ namespace Barotrauma
                     }
 
                     GlyphData newData = new GlyphData(
-                        Advance: (float)horizontalAdvance,
+                        Advance: glyph.Advance,
                         TexIndex: textures.Count - 1,
                         TexCoords: new Rectangle((int)currentDynamicAtlasCoords.X, (int)currentDynamicAtlasCoords.Y, glyphWidth, glyphHeight),
-                        DrawOffset: drawOffset
+                        DrawOffset: glyph.Offset
                     );
                     texCoords.Add(character, newData);
 
@@ -875,8 +917,7 @@ namespace Barotrauma
                 }
 
                 //Otherwise, advance based on the width of the current character
-                float gdAdvance = GetGlyphAdvance(text[i]);
-                float advance = gdAdvance;
+                float advance = GetTextAdvance(text[i]);
                 if (currentPos.X + advance >= width)
                 {
                     //Advancing based on the last character
@@ -894,7 +935,7 @@ namespace Barotrauma
                             //A breaker (whitespace or CJK) was found earlier
                             //in this line, so let's break the line there
                             i = lastBreakerIndex.Value + 1;
-                            advance = GetGlyphAdvance(text[i]);
+                            advance = GetTextAdvance(text[i]);
                         }
 
                         nextLine();
@@ -914,17 +955,6 @@ namespace Barotrauma
             result += text[currLineStart..].Remove("\n");
             requestedCharPos = foundCharPos;
             return result;
-
-            float GetGlyphAdvance(char c)
-            {
-                if (TextManager.IconRange.Contains(c) && iconFont != null)
-                {
-                    float scale = LineHeight / iconFont.LineHeight;
-                    return iconFont.GetGlyphData(c).Advance * scale;
-                }
-
-                return GetGlyphData(c).Advance;
-            }
         }
 
         public Vector2 MeasureString(LocalizedString str, bool removeExtraSpacing = false)
@@ -950,11 +980,6 @@ namespace Barotrauma
             {
                 retVal.Y = baseHeight;
             }
-            if (DynamicLoading)
-            {
-                DynamicRenderAtlas(graphicsDevice, text);
-            }
-
             for (int i = 0; i < text.Length; i++)
             {
                 if (text[i] == '\n')
@@ -963,19 +988,7 @@ namespace Barotrauma
                     retVal.Y += LineHeight;
                     continue;
                 }
-                uint charIndex = text[i];
-
-                if (TextManager.IconRange.Contains(charIndex) && iconFont != null)
-                {
-                    GlyphData gd = iconFont.GetGlyphData(charIndex);
-                    float scale = LineHeight / iconFont.LineHeight;
-                    currentLineX += gd.Advance * scale;
-                }
-                else
-                {
-                    currentLineX += GetGlyphData(charIndex).Advance;
-                }
-
+                currentLineX += GetTextAdvance(text[i]);
                 retVal.X = Math.Max(retVal.X, currentLineX);
             }
             return retVal;
@@ -983,17 +996,12 @@ namespace Barotrauma
 
         public Vector2 MeasureChar(char c)
         {
-            Vector2 retVal = Vector2.Zero;
-            retVal.Y = LineHeight;
-
-            var (gd, _) = GetGlyphDataAndTextureForChar(c);
-            retVal.X = gd.Advance;
-            return retVal;
+            return new Vector2(GetGlyphAdvance(c), LineHeight);
         }
 
         public (GlyphData GlyphData, Texture2D Texture) GetGlyphDataAndTextureForChar(char c)
         {
-            if (DynamicLoading && !texCoords.ContainsKey(c))
+            if (DynamicLoading)
             {
                 DynamicRenderAtlas(graphicsDevice, c);
             }
@@ -1005,7 +1013,10 @@ namespace Barotrauma
 
         public void Dispose()
         {
-            FontList.Remove(this);
+            lock (globalMutex)
+            {
+                FontList.Remove(this);
+            }
             foreach (Texture2D texture in textures)
             {
                 texture.Dispose();
