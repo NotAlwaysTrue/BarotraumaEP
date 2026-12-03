@@ -493,24 +493,17 @@ namespace Barotrauma
             }
         }
         
+        // Keep the render passes in DrawMap so existing Harmony transpilers can match their IL.
         public void DrawMap(GraphicsDevice graphics, SpriteBatch spriteBatch, double deltaTime)
         {
-            if (mapDrawState is { } state)
-            {
-                DrawMapCore(graphics, spriteBatch, deltaTime, state.Frame, state.Alpha, Cam);
-                return;
-            }
+            var state = mapDrawState;
+            var presentation = state.HasValue
+                ? state.Value.Frame
+                : Volatile.Read(ref presentationFrames).ReadLatest();
+            float alpha = state?.Alpha ?? presentation?.InterpolationAlpha() ?? (float)Timing.Alpha;
+            Camera cam = state.HasValue ? Cam : PrepareRenderCamera(presentation, alpha);
+            using var drawPoses = new WorldRenderPoses.DrawScope(presentation?.Poses, alpha, cam);
 
-            var presentation = Volatile.Read(ref presentationFrames).ReadLatest();
-            float alpha = presentation?.InterpolationAlpha() ?? (float)Timing.Alpha;
-            Camera camera = PrepareRenderCamera(presentation, alpha);
-            using var drawPoses = new WorldRenderPoses.DrawScope(presentation?.Poses, alpha, camera);
-            DrawMapCore(graphics, spriteBatch, deltaTime, presentation, alpha, camera);
-        }
-
-        private void DrawMapCore(GraphicsDevice graphics, SpriteBatch spriteBatch, double deltaTime,
-            PresentationFrame presentation, float alpha, Camera cam)
-        {
             if (presentation == null)
             {
                 foreach (Submarine sub in Submarine.Loaded)
