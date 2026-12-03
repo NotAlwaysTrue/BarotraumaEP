@@ -98,7 +98,7 @@ namespace Barotrauma
                 }
                 else if (Level.Loaded.Type == LevelData.LevelType.Outpost)
                 {
-                    if (GameMain.GameSession.RoundDuration < 120.0f &&
+                    if (GameMain.GameSession.RoundDuration < 120.0f && 
                         speaker?.CurrentHull != null &&
                         (GameMain.GameSession.Map?.CurrentLocation?.Reputation == null || GameMain.GameSession.Map?.CurrentLocation?.Reputation?.Value >= 0.0f) &&
                         Character.CharacterList.Any(c => c.TeamID != speaker.TeamID && c.CurrentHull == speaker.CurrentHull)) 

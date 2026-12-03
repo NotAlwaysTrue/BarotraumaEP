@@ -394,7 +394,7 @@ namespace HomeAndHarbor.Resources
                             isIncreasing ?
                             MathF.Floor(existingAmount) % FullItemAmount :
                             MathUtils.PositiveModulo(MathF.Floor(existingAmount), FullItemAmount);
-
+                        
                         float desiredAmount = Math.Min(Amount / totalRatio * p.Ratio, GetMaxCount(p));
 
                         float weight =
@@ -491,7 +491,7 @@ namespace HomeAndHarbor.Resources
         }
 
         /// <summary>
-        /// Modify the amount of a given item that contributes to this resource.
+        /// Modify the amount of a given item that contributes to this resource. 
         /// The identifier can be either an identifier or a tag (however, if no matching item is configured to be generated or allowed for this resource, the method will do nothing).
         /// If there's an item with the identifier, items with the same tag are ignored (e.g. "divingsuit" will match the basic diving suit even if there are some modded suits with that tag).
         /// </summary>
@@ -515,7 +515,7 @@ namespace HomeAndHarbor.Resources
         }
 
         /// <summary>
-        /// Modify the amount of some specific items that contribute to this resource.
+        /// Modify the amount of some specific items that contribute to this resource. 
         /// Prefabs in the list that aren't configured to be generated or allowed for this resource will be ignored.
         /// </summary>
         public void Modify(IEnumerable<ItemPrefab> prefabs, float amountToAdd)
@@ -537,7 +537,7 @@ namespace HomeAndHarbor.Resources
             }
 
             float remainder = amountToAdd;
-            remainder = DistributeToFinishOffPartialItems(allowedPrefabs, remainder);
+            remainder = DistributeToFinishOffPartialItems(allowedPrefabs, remainder);            
 
             if (remainder is > ZeroEpsilon or < -ZeroEpsilon)
             {
@@ -820,7 +820,7 @@ namespace HomeAndHarbor.Resources
 
             //first create a dictionary of all items in the outpost that can contribute to the resource (both generated and allowed),
             //so we know to remove items that there should be 0 of (= items that aren't currently in itemAmountsByIdentifier)
-            Dictionary<Identifier, float> itemAmountsByIdentifierWithEmptyEntries =
+            Dictionary<Identifier, float> itemAmountsByIdentifierWithEmptyEntries = 
                 itemAmountsByIdentifier.ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
             //add the entries per item prefab, not per tag: if we e.g. added an empty entry for "ore" only when none of the ores are in itemAmountsByIdentifier,
             //the ores that have dropped to 0 would never get removed as long as some other ore is still left
@@ -886,7 +886,7 @@ namespace HomeAndHarbor.Resources
                         foreach (var containedItem in itemToRemove.ContainedItems.ToList())
                         {
                             containedItem.Drop(dropper: null);
-                            if (itemToRemove.ParentInventory == null ||
+                            if (itemToRemove.ParentInventory == null || 
                                 !itemToRemove.ParentInventory.TryPutItem(containedItem, user: null, allowedSlots: containedItem.AllowedSlots))
                             {
                                 //putting the item in the parent inventory failed, try finding a suitable container somewhere in the sub
@@ -907,7 +907,7 @@ namespace HomeAndHarbor.Resources
 #if DEBUG
                     sb.AppendLine($"  ‖color:{XMLExtensions.ToStringHex(Color.Red)}‖Removed x{removedItemCount} {identifier} from the outpost‖color:end‖");
 #endif
-                }
+                }                             
                 existingItemCounts[identifier] = existingCount;
             }
 
@@ -1170,7 +1170,7 @@ namespace HomeAndHarbor.Resources
 
         /// <summary>
         /// Handles refilling containers that are configured to be kept non-empty (e.g. placing rods back in the reactor if they've been removed).
-        ///
+        /// 
         /// Note that this must be handled after we've handled removing/adding items based on all the resources (see SetResourceToMatchItems).
         /// Otherwise we would need some extra logic for handling cases where e.g. advancedfuel runs out and a rod gets removed from the reactor,
         /// which would require finding more suitable fuel from some other resource like basicfuel.
@@ -1212,11 +1212,11 @@ namespace HomeAndHarbor.Resources
             }
             else if (item.Container != null)
             {
-                if ((!AvoidEmptyingContainer.IsEmpty && item.Container.HasTag(AvoidEmptyingContainer)) ||
-                    item.Container.HasTag(Tags.DontTakeItems) ||
-                    item.Container.HasTag(Tags.DontTakeItemsUnlessEmergency))
-                {
-                    return 0;
+                if ((!AvoidEmptyingContainer.IsEmpty && item.Container.HasTag(AvoidEmptyingContainer)) || 
+                    item.Container.HasTag(Tags.DontTakeItems) || 
+                    item.Container.HasTag(Tags.DontTakeItemsUnlessEmergency)) 
+                { 
+                    return 0; 
                 }
                 else if (!item.IsContainerPreferred(item.Container.GetComponent<ItemContainer>(), out bool isPreferencesDefined, out bool isSecondary))
                 {
@@ -1257,8 +1257,8 @@ namespace HomeAndHarbor.Resources
         }
 
         /// <summary>
-        /// Makes the resource amounts reflect the items currently in the outpost,
-        /// so if the player has brought items to the outpost or taken items from it,
+        /// Makes the resource amounts reflect the items currently in the outpost, 
+        /// so if the player has brought items to the outpost or taken items from it, 
         /// the resource amounts will be updated to match.
         /// </summary>
         private void SetResourceToMatchItems(Submarine outpost, bool shouldCreateLogs)
@@ -1267,7 +1267,7 @@ namespace HomeAndHarbor.Resources
             float prevAmount = Amount;
             Resource resourceToLog = GetResourceToLogAs() ?? this;
             float oldAmountToLog = resourceToLog.Amount;
-            List<Item> outpostItems =
+            List<Item> outpostItems = 
                 GetOutpostItems(outpost)
                 .Union(ItemsThatDidntFitInContainers)
                 .Where(it => !DepleteItemsInsteadOfRemoving || it.Condition > 0.0f)
@@ -1289,7 +1289,7 @@ namespace HomeAndHarbor.Resources
                 bool allowsAnyItem = allowedItems.None() && generatedItems.None();
 
                 float amountToAdd = 0.0f;
-                if (!generatedItem.Identifier.IsEmpty ||
+                if (!generatedItem.Identifier.IsEmpty || 
                     allowedItems.Any(allowedItem => allowedItem.MatchesItemPrefab(outpostItem.Prefab)) ||
                     (allowsAnyItem && existingItemAmountsByIdentifier.ContainsKey(itemIdentifier)))
                 {

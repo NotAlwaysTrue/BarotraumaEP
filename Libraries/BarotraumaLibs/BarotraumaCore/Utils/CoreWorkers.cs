@@ -20,7 +20,7 @@ internal sealed class CoreWorkers : IDisposable
         private bool stopping;
 
         // Called under the allocator lock. Report an affinity failure before accepting a batch.
-        internal void Start()
+        internal void Start(CoreWorkers scheduler)
         {
             if (thread != null) { return; }
             var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -28,16 +28,18 @@ internal sealed class CoreWorkers : IDisposable
             stopping = false;
             var worker = new Thread(() =>
             {
-                try { Core.Bind(); }
+                try { scheduler.TryBind(() => Core.Bind()); }
                 catch (Exception error) { ready.SetException(error); return; }
                 onComputeWorker = true;
+                // UnsafeStart gives each lane a clean context for jobs submitted with flow suppressed.
+                var workerContext = ExecutionContext.Capture()!;
                 ready.SetResult();
                 while (true)
                 {
                     signal.Wait();
                     Batch? batch = Interlocked.Exchange(ref pending, null);
                     if (Volatile.Read(ref stopping)) { return; }
-                    batch?.Execute();
+                    batch?.Execute(workerContext);
                 }
             })
             {
@@ -90,7 +92,7 @@ internal sealed class CoreWorkers : IDisposable
 
         internal bool IsFinished => Volatile.Read(ref participants) == Finished;
 
-        internal void Execute()
+        internal void Execute(ExecutionContext workerContext)
         {
             // Publish participation before taking work. A worker notified after all chunks
             // were claimed can leave without making the caller wait for it.
@@ -105,8 +107,7 @@ internal sealed class CoreWorkers : IDisposable
 
             try
             {
-                if (context == null) { Run(); }
-                else { ExecutionContext.Run(context, static state => ((Batch)state!).Run(), this); }
+                ExecutionContext.Run(context ?? workerContext, static state => ((Batch)state!).Run(), this);
             }
             catch (Exception error)
             {
@@ -168,6 +169,8 @@ internal sealed class CoreWorkers : IDisposable
     private readonly Lane[] computeCandidates;
     private readonly Lane[] dedicatedLanes;
     private readonly bool spreadDedicated;
+    private readonly bool automatic;
+    private int affinityDisabled;
     private readonly bool dedicatedSharesComputeLanes;
     private readonly PhysicalCore? renderCore;
     private readonly PhysicalCore? simulationCore;
@@ -182,6 +185,7 @@ internal sealed class CoreWorkers : IDisposable
 
     internal CoreWorkers(PhysicalCore[] cores, bool automatic, bool reserveClientCores = false)
     {
+        this.automatic = automatic;
         lanes = cores.Select(c => new Lane(c)).ToArray();
         int fastest = cores.Max(c => c.Performance);
         bool hybrid = automatic && cores.Any(c => c.Performance < fastest);
@@ -210,20 +214,54 @@ internal sealed class CoreWorkers : IDisposable
         dedicatedSharesComputeLanes = dedicatedLanes.Any(lane => computeCandidates.Contains(lane) && lane != protectedLane);
     }
 
-    internal Action BindRenderThread() =>
-        (renderCore ?? throw new InvalidOperationException("Client cores were not reserved.")).BindTemporarily();
+    private bool TryBind(Action bind)
+    {
+        if (Volatile.Read(ref affinityDisabled) != 0) { return false; }
+        try
+        {
+            bind();
+            return true;
+        }
+        catch (Exception error) when (automatic && PhysicalCore.IsAffinityError(error))
+        {
+            if (Interlocked.Exchange(ref affinityDisabled, 1) == 0)
+            {
+                Console.Error.WriteLine($"CPU affinity unavailable. Starting subsequent EP threads without pinning: {error.Message}");
+            }
+            return false;
+        }
+    }
 
-    internal void BindSimulationThread() =>
-        (simulationCore ?? throw new InvalidOperationException("Client cores were not reserved.")).Bind();
+    internal Action? BindRenderThread()
+    {
+        var core = renderCore ?? throw new InvalidOperationException("Client cores were not reserved.");
+        Action? restore = null;
+        TryBind(() => restore = core.BindTemporarily());
+        return restore;
+    }
 
-    internal Action EnterDedicated()
+    internal void BindSimulationThread()
+    {
+        var core = simulationCore ?? throw new InvalidOperationException("Client cores were not reserved.");
+        TryBind(() => core.Bind());
+    }
+
+    internal Action? EnterDedicated()
     {
         DedicatedThread registration;
         lock (gate)
         {
             var chosen = DedicatedLane(dedicated.Count);
-            chosen.Core.Bind();
-            registration = new DedicatedThread(PhysicalCore.CurrentNativeThreadId, chosen);
+            int id = 0;
+            if (!TryBind(() =>
+                {
+                    id = PhysicalCore.CurrentNativeThreadId;
+                    chosen.Core.Bind();
+                }))
+            {
+                return null;
+            }
+            registration = new DedicatedThread(id, chosen);
             dedicated.Add(registration);
             chosen.Dedicated++;
             RefreshComputeLanes();
@@ -240,7 +278,7 @@ internal sealed class CoreWorkers : IDisposable
                 dedicated.RemoveAt(dedicated.Count - 1);
                 registration.Lane.Dedicated--;
                 // Fill the vacated slot so two surviving dedicated threads still share one core.
-                if (slot < dedicated.Count && tail.Lane != DedicatedLane(slot))
+                if (Volatile.Read(ref affinityDisabled) == 0 && slot < dedicated.Count && tail.Lane != DedicatedLane(slot))
                 {
                     var destination = DedicatedLane(slot);
                     try
@@ -289,7 +327,7 @@ internal sealed class CoreWorkers : IDisposable
             {
                 int count = (int)Math.Min((long)end - start, computeLanes.Length);
                 if (count == 0) { return false; }
-                for (int i = 0; i < count; i++) { computeLanes[i].Start(); }
+                for (int i = 0; i < count; i++) { computeLanes[i].Start(this); }
                 batch = new Batch(start, end, count, action, token, patches);
                 for (int i = 0; i < count && !batch.IsFinished; i++)
                 {

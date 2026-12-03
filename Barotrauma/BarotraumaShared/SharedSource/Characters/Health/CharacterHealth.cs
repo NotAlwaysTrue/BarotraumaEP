@@ -20,7 +20,7 @@ namespace Barotrauma
             public Rectangle HighlightArea;
 
             public readonly LocalizedString Name;
-
+                        
 #if CLIENT
             private ContentXElement deferredIndicator;
             private ContentXElement deferredHighlight;
@@ -1003,7 +1003,7 @@ namespace Barotrauma
                             Character.AnimController.Limbs.LastOrDefault(l => l.HealthIndex == healthIndex && !l.IsSevered && !l.Hidden) ??
                             Character.AnimController.MainLimb;
                     }
-
+                    
                     affliction.Update(this, targetLimb, deltaTime);
                     CheckKarmaThreshold(affliction);
                     affliction.DamagePerSecondTimer += deltaTime;

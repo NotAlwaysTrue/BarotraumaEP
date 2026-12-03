@@ -523,8 +523,8 @@ internal class OutpostResourcesUI
             for (int i = logs.Count - 1; i >= 0; i--)
             {
                 EconomyLogEntry log = logs[i];
-                if (!log.MatchesResource(resourceToLogAs))
-                {
+                if (!log.MatchesResource(resourceToLogAs)) 
+                { 
                     if (FindAllResources(resource).None(log.MatchesResource))
                     {
                         continue;
@@ -567,7 +567,7 @@ internal class OutpostResourcesUI
         {
             foreach (Resource? r in resources)
             {
-                if (component.ResourceUIIdentifier == r.Identifier)
+                if (component.ResourceUIIdentifier == r.Identifier) 
                 {
                     return true;
                 }
@@ -614,7 +614,7 @@ internal class OutpostResourcesUI
         {
             generatedBy = growable.GetPlanter()?.Item ?? generatedBy;
         }
-
+        
         Sprite? sprite = generatedBy.Prefab.InventoryIcon ?? generatedBy.Prefab.Sprite;
         GUIFrame iconContainer = new GUIFrame(new RectTransform(Vector2.One, leftLayout.RectTransform, scaleBasis: ScaleBasis.BothHeight), style: null);
         new GUIImage(new RectTransform(new Vector2(0.9f), iconContainer.RectTransform, scaleBasis: ScaleBasis.Smallest, anchor: Anchor.Center), sprite);
@@ -823,8 +823,8 @@ internal class OutpostResourcesUI
                     tooltip.AppendLine(character.Name);
                 }
 
-                new GUITextBlock(new RectTransform(new Vector2(1f, 0), assigneeFrame.RectTransform, Anchor.BottomCenter),
-                    TextManager.GetWithVariable("outpostbuilderui.dwellerslayout", "[amount]", $"{characters.Length}"),
+                new GUITextBlock(new RectTransform(new Vector2(1f, 0), assigneeFrame.RectTransform, Anchor.BottomCenter), 
+                    TextManager.GetWithVariable("outpostbuilderui.dwellerslayout", "[amount]", $"{characters.Length}"), 
                     textAlignment: Alignment.BottomCenter)
                 {
                     ToolTip = tooltip.ToString().TrimEnd('\n')
@@ -834,8 +834,8 @@ internal class OutpostResourcesUI
             float globalMax = component.ResourceGenerator.MaximumRecipesPerTick;
             if (globalMax >= 0)
             {
-                GUITextBlock maxTextBlock = new GUITextBlock(new RectTransform(new Vector2(1f, 0f), listContent),
-                    text: TextManager.GetWithVariable($"outpostbuilderui.workstationcapped.{(MathUtils.NearlyEqual(globalMax, 1) ? "singular" : "plural")}", "[amount]", $"{globalMax}"),
+                GUITextBlock maxTextBlock = new GUITextBlock(new RectTransform(new Vector2(1f, 0f), listContent), 
+                    text: TextManager.GetWithVariable($"outpostbuilderui.workstationcapped.{(MathUtils.NearlyEqual(globalMax, 1) ? "singular" : "plural")}", "[amount]", $"{globalMax}"), 
                     textColor: GUIStyle.Red)
                 {
                     AutoScaleHorizontal = true,
@@ -883,7 +883,7 @@ internal class OutpostResourcesUI
 
                         new GUITextBlock(new RectTransform(Vector2.One, textLayout.RectTransform), RichString.Rich(label), font: GUIStyle.IconFont)
                         {
-                            ToolTip = TextManager.GetWithVariables("outpostbuilderui.generateditemtooltip", ("[amount]", $"{MathF.Round(amount, 2)}"), ("[item]", resource.DisplayName))
+                           ToolTip = TextManager.GetWithVariables("outpostbuilderui.generateditemtooltip", ("[amount]", $"{MathF.Round(amount, 2)}"), ("[item]", resource.DisplayName))
                         };
                     }
                     continue;
@@ -1000,7 +1000,7 @@ internal class OutpostResourcesUI
                 };
                 SetElementPosition(textLayout);
 
-                LocalizedString inputName = string.Join(", ",
+                LocalizedString inputName = string.Join(", ", 
                     converted.ConsumedItems.Select(consumed =>
                         GetItemNameWithAmount(consumed, inputItemRatio).Value));
                 LocalizedString outputName = string.Join(", ",
@@ -1119,7 +1119,7 @@ internal class OutpostResourcesUI
         }
         else
         {
-            GUITextBlock noDwellerAssignedBlock = new GUITextBlock(new RectTransform(new Vector2(1f, 0f), listContent), TextManager.Get("outpostbuilderui.nodwellerassigned"),
+            GUITextBlock noDwellerAssignedBlock = new GUITextBlock(new RectTransform(new Vector2(1f, 0f), listContent), TextManager.Get("outpostbuilderui.nodwellerassigned"), 
                 GUIStyle.Red, font: GUIStyle.SubHeadingFont, textAlignment: Alignment.Center)
             {
                 CanBeFocused = false,
@@ -1224,7 +1224,7 @@ internal class OutpostResourcesUI
     private string GetResourceContributionText(ItemPrefab prefab, int itemCount, bool isDepleted)
     {
         if (outpostData.ResourceManager is not ResourceManager resourceManager) { return string.Empty; }
-
+        
         List<string> lines = [];
         foreach (Resource resource in resourceManager.Resources)
         {
@@ -1236,7 +1236,7 @@ internal class OutpostResourcesUI
             float amount = itemCount / itemResource.ItemRatio;
             string line =
                 isDepleted ?
-                $"‖color:gui.red‖0‖end‖ ‖color:gui.orange‖{displayedResource.DisplayName}‖end‖" :
+                $"‖color:gui.red‖0‖end‖ ‖color:gui.orange‖{displayedResource.DisplayName}‖end‖" : 
                 $"‖color:gui.green‖{FormatAmount(amount)}‖end‖ ‖color:gui.orange‖{displayedResource.DisplayName}‖end‖";
             if (!lines.Contains(line))
             {
@@ -1401,7 +1401,7 @@ internal class OutpostResourcesUI
     {
         yield return resource;
 
-        if (resource.Prefab.ConsistsOfSubResources)
+        if (resource.Prefab.ConsistsOfSubResources) 
         {
             switch (resource)
             {
@@ -1598,9 +1598,9 @@ internal class OutpostResourcesUI
     {
         var frame = new GUIFrame(new RectTransform(new Vector2(1.0f, 0.1f), parent.RectTransform), style: null);
         var horizontalLayout = new GUILayoutGroup(new RectTransform(new Vector2(0.95f, 0.9f), frame.RectTransform, Anchor.Center), isHorizontal: true)
-        {
+        { 
             RelativeSpacing = 0.02f,
-            Stretch = true
+            Stretch = true 
         };
         GUIImage icon = new(new RectTransform(new Point(horizontalLayout.Rect.Height), horizontalLayout.RectTransform), modifier.Icon, scaleToFit: true)
         {

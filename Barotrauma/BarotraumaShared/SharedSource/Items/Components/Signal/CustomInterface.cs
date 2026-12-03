@@ -14,7 +14,7 @@ namespace Barotrauma.Items.Components
             public readonly CustomInterfaceElement BtnElement;
 
             public readonly Character User;
-
+            
             public EventData(CustomInterfaceElement btnElement, Character user)
             {
                 BtnElement = btnElement;
@@ -422,8 +422,8 @@ namespace Barotrauma.Items.Components
 
         partial void UpdateSignalsProjSpecific();
 
-        partial void InitProjSpecific();
-
+        partial void InitProjSpecific();     
+        
         private void ButtonClicked(CustomInterfaceElement btnElement, Character user)
         {
             if (btnElement == null) { return; }

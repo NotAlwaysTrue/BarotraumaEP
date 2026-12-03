@@ -998,7 +998,7 @@ namespace Barotrauma
 
             if (element != null)
             {
-                //go through all the attributes in the xml element
+                //go through all the attributes in the xml element 
                 //and set the value of the matching property if it is initializable
                 foreach (XAttribute attribute in element.Attributes())
                 {

@@ -83,38 +83,38 @@ namespace Barotrauma
                     }
                     else
 #endif
-                        if (characterDistSqr > MathUtils.Pow2(simplePhysicsDistance))
+                    if (characterDistSqr > MathUtils.Pow2(simplePhysicsDistance))
+                    {
+                        AnimController.SimplePhysicsEnabled = true;
+                    }
+                    //don't re-enable until the character comes to 90% of the distance threshold,
+                    //to avoid toggling simple physics on and off when the character is moving around the threshold distance
+                    else if (characterDistSqr < MathUtils.Pow2(simplePhysicsDistance * 0.9f))
+                    {
+                        if (Params.SimplePhysicsDistanceOffscreen > 0.0f && GameMain.NetworkMember is not { IsServer: true })
                         {
-                            AnimController.SimplePhysicsEnabled = true;
-                        }
-                        //don't re-enable until the character comes to 90% of the distance threshold,
-                        //to avoid toggling simple physics on and off when the character is moving around the threshold distance
-                        else if (characterDistSqr < MathUtils.Pow2(simplePhysicsDistance * 0.9f))
-                        {
-                            if (Params.SimplePhysicsDistanceOffscreen > 0.0f && GameMain.NetworkMember is not { IsServer: true })
+                            //same thing here: use a higher threshold for disabling simple physics than for enabling it,
+                            //to avoid toggling when the character is moving around the threshold distance
+                            if (IsOffscreen(distance: Params.SimplePhysicsDistanceOffscreen * 1.5f))
                             {
-                                //same thing here: use a higher threshold for disabling simple physics than for enabling it,
-                                //to avoid toggling when the character is moving around the threshold distance
-                                if (IsOffscreen(distance: Params.SimplePhysicsDistanceOffscreen * 1.5f))
-                                {
-                                    AnimController.SimplePhysicsEnabled = true;
+                                AnimController.SimplePhysicsEnabled = true;
 
-                                }
-                                else if (!IsOffscreen(distance: Params.SimplePhysicsDistanceOffscreen))
-                                {
-                                    AnimController.SimplePhysicsEnabled = false;
-                                }
                             }
-                            else
+                            else if (!IsOffscreen(distance: Params.SimplePhysicsDistanceOffscreen))
                             {
                                 AnimController.SimplePhysicsEnabled = false;
                             }
                         }
+                        else
+                        {
+                            AnimController.SimplePhysicsEnabled = false;
+                        }
+                    }
                 }
 
                 bool IsOffscreen(float distance)
                 {
-                    return
+                    return 
                         Math.Abs(WorldPosition.X - cam.WorldViewCenter.X) > cam.WorldView.Width / 2 + distance ||
                         Math.Abs(WorldPosition.Y - cam.WorldViewCenter.Y) > cam.WorldView.Height / 2 + distance;
                 }

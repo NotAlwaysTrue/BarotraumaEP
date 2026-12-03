@@ -113,6 +113,9 @@ namespace Barotrauma
 
     public partial class Hull : MapEntity, ISerializableEntity, IServerSerializable
     {
+        internal static uint BuoyancyMembershipRevision { get; private set; }
+        internal static void InvalidateBuoyancyMembership() => BuoyancyMembershipRevision++;
+
         public readonly static List<Hull> HullList = new List<Hull>();
         public readonly static List<EntityGrid> EntityGrids = new List<EntityGrid>();
 
@@ -518,6 +521,7 @@ namespace Barotrauma
             }
 
             HullList.Add(this);
+            InvalidateBuoyancyMembership();
 
             if (submarine == null || !submarine.Loading)
             {
@@ -678,6 +682,7 @@ namespace Barotrauma
         {
             base.Remove();
             HullList.Remove(this);
+            InvalidateBuoyancyMembership();
             InvalidateHullGapTopology();
 
             if (Submarine == null || (!Submarine.Loading && !Submarine.Unloading))
@@ -708,6 +713,7 @@ namespace Barotrauma
         {
             base.Remove();
             HullList.Remove(this);
+            InvalidateBuoyancyMembership();
             InvalidateHullGapTopology();
             BallastFlora?.Remove();
 

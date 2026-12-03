@@ -471,14 +471,14 @@ namespace Barotrauma
         /// Is there a loaded level set, and is it a friendly outpost (FriendlyNPC or Team1). Does not take reputation into account.
         /// </summary>
         public static bool IsLoadedFriendlyOutpost => 
-            loaded?.Type == LevelData.LevelType.Outpost &&
+            loaded?.Type == LevelData.LevelType.Outpost && 
             (loaded?.StartLocation?.Type?.OutpostTeam is CharacterTeamType.FriendlyNPC or CharacterTeamType.Team1 || loaded?.StartOutpost?.TeamID is CharacterTeamType.FriendlyNPC or CharacterTeamType.Team1);
 
         /// <summary>
         /// Is there a loaded level set, and does it belong to Team1.
         /// </summary>
         public static bool IsLoadedTeam1Outpost =>
-            loaded?.Type == LevelData.LevelType.Outpost &&
+            loaded?.Type == LevelData.LevelType.Outpost && 
             (loaded?.StartLocation?.Type?.OutpostTeam == CharacterTeamType.Team1 || loaded?.StartOutpost?.TeamID == CharacterTeamType.Team1);
 
         public LevelGenerationParams GenerationParams
@@ -529,7 +529,7 @@ namespace Barotrauma
                     }
                 }
 
-                if ((StartOutpost.Info.OutpostGenerationParams is { SpawnCrewInsideOutpost: true } && StartOutpost.GetConnectedSubs().Contains(Submarine.MainSub)) ||
+                if ((StartOutpost.Info.OutpostGenerationParams is { SpawnCrewInsideOutpost: true } && StartOutpost.GetConnectedSubs().Contains(Submarine.MainSub)) || 
                     Submarine.MainSub == null ||
                     forceRespawnInsideOutpost)
                 {
@@ -1853,9 +1853,18 @@ namespace Barotrauma
 
         private void ConnectWaypoints(Tunnel tunnel, Tunnel parentTunnel)
         {
+            WorldPositionIndex<WayPoint> parentPositions = null;
+            if (tunnel.WayPoints.Count >= 8 && parentTunnel.WayPoints.Count >= 16 && !Plugins.PluginLoader.LoadedPlugins.Any())
+            {
+                // Connecting a branch adds links and intermediate points, never parent candidates.
+                parentPositions = new();
+                parentPositions.Capture(parentTunnel.WayPoints, tunnel.WayPoints.Count);
+            }
             foreach (WayPoint wayPoint in tunnel.WayPoints)
             {
-                var closestWaypoint = FindClosestWayPoint(wayPoint.WorldPosition, parentTunnel);
+                var closestWaypoint = parentPositions == null
+                    ? FindClosestWayPoint(wayPoint.WorldPosition, parentTunnel)
+                    : parentPositions.FindNearest(wayPoint.WorldPosition, out _);
                 if (closestWaypoint == null) { continue; }
                 if (Submarine.PickBody(
                     ConvertUnits.ToSimUnits(wayPoint.WorldPosition),
@@ -1892,7 +1901,7 @@ namespace Barotrauma
             return FindClosestWayPoint(worldPosition, otherTunnel.WayPoints);
         }
 
-        private static WayPoint FindClosestWayPoint(Vector2 worldPosition, IEnumerable<WayPoint> waypoints, Func<WayPoint, bool> filter = null,
+        private static WayPoint FindClosestWayPoint(Vector2 worldPosition, IEnumerable<WayPoint> waypoints, Func<WayPoint, bool> filter = null, 
             Func<WayPoint, float> distanceMultiplier = null)
         {
             float closestDist = float.PositiveInfinity;
@@ -2571,7 +2580,7 @@ namespace Barotrauma
             }
 
             //connect entrances to the circle of waypoints we generated outside the outpost
-            newWaypoints.AddRange(ConnectEntranceWaypoints(outpost, newWaypoints, outsideWaypointInterval: 150.0f,
+            newWaypoints.AddRange(ConnectEntranceWaypoints(outpost, newWaypoints, outsideWaypointInterval: 150.0f, 
                 preferredDirections: new List<Vector2>() { -Vector2.UnitX, new Vector2(-0.5f, -0.5f), -Vector2.UnitY, new Vector2(0.5f, -0.5f), Vector2.UnitX }));
 
             foreach (var newWaypoint in newWaypoints)
@@ -4663,8 +4672,8 @@ namespace Barotrauma
                 DebugConsole.ThrowError($"No wreck files found for the level difficulty {LevelData.Difficulty}!");
                 Wrecks = new List<Submarine>();
                 return;
-            }
-            placeableWrecks.Shuffle(Rand.RandSync.ServerAndClient);
+            }                
+            placeableWrecks.Shuffle(Rand.RandSync.ServerAndClient);            
 
             int minWreckCount = Math.Min(Loaded.GenerationParams.MinWreckCount, placeableWrecks.Count);
             int maxWreckCount = Math.Min(Loaded.GenerationParams.MaxWreckCount, placeableWrecks.Count);
@@ -4750,7 +4759,7 @@ namespace Barotrauma
                     LevelData.ThalamusSpawn thalamusSpawn = LevelData.ThalamusSpawn.Random;
 
                     if (!thalamusSpawned)
-                    {
+                    { 
                         if (missionRequiresThalamus || LevelData.ForceThalamus == LevelData.ThalamusSpawn.Forced)
                         {
                             thalamusSpawn = LevelData.ThalamusSpawn.Forced;
@@ -4837,7 +4846,7 @@ namespace Barotrauma
         {
             // Reset the seed so the outposts keep the same on mirrored levels.
             ResetRandomSeed();
-
+            
             var outpostFiles = OutpostGenerator.GetOutpostFiles();
             if (outpostFiles.None() && OutpostGenerationParams.OutpostParams.None() && LevelData.ForceOutpostGenerationParams == null)
             {
@@ -5026,7 +5035,7 @@ namespace Barotrauma
                 if (GenerationParams.ForceOutpostPosition != Vector2.Zero)
                 {
                     spawnPos = new Vector2(
-                        Size.X * GenerationParams.ForceOutpostPosition.X,
+                        Size.X * GenerationParams.ForceOutpostPosition.X, 
                         Size.Y * (1.0f - GenerationParams.ForceOutpostPosition.Y));
                     float margin = 100.0f;
                     spawnPos = new Vector2(
@@ -5178,8 +5187,8 @@ namespace Barotrauma
             }
 
             bool missionRequiresBeaconStation = GameMain.GameSession?.GameMode?.Missions.Any(m => m.Prefab.RequireBeaconStation) ?? false;
-            if (!missionRequiresBeaconStation && !LevelData.HasBeaconStation && LevelData.ForceBeaconStation == null && string.IsNullOrEmpty(GenerationParams.ForceBeaconStation))
-            {
+            if (!missionRequiresBeaconStation && !LevelData.HasBeaconStation && LevelData.ForceBeaconStation == null && string.IsNullOrEmpty(GenerationParams.ForceBeaconStation)) 
+            { 
                 return; 
             }
 

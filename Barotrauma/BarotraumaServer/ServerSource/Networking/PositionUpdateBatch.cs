@@ -15,16 +15,18 @@ internal sealed class PositionUpdateBatch
     internal sealed class Selection
     {
         internal readonly List<(Entity Entity, bool ResetTimestamp)> Due = new();
+        internal Viewer? View;
         internal bool Ready;
 
         internal void Clear()
         {
             Due.Clear();
+            View = null;
             Ready = false;
         }
     }
 
-    private readonly record struct Viewer(Client Client, Character Character, Vector2 Position, Vector2? ViewTarget, bool Spectating)
+    internal readonly record struct Viewer(Client Client, Character Character, Vector2 Position, Vector2? ViewTarget, bool Spectating)
     {
         internal static Viewer Capture(Client client)
         {
@@ -37,13 +39,12 @@ internal sealed class PositionUpdateBatch
     private readonly record struct CharacterTarget(Character Entity, Vector2 Position, Vector2? ViewTarget, float RangeSquared, bool SlowCorpse);
     private readonly record struct ItemTarget(Item Entity, Vector2 Position, float Interval);
 
-    private readonly List<Viewer> viewers = new();
+    private readonly List<Client> recipients = new();
     private readonly List<CharacterTarget> characters = new();
     private readonly List<Submarine> submarines = new();
     private readonly List<ItemTarget> items = new();
     private readonly HashSet<Entity> alreadyQueued = new();
     private double now;
-    private bool prepared;
 
     private static readonly ParallelPatchContract selectionContract = new(
         originalEntries:
@@ -59,44 +60,58 @@ internal sealed class PositionUpdateBatch
         now = NetTime.Now;
         foreach (var client in clients)
         {
-            if (client.InGame && !client.NeedsMidRoundSync) { viewers.Add(Viewer.Capture(client)); }
+            if (!client.InGame || client.NeedsMidRoundSync) { continue; }
+            recipients.Add(client);
+            try { client.PositionSelection.View = Viewer.Capture(client); }
+            catch (Exception e) { DebugConsole.ThrowError($"Failed to capture the position viewer for {client.Name}.", e); }
         }
-        if (viewers.Count == 0) { return; }
+        if (recipients.Count == 0) { return; }
 
         foreach (var c in Character.CharacterList)
         {
-            if (!c.Enabled) { continue; }
-            characters.Add(new(c, c.WorldPosition, c.ViewTarget != c ? c.ViewTarget?.WorldPosition : null,
-                MathUtils.Pow2(c.Params.DisableDistance), c.IsDead && !c.AnimController.IsDraggedWithRope));
+            try
+            {
+                if (!c.Enabled) { continue; }
+                characters.Add(new(c, c.WorldPosition, c.ViewTarget != c ? c.ViewTarget?.WorldPosition : null,
+                    MathUtils.Pow2(c.Params.DisableDistance), c.IsDead && !c.AnimController.IsDraggedWithRope));
+            }
+            catch (Exception e) { DebugConsole.ThrowError($"Failed to capture position target character {c.ID}.", e); }
         }
         foreach (var sub in Submarine.Loaded)
         {
-            if (sub.Info.IsOutpost || sub.PhysicsBody == null || sub.PhysicsBody.BodyType == BodyType.Static) { continue; }
-            if (!sub.DockedTo.Any(other => other.ID < sub.ID)) { submarines.Add(sub); }
+            try
+            {
+                if (sub.Info.IsOutpost || sub.PhysicsBody == null || sub.PhysicsBody.BodyType == BodyType.Static) { continue; }
+                if (!sub.DockedTo.Any(other => other.ID < sub.ID)) { submarines.Add(sub); }
+            }
+            catch (Exception e) { DebugConsole.ThrowError($"Failed to capture position target submarine {sub.ID}.", e); }
         }
         foreach (var item in Item.ItemList)
         {
-            float interval = item.PositionUpdateInterval;
-            if (interval == float.PositiveInfinity || item.DelayPositionUpdatesUntil > now) { continue; }
-            if (item.body == null || item.ParentInventory != null) { interval = float.PositiveInfinity; }
-            items.Add(new(item, interval == float.PositiveInfinity ? default : item.WorldPosition, interval));
+            try
+            {
+                float interval = item.PositionUpdateInterval;
+                if (interval == float.PositiveInfinity || item.DelayPositionUpdatesUntil > now) { continue; }
+                if (item.body == null || item.ParentInventory != null) { interval = float.PositiveInfinity; }
+                items.Add(new(item, interval == float.PositiveInfinity ? default : item.WorldPosition, interval));
+            }
+            catch (Exception e) { DebugConsole.ThrowError($"Failed to capture position target item {item.ID}.", e); }
         }
 
         // Small batches and modded interval hooks use the public interval methods on the server thread.
         const int minimumParallelChecks = 256;
-        if (viewers.Count < 2 || (long)viewers.Count * (characters.Count + items.Count) < minimumParallelChecks ||
+        if (recipients.Count < 2 || (long)recipients.Count * (characters.Count + items.Count) < minimumParallelChecks ||
             !selectionContract.CanRun())
         {
-            prepared = true;
             return;
         }
-        ThreadManager.Instance.Process.RunParallel("Select client position updates", 0, viewers.Count, index =>
+        ThreadManager.Instance.Process.RunParallel("Select client position updates", 0, recipients.Count, index =>
         {
-            var viewer = viewers[index];
+            var selection = recipients[index].PositionSelection;
+            if (selection.View is not { } viewer) { return; }
             Select(viewer, useSnapshotIntervals: true);
-            viewer.Client.PositionSelection.Ready = true;
+            selection.Ready = true;
         });
-        prepared = true;
     }
 
     private void Select(Viewer viewer, bool useSnapshotIntervals)
@@ -160,11 +175,17 @@ internal sealed class PositionUpdateBatch
 
     internal void EnqueueFor(Client client)
     {
-        if (!prepared) { return; }
         var selection = client.PositionSelection;
         try
         {
-            if (!selection.Ready) { Select(Viewer.Capture(client), useSnapshotIntervals: false); }
+            if (selection.View is null) { return; }
+            if (!selection.Ready)
+            {
+                // A worker can fail after adding only part of this viewer's selection.
+                selection.Due.Clear();
+                // Public interval hooks may depend on live viewer state at packet-writing time.
+                Select(Viewer.Capture(client), useSnapshotIntervals: false);
+            }
             if (selection.Due.Count == 0) { return; }
 
             // Preserve backlog and insertion order without repeatedly scanning the pending queue.
@@ -184,9 +205,8 @@ internal sealed class PositionUpdateBatch
 
     internal void Clear()
     {
-        prepared = false;
-        foreach (var viewer in viewers) { viewer.Client.PositionSelection.Clear(); }
-        viewers.Clear();
+        foreach (var client in recipients) { client.PositionSelection.Clear(); }
+        recipients.Clear();
         characters.Clear();
         submarines.Clear();
         items.Clear();

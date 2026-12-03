@@ -96,6 +96,8 @@ namespace Barotrauma
                     Graphics = GraphicsSettings.GetDefault(),
                     Audio = AudioSettings.GetDefault(),
 #if CLIENT
+                    PassiveItemUpdateInterval = 0.0f,
+                    PassiveItemMaxDistance = 5000.0f,
                     DisableGlobalSpamList = false,
                     KeyMap = KeyMapping.GetDefault(),
                     InventoryKeyMap = InventoryKeyMapping.GetDefault()
@@ -183,6 +185,8 @@ namespace Barotrauma
             public readonly int RemoteContentTimeoutMs => (int)(RemoteContentTimeoutSeconds * 1000);
 
 #if CLIENT
+            public float PassiveItemUpdateInterval;
+            public float PassiveItemMaxDistance;
             public XElement SavedCampaignSettings;
             public bool DisableGlobalSpamList;
 #endif
@@ -702,7 +706,7 @@ namespace Barotrauma
         public static void SaveCurrentConfig()
         {
             XDocument configDoc = new XDocument();
-            XElement root = new XElement("config", new XAttribute("version", GameMain.Version));
+            XElement root = new XElement("config", new XAttribute("version", GameMain.Version)); 
             configDoc.Add(root);
             currentConfig.SerializeElement(root);
 

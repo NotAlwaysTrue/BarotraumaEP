@@ -181,8 +181,8 @@ public partial class InfestableVentComponent : ItemComponent, IDrawableComponent
         spawnedPests.RemoveAll(c => c.Removed || c.IsDead);
 
         if (GameMain.NetworkMember is not { IsClient: true } &&
-            InfestationProgress > 0.95f &&
-            spawnedPests.Count < MaxPests &&
+            InfestationProgress > 0.95f && 
+            spawnedPests.Count < MaxPests && 
             Character.CharacterList.Count(c => pestPrefabs.Contains(c.Prefab)) < MaxPestsGlobal)
         {
             pestSpawnTimer -= deltaTime;

@@ -20,7 +20,7 @@ namespace Barotrauma
             /// </summary>
             Enemy = AIControlled
         }
-
+        
         public enum CharacterTeam {  Any = 0, None = 1, Team1 = 2, Team2 = 4, FriendlyNPC = 8 }
 
         [Serialize("", IsPropertySaveable.Yes, description: "What criteria to use to select the entities to target. Valid values are players, player, traitor, nontraitor, nontraitorplayer, bot, crew, humanprefabidentifier:[id], jobidentifier:[id], structureidentifier:[id], structurespecialtag:[tag], itemidentifier:[id], itemtag:[tag], persistenttag:[tag], hull, playersubmarineoutpostentrancehull, hullname:[name], submarine:[type], eventtag:[tag], speciesname:[id]. More than one can be given (separated by a ;), but note that this will include any entity that matches even just one of the criteria.")]
@@ -133,7 +133,7 @@ namespace Barotrauma
         {
             AddTargetPredicate(
                 Tag, 
-                ScriptedEvent.TargetPredicate.EntityType.Character,
+                ScriptedEvent.TargetPredicate.EntityType.Character, 
                 e => e is Character c && c.IsPlayer && CharacterFilterMatches(c));
         }
 
@@ -141,7 +141,7 @@ namespace Barotrauma
         {
             AddTargetPredicate(
                 Tags.Traitor,
-                ScriptedEvent.TargetPredicate.EntityType.Character,
+                ScriptedEvent.TargetPredicate.EntityType.Character, 
                 e => e is Character c && (c.IsPlayer || c.IsBot) && c.IsTraitor && CharacterFilterMatches(c));
         }
 
@@ -169,7 +169,7 @@ namespace Barotrauma
                 e => 
                     e is Character c &&
                     c.IsBot && 
-                    (!c.IsIncapacitated || !IgnoreIncapacitatedCharacters) &&
+                    (!c.IsIncapacitated || !IgnoreIncapacitatedCharacters) && 
                     (!playerCrewOnly || c.TeamID == CharacterTeamType.Team1) &&
                     ModuleTagMatches(c) &&
                     CharacterTeamMatches(c) &&
@@ -312,8 +312,8 @@ namespace Barotrauma
                 if (!it.IsPlayerTeamInteractable) { return false; }
             }
 
-            return
-                ModuleTagMatches(it) &&
+            return 
+                ModuleTagMatches(it) && 
                 //if the item has just spawned, it may be in a hull but not moved into the coordinate space of the hull yet
                 //= it.Submarine still null
                 SubmarineTypeMatches(it.Submarine ?? it.CurrentHull?.Submarine ?? it.ParentInventory?.Owner?.Submarine);

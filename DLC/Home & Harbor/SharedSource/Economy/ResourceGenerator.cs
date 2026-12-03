@@ -260,7 +260,7 @@ namespace HomeAndHarbor
         /// Used as the base unless skill-based amounts are defined, resource-based scaling (if any) multiplies this base, see <see cref="ScaleByResource"/>.</param>
         /// <param name="AmountAtMinSkill">Base amount produced at skill level 0.
         /// If set together with AmountAtMaxSkill, overrides Amount as the base with an interpolated value.</param>
-        /// <param name="AmountAtMaxSkill">Base amount produced at skill level 100. NOTE: Linear scaling continues beyond this if skill is higher than 100 (with items etc.)!
+        /// <param name="AmountAtMaxSkill">Base amount produced at skill level 100. NOTE: Linear scaling continues beyond this if skill is higher than 100 (with items etc.)! 
         /// If set together with AmountAtMinSkill, overrides Amount as the base with an interpolated value.</param>
         /// <param name="ItemResourceAddedItems">Items and their ratio that are added to the resource when produced if the resource is an ItemResource.</param>
         /// <param name="AllowedBiomes">Which biomes can this item be produced in. If empty, there are no biome restrictions.</param>
@@ -659,7 +659,7 @@ namespace HomeAndHarbor
                 {
                     var producedResource = ProducedResource.FromXml(subElement, parentDebugName: parentDebugName);
                     ProducedResourcesList.Add(producedResource);
-                    if (resourceManager != null &&
+                    if (resourceManager != null && 
                         resourceManager.GetResource(producedResource.Identifier) is not Resource resource)
                     {
                         DebugConsole.ThrowError($"Error in {nameof(ResourceGenerator)} {ItemPrefabIdentifier}: resource \"{producedResource.Identifier}\" not found.");
@@ -940,22 +940,22 @@ namespace HomeAndHarbor
                 {
                     // item resource can handle distributing in the default case if specific items aren't defined here
                     case ItemResource itemResource when produced.ItemResourceAddedItems.Count > 0:
+                    {
+                        //distribute in chunks of 1 item instead of "splitting the increase up" over multiple items
+                        float amountRemainingToDistribute = producedAmount;
+                        while (amountRemainingToDistribute > 0)
                         {
-                            //distribute in chunks of 1 item instead of "splitting the increase up" over multiple items
-                            float amountRemainingToDistribute = producedAmount;
-                            while (amountRemainingToDistribute > 0)
-                            {
-                                //select the item to produce based on its weight
-                                var producedItem = ToolBox.SelectWeightedRandom(
-                                    produced.ItemResourceAddedItems,
-                                    (p) => p.Value,
-                                    Rand.RandSync.Unsynced);
-                                itemResource.Modify(producedItem.Key, Math.Min(1, amountRemainingToDistribute));
-                                amountRemainingToDistribute -= 1;
-                            }
-                            CreateAndStoreLogEntry(LogType.WorkstationGeneration, outpostData, itemResource, oldAmount);
-                            break;
+                            //select the item to produce based on its weight
+                            var producedItem = ToolBox.SelectWeightedRandom(
+                                produced.ItemResourceAddedItems,
+                                (p) => p.Value,
+                                Rand.RandSync.Unsynced);
+                            itemResource.Modify(producedItem.Key, Math.Min(1, amountRemainingToDistribute));
+                            amountRemainingToDistribute -= 1;
                         }
+                        CreateAndStoreLogEntry(LogType.WorkstationGeneration, outpostData, itemResource, oldAmount);
+                        break;
+                    }
                     case ResearchPointResource researchResource:
                         // Since research points are actually global and not per outpost,
                         // we don't want NPC outposts to be generating research points towards the player's global pool

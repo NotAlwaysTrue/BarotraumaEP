@@ -174,7 +174,7 @@ namespace Barotrauma
                     avgSpeed = Character.ApplyTemporarySpeedLimits(avgSpeed);
                 }
                 return Math.Abs(movementSpeed) > avgSpeed * speedMultiplier;
-            }
+            }            
         }
 
         /// <summary>
@@ -463,7 +463,7 @@ namespace Barotrauma
         /// </summary>
         /// <param name="allowMovement">Is the character allowed to move to get closer to the item if needed?</param>
         /// <param name="handWorldPos">The world position where the character should place their hand.</param>
-        /// <param name="handMoveAmount">Optional extra movement to apply to the hand, in display coordinates.
+        /// <param name="handMoveAmount">Optional extra movement to apply to the hand, in display coordinates. 
         /// Passed separately from handWorldPos so this additional movement doesn't affect whether the character thinks they should be crouching or not, or whether they need to move closer to the target.</param>
         public void UpdateUseItem(bool allowMovement, Vector2 handWorldPos, Vector2 handMoveAmount)
         {
@@ -701,7 +701,7 @@ namespace Barotrauma
             {
                 if (equippedInRightHand)
                 {
-                    if (rightShoulder != null) { transformedHoldPos = rightShoulder.WorldAnchorA; }
+                    if (rightShoulder != null) { transformedHoldPos = rightShoulder.WorldAnchorA; }                   
                     rightHand.Disabled = true;
                 }
                 if (equippedInLeftHand)
@@ -944,8 +944,8 @@ namespace Barotrauma
             Limb torso      = GetClimbingLimb(LimbType.Torso);
 
             //use the arms to kind of awkwardly climb the ladder if hands are missing/severed
-            Limb leftHand = GetClimbingLimb(LimbType.LeftHand) ?? GetClimbingLimb(LimbType.LeftArm);
-            Limb rightHand = GetClimbingLimb(LimbType.RightHand) ?? GetClimbingLimb(LimbType.RightArm);
+            Limb leftHand   = GetClimbingLimb(LimbType.LeftHand) ?? GetClimbingLimb(LimbType.LeftArm);
+            Limb rightHand  = GetClimbingLimb(LimbType.RightHand) ?? GetClimbingLimb(LimbType.RightArm);
 
             Vector2 ladderSimPos = ConvertUnits.ToSimUnits(
                 ladder.Item.Rect.X + ladder.Item.Rect.Width / 2.0f,
@@ -979,17 +979,17 @@ namespace Barotrauma
             float bodyMoveForce = animParams.ClimbBodyMoveForce;
             float bodyMoveDist = animParams.ClimbBodyMoveDistance * Dir;
             //if the character has lost its feet, don't move the torso, just let it hang freely
-            bool hasLostFeet =
-                rightFoot == null && leftFoot == null &&
+            bool hasLostFeet = 
+                rightFoot == null && leftFoot == null && 
                 GetLimb(LimbType.RightFoot, excludeSevered: false) != null && GetLimb(LimbType.LeftFoot, excludeSevered: false) != null;
             if (torso != null && !hasLostFeet)
             {
-                MoveLimb(torso, new Vector2(ladderSimPos.X - 0.35f * bodyMoveDist, bottomPos + torsoPos), bodyMoveForce);
+                MoveLimb(torso, new Vector2(ladderSimPos.X - 0.35f * bodyMoveDist, bottomPos + torsoPos), bodyMoveForce);   
             }
             if (head != null)
             {
                 float headPos = HeadPosition ?? 0;
-                MoveLimb(head, new Vector2(ladderSimPos.X - 0.2f * bodyMoveDist, bottomPos + headPos), bodyMoveForce);
+                MoveLimb(head, new Vector2(ladderSimPos.X - 0.2f * bodyMoveDist, bottomPos + headPos), bodyMoveForce);    
             }
 
             Collider.MoveToPos(new Vector2(ladderSimPos.X - 0.1f * bodyMoveDist, Collider.SimPosition.Y), bodyMoveForce);

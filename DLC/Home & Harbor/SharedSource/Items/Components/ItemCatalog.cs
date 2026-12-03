@@ -161,7 +161,7 @@ namespace HomeAndHarbor
                 //disable all buy buttons
                 catalog.catalogItems.ForEach(catalogueItem => catalogueItem.SetBuyButtonEnabled(false));
 
-                //force an update to refresh the state of the purchase buttons in case this purchase uses up materials/money and makes some item unavailable
+                //force an update to refresh the state of the purchase buttons in case this purchase uses up materials/money and makes some item unavailable 
                 //do this with a brief delay because removing the materials isn't processed until the next frame, and in MP there's always some delay
                 CoroutineManager.Invoke(CoroutineThread.Main, () => { catalog.forceRefreshAllCatalogItems = true; }, delay: 1.0f);
 #endif
@@ -479,7 +479,7 @@ namespace HomeAndHarbor
                     }
 
                     matchingCatalog.SetBlueprintFields(instantiatedItem);
-
+                    
 #if SERVER
                     Item.CreateServerEvent(this, new CatalogEventDataServer(EventType.Purchase, matchingCatalog, instantiatedItem));
 #endif
@@ -533,7 +533,7 @@ namespace HomeAndHarbor
                     Entity.Spawner.AddEntityToRemoveQueue(Item);
                     return;
                 }
-                if (RemoveIfLevelChanged &&
+                if (RemoveIfLevelChanged && 
                     !OriginalLevelSeed.IsNullOrWhiteSpace() &&
                     Level.Loaded?.Seed != OriginalLevelSeed)
                 {

@@ -381,7 +381,7 @@ namespace Barotrauma
                                 origin: slotIcon.Origin,
                                 scale: Math.Min(visualSlot.Rect.Width / slotIcon.size.X, visualSlot.Rect.Height / slotIcon.size.Y) * 0.6f);
                         }
-
+                        
                         // Dim the prosthetics slot if the corresponding limb is still intact
                         if (CharacterInventory.ProstheticSlots.HasFlag(character.Inventory.SlotTypes[i]) &&
                             Inventory.IsLimbIntactForSlot(character.Inventory.SlotTypes[i], character))
@@ -1836,7 +1836,7 @@ namespace Barotrauma
                         float t = (float)Math.Max(0.5f, (Math.Sin(Timing.TotalTime * 5) + 1.0f) / 2.0f);
                         if (afflictionStrengthPrediction < affliction.Strength)
                         {
-                            afflictionStrengthBar.Color = afflictionEffectColor;
+                            afflictionStrengthBar.Color =  afflictionEffectColor;
                             afflictionStrengthPredictionBar.Color = GUIStyle.Blue * t;
                             afflictionStrengthPredictionBar.BarSize = afflictionStrengthBar.BarSize;
                             afflictionStrengthBar.BarSize = afflictionStrengthPrediction / affliction.Prefab.MaxStrength;
@@ -2034,7 +2034,7 @@ namespace Barotrauma
             int i = 0;
             foreach (LimbHealth limbHealth in limbHealths)
             {
-                if (limbHealth.IndicatorSprite == null) { continue; }
+                if (limbHealth.IndicatorSprite == null) { continue; }                
                 float scale = Math.Min(drawArea.Width / (float)limbHealth.IndicatorSprite.SourceRect.Width, drawArea.Height / (float)limbHealth.IndicatorSprite.SourceRect.Height);
                 Rectangle highlightArea = GetLimbHighlightArea(limbHealth, drawArea);
                 if (highlightArea.Contains(PlayerInput.MousePosition))
@@ -2312,8 +2312,8 @@ namespace Barotrauma
             Volatile.Write(ref healthBarVisible, value);
             if (!ThreadManager.IsClientSimulationThread && healthBarHolder != null)
             {
-                healthBarHolder.Visible = value;
-            }
+            healthBarHolder.Visible = value;
+        }
         }
 
         private readonly List<(LimbHealth limb, AfflictionPrefab afflictionPrefab, float strength)> newAfflictions = new List<(LimbHealth limb, AfflictionPrefab afflictionPrefab, float strength)>();

@@ -52,8 +52,8 @@ namespace HomeAndHarbor
                 GUIImage preview = new(new RectTransform(Vector2.One * 0.9f, previewFrame.RectTransform, Anchor.Center), previewSprite, scaleToFit: true);
                 preview.RectTransform.MaxSize = previewSprite.SourceRect.Size;
 
-                GUILayoutGroup rightSide = new(new RectTransform(new Vector2(0.75f, 1f), horizontalLayout.RectTransform))
-                {
+                GUILayoutGroup rightSide = new(new RectTransform(new Vector2(0.75f, 1f), horizontalLayout.RectTransform)) 
+                { 
                     Stretch = true
                 };
 
@@ -125,8 +125,8 @@ namespace HomeAndHarbor
 
                 new GUIFrame(new RectTransform(Vector2.UnitX, verticalLayout.RectTransform), "HorizontalLine", GUIStyle.Blue);
 
-                GUILayoutGroup subLayout = new(new RectTransform(new Vector2(1f, 0.2f), verticalLayout.RectTransform, Anchor.Center), isHorizontal: true, Anchor.CenterLeft)
-                {
+                GUILayoutGroup subLayout = new(new RectTransform(new Vector2(1f, 0.2f), verticalLayout.RectTransform, Anchor.Center), isHorizontal: true, Anchor.CenterLeft) 
+                { 
                     Stretch = true
                 };
 
@@ -174,9 +174,9 @@ namespace HomeAndHarbor
 
             public void SetBuyButtonEnabled(bool enabled)
             {
-                if (buyButton != null)
-                {
-                    buyButton.Enabled = enabled;
+                if (buyButton != null) 
+                { 
+                    buyButton.Enabled = enabled;                
                 }
             }
 
@@ -272,7 +272,7 @@ namespace HomeAndHarbor
 
                 LocalizedString? moduleLimitText = null;
                 if (maxPerModule >= 0 &&
-                    //no need to show the module limit if the per-outpost limit is more restrictive
+                    //no need to show the module limit if the per-outpost limit is more restrictive  
                     (maxPerModule < maxPerOutpost || maxPerOutpost == -1))
                 {
                     PlacedModule? targetModule = catalog.item.CurrentHull?.Submarine?.OutpostModules?.FirstOrDefault(m => m.Entities.Contains(catalog.item.CurrentHull));
@@ -304,7 +304,7 @@ namespace HomeAndHarbor
         private GUIMessageBox? purchaseConfirmation;
 
         /// <summary>
-        /// When set, we force an update of all the catalog items, checking whether the player
+        /// When set, we force an update of all the catalog items, checking whether the player 
         /// has all the materials for them and enabling the "purchase" button accordingly
         /// </summary>
         private bool forceRefreshAllCatalogItems;
@@ -338,9 +338,9 @@ namespace HomeAndHarbor
 
             GUITextBlock titleTextBlock = new(new RectTransform(Vector2.UnitX, titleFrame.RectTransform, Anchor.CenterLeft), item.Name, GUIStyle.Blue, GUIStyle.LargeFont);
 
-            filterBox = GUI.CreateFilterBox(new RectTransform(new Vector2(0.5f, 1f), titleFrame.RectTransform, Anchor.CenterRight)
-            {
-                MaxSize = new Point(headerLayout.Rect.Size.X - (int)titleTextBlock.TextSize.X - 20, 0)
+            filterBox = GUI.CreateFilterBox(new RectTransform(new Vector2(0.5f, 1f), titleFrame.RectTransform, Anchor.CenterRight) 
+            { 
+                MaxSize = new Point(headerLayout.Rect.Size.X - (int)titleTextBlock.TextSize.X - 20, 0) 
             });
 
             titleFrame.RectTransform.MinSize = new Point(0, (int)titleTextBlock.TextSize.Y);
@@ -405,8 +405,8 @@ namespace HomeAndHarbor
             header.RectTransform.MinSize = new Point(header.Rect.Width, titleFrame.Rect.Height + categoryButtonContainer.Rect.Height + tickBoxesLayout.Rect.Height + GUI.IntScale(6f));
             headerLayout.Recalculate();
 
-            itemList = new GUIListBox(new RectTransform(content.RectTransform.Rect.Size, content.RectTransform), style: null)
-            {
+            itemList = new GUIListBox(new RectTransform(content.RectTransform.Rect.Size, content.RectTransform), style: null) 
+            { 
                 Spacing = 10,
                 CurrentSelectMode = GUIListBox.SelectMode.None
             };

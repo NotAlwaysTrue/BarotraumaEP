@@ -516,7 +516,7 @@ namespace Barotrauma
         public static void OnSubmarineHelpedAgainstAttacker(Faction submarineOwnerFaction)
         {
             if (!CanDisplayHints()) { return; }
-            DisplayHint("OnSubmarineHelpedAgainstAttacker".ToIdentifier(),
+            DisplayHint("OnSubmarineHelpedAgainstAttacker".ToIdentifier(), 
                 variables: [("[faction]".ToIdentifier(), submarineOwnerFaction.Prefab.Name)]);
         }
 

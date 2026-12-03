@@ -387,7 +387,7 @@ namespace Barotrauma
                 foreach (var location in currentLocations)
                 {
                     checkedLocations.Add(location);
-                    if (IsLocationValid(currentLocation, location, unlockFurtherOnMap, distance, minDistance, locationTypes, mustAllowLocationTypeChanges, requireCorrectFaction, disallowBiomeGates))
+                    if (IsLocationValid(currentLocation, location, unlockFurtherOnMap, distance, minDistance, locationTypes, mustAllowLocationTypeChanges, requireCorrectFaction, disallowBiomeGates)) 
                     {
                         return location;
                     }

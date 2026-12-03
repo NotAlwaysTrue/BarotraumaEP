@@ -254,7 +254,7 @@ namespace Barotrauma
                 Option<ContentPackageId> parsedId = p.UgcId != null ? ContentPackageId.Parse(p.UgcId) : Option<ContentPackageId>.None();
                 parsedId.TryUnwrap(out ContentPackageId? contentPackageId);
 
-                ContentPackage? matchingWorkshopPackage = parsedId.TryUnwrap(out ContentPackageId? id)
+                ContentPackage? matchingWorkshopPackage = parsedId.TryUnwrap(out ContentPackageId? id) 
                     ? ContentPackageManager.WorkshopPackages.FirstOrDefault(wp => wp.UgcId.Equals(id)) : null;
 
                 DlcInfo? dlcInfo = DlcInfo.RetrieveDLCsFromCatalog().FirstOrNull(dlcInfo => dlcInfo.AppId.ToString() == p.SteamAppId);

@@ -10,6 +10,13 @@ namespace Barotrauma.Particles
 {
     public class Particle
     {
+        internal readonly LinkedListNode<Particle> CreationOrderNode;
+
+        public Particle()
+        {
+            CreationOrderNode = new LinkedListNode<Particle>(this);
+        }
+
         private ParticlePrefab prefab;
         
         private string debugName = "Particle (uninitialized)";

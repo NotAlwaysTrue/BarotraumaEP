@@ -54,12 +54,12 @@ namespace Barotrauma.Items.Components
         /// </summary>
         public bool TemporarilyLocked
         {
-            get
-            {
-                return
+            get 
+            { 
+                return 
                     temporarilyLocked ||
                     TemporarilyLockedInNonPlayerOutpost ||
-                    (Level.IsLoadedOutpost && item.GetComponent<DockingPort>() is { Docked: true });
+                    (Level.IsLoadedOutpost && item.GetComponent<DockingPort>() is { Docked: true }); 
             }
             set
             {

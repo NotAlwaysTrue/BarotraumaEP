@@ -291,7 +291,8 @@ namespace Barotrauma.Items.Components
                     if (character == null || character.Removed) { continue; }
 
                     float voltageFactor = MathHelper.Clamp(Voltage, 1.0f, MaxOverVoltageFactor);
-                    Limb targetLimb = character.AnimController.Limbs.MinBy(l => Vector2.DistanceSquared(l.WorldPosition, node.WorldPosition));
+                    // An earlier hit in this discharge can move the next character's limbs.
+                    Limb targetLimb = WorldPositionIndex<Limb>.FindNearestLive(character.AnimController.Limbs, node.WorldPosition);
                     character.ApplyAttack(user, node.WorldPosition, activeAttack, voltageFactor,
                         impulseDirection: character.WorldPosition - node.WorldPosition, targetLimb: targetLimb);
                     activeAttack.ApplyStatusEffects(ActionType.OnSuccess, user, targetLimb, node.WorldPosition, voltageFactor);
@@ -612,8 +613,15 @@ namespace Barotrauma.Items.Components
                     if (IgnoreUser && character == user) { continue; }
                     if (OutdoorsOnly && character.Submarine != null) { continue; }
 
-                    Vector2 characterMin = new Vector2(character.AnimController.Limbs.Min(l => l.WorldPosition.X), character.AnimController.Limbs.Min(l => l.WorldPosition.Y));
-                    Vector2 characterMax = new Vector2(character.AnimController.Limbs.Max(l => l.WorldPosition.X), character.AnimController.Limbs.Max(l => l.WorldPosition.Y));
+                    var limbs = character.AnimController.Limbs;
+                    Vector2 characterMin = limbs[0].WorldPosition;
+                    Vector2 characterMax = characterMin;
+                    for (int i = 1; i < limbs.Length; i++)
+                    {
+                        Vector2 position = limbs[i].WorldPosition;
+                        characterMin = Vector2.Min(characterMin, position);
+                        characterMax = Vector2.Max(characterMax, position);
+                    }
                     if (targetStructure.IsHorizontal)
                     {
                         if (characterMax.X < targetStructure.WorldRect.X) { continue; }

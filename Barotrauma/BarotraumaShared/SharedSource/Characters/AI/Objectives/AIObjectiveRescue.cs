@@ -251,7 +251,7 @@ namespace Barotrauma
             }
         }
 
-        private readonly List<Identifier> suitableItemIdentifiers = new List<Identifier>();
+        private readonly HashSet<Identifier> seenItemTypes = new();
         private readonly List<LocalizedString> itemNameList = new List<LocalizedString>();
         private readonly Dictionary<Identifier, float> currentTreatmentSuitabilities = new Dictionary<Identifier, float>();
         private void GiveTreatment(float deltaTime)
@@ -343,21 +343,32 @@ namespace Barotrauma
                 if (currentTreatmentSuitabilities.Any(s => s.Value > cprSuitability))
                 {
                     itemNameList.Clear();
-                    suitableItemIdentifiers.Clear();
+                    seenItemTypes.Clear();
+                    int nextItem = 0;
                     foreach (KeyValuePair<Identifier, float> treatmentSuitability in currentTreatmentSuitabilities.OrderByDescending(s => s.Value))
                     {
                         if (treatmentSuitability.Value <= cprSuitability) { continue; }
                         if (ItemPrefab.Prefabs.TryGet(treatmentSuitability.Key, out ItemPrefab itemPrefab))
                         {
-                            if (Item.ItemList.None(it => it.Prefab.Identifier == treatmentSuitability.Key)) { continue; }
-                            suitableItemIdentifiers.Add(itemPrefab.Identifier);
-                            //only list the first 4 items
-                            if (itemNameList.Count < 4)
-                            {
-                                itemNameList.Add(itemPrefab.Name);
-                            }
+                            if (!ExistsInLevel(treatmentSuitability.Key)) { continue; }
+                            itemNameList.Add(itemPrefab.Name);
+                            if (itemNameList.Count == 4) { break; }
                         }
                     }
+
+                    // Continue the same scan for lower-ranked treatments, including any already passed.
+                    bool ExistsInLevel(Identifier identifier)
+                    {
+                        if (seenItemTypes.Contains(identifier)) { return true; }
+                        while (nextItem < Item.ItemList.Count)
+                        {
+                            Identifier seen = Item.ItemList[nextItem++].Prefab.Identifier;
+                            seenItemTypes.Add(seen);
+                            if (seen == identifier) { return true; }
+                        }
+                        return false;
+                    }
+
                     if (itemNameList.Any())
                     {
                         LocalizedString itemListStr = "";

@@ -461,7 +461,7 @@ namespace Barotrauma
             }
 
             Map.ProgressWorld(this, transitionType, GameMain.GameSession.RoundDuration, roundLocation, missions);
-
+                        
             //--------------------------------------
 
             if (success)
@@ -597,7 +597,7 @@ namespace Barotrauma
 
             if (Level.Loaded != null)
             {
-                var transitionType = GetAvailableTransition(out _, out Submarine leavingSub);
+                var transitionType = GetAvailableTransition(out _, out Submarine leavingSub); 
                 if (transitionType == TransitionType.TeleportToLocation)
                 {
                     LoadNewLevel();

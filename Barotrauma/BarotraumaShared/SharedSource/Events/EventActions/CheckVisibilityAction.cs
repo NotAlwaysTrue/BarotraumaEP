@@ -1,5 +1,6 @@
 #nullable enable
 using Microsoft.Xna.Framework;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace Barotrauma
@@ -39,33 +40,59 @@ namespace Barotrauma
 
         protected override bool? DetermineSuccess()
         {
-            foreach (var entity in ParentEvent.GetTargets(EntityTag))
+            var viewers = ParentEvent.GetTargets(EntityTag);
+            int viewersChecked = 0;
+            WorldPositionIndex<Entity>? targets = null;
+            List<int>? matches = null;
+            float radiusSquared = MaxDistance * MaxDistance;
+            foreach (var viewer in viewers)
             {
-                if (!ExcludedEntityTag.IsEmpty)
-                {
-                    if (ParentEvent.GetTargets(ExcludedEntityTag).Contains(entity)) { continue; }
-                }
+                if (!ExcludedEntityTag.IsEmpty && ParentEvent.GetTargets(ExcludedEntityTag).Contains(viewer)) { continue; }
 
-                foreach (var target in ParentEvent.GetTargets(TargetTag))
+                if (targets == null)
                 {
-                    if (!AllowSameEntity && entity == target) { continue; }
-                    if (Vector2.DistanceSquared(target.WorldPosition, entity.WorldPosition) > MaxDistance * MaxDistance) { continue; }
-                    if (ISpatialEntity.IsTargetVisible(target, entity, seeThroughWindows: true, CheckFacing)) 
+                    var candidates = ParentEvent.GetTargets(TargetTag);
+                    // Most checks succeed early. Build only after several viewers have missed
+                    // and there are enough remaining comparisons to reuse the snapshot.
+                    viewersChecked++;
+                    if (viewersChecked == 4 && float.IsFinite(radiusSquared)
+                        && viewers.TryGetNonEnumeratedCount(out int viewerCount) && viewerCount >= 8
+                        && candidates.TryGetNonEnumeratedCount(out int targetCount) && targetCount >= 16
+                        && !Plugins.PluginLoader.LoadedPlugins.Any())
                     {
-                        if (!ApplyTagToEntity.IsEmpty)
+                        targets = new();
+                        targets.Capture(candidates, viewerCount - viewersChecked + 1);
+                        matches = new();
+                    }
+                    else
+                    {
+                        foreach (var target in candidates)
                         {
-                            ParentEvent.AddTarget(ApplyTagToEntity, entity);
+                            if (!AllowSameEntity && viewer == target) { continue; }
+                            if (Vector2.DistanceSquared(target.WorldPosition, viewer.WorldPosition) > MaxDistance * MaxDistance) { continue; }
+                            if (TrySee(viewer, target)) { return true; }
                         }
-                        if (!ApplyTagToTarget.IsEmpty)
-                        {
-                            ParentEvent.AddTarget(ApplyTagToTarget, target);
-                        }
-                        return true; 
+                        continue;
                     }
                 }
-            }
 
+                targets.FindWithin(viewer.WorldPosition, radiusSquared, matches!);
+                foreach (int index in matches!)
+                {
+                    var target = targets[index];
+                    if (!AllowSameEntity && viewer == target) { continue; }
+                    if (TrySee(viewer, target)) { return true; }
+                }
+            }
             return false;
+
+            bool TrySee(Entity viewer, Entity target)
+            {
+                if (!ISpatialEntity.IsTargetVisible(target, viewer, seeThroughWindows: true, CheckFacing)) { return false; }
+                if (!ApplyTagToEntity.IsEmpty) { ParentEvent.AddTarget(ApplyTagToEntity, viewer); }
+                if (!ApplyTagToTarget.IsEmpty) { ParentEvent.AddTarget(ApplyTagToTarget, target); }
+                return true;
+            }
         }
 
         public override string ToDebugString()
