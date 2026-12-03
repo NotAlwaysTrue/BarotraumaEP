@@ -1,0 +1,142 @@
+#nullable enable
+
+using System;
+using System.Collections.Concurrent;
+using System.Reflection;
+using System.Threading;
+using HarmonyLib;
+using HarmonyLib.Public.Patching;
+using MonoMod.RuntimeDetour;
+
+namespace Barotrauma.Plugins;
+
+internal sealed class HarmonyPatchTransactions : IDisposable
+{
+    private sealed record PatchSet(Patch[] Prefixes, Patch[] Postfixes, Patch[] Transpilers,
+        Patch[] Finalizers, Patch[] ILManipulators)
+    {
+        internal static readonly PatchSet Empty = new([], [], [], [], []);
+        internal bool RewritesBody => Transpilers.Length != 0 || ILManipulators.Length != 0;
+        internal bool HasPatches => RewritesBody || Prefixes.Length != 0 || Postfixes.Length != 0 || Finalizers.Length != 0;
+
+        internal static PatchSet Capture(PatchInfo info) =>
+            new(info.prefixes, info.postfixes, info.transpilers, info.finalizers, info.ilmanipulators);
+
+        internal void Restore(PatchInfo info)
+        {
+            info.prefixes = Prefixes;
+            info.postfixes = Postfixes;
+            info.transpilers = Transpilers;
+            info.finalizers = Finalizers;
+            info.ilmanipulators = ILManipulators;
+        }
+    }
+
+    private delegate MethodInfo? UpdateWrapper(MethodBase method, PatchInfo info);
+    private static readonly Action<MethodBase, MethodBase> registerReplacement =
+        AccessTools.DeclaredMethod(typeof(PatchManager), "AddReplacementOriginal")
+            .CreateDelegate<Action<MethodBase, MethodBase>>();
+    private static HarmonyPatchTransactions? active;
+    private readonly ConcurrentDictionary<MethodBase, PatchSet> installed = new();
+    private readonly Hook hook;
+    private long revision;
+    private int updatesInProgress;
+    private int bodyRewriteCount;
+
+    internal static HarmonyPatchTransactions? Active => Volatile.Read(ref active);
+    internal long Revision => Volatile.Read(ref revision);
+    internal bool IsUpdating => Volatile.Read(ref updatesInProgress) != 0;
+    internal bool HasBodyRewrites => Volatile.Read(ref bodyRewriteCount) != 0;
+
+    internal HarmonyPatchTransactions()
+    {
+        var functions = typeof(Harmony).Assembly.GetType("HarmonyLib.PatchFunctions", throwOnError: true);
+        var rebuild = AccessTools.DeclaredMethod(functions, "UpdateWrapper", [typeof(MethodBase), typeof(PatchInfo)]);
+        foreach (var method in Harmony.GetAllPatchedMethods())
+        {
+            if (PatchManager.GetPatchInfo(method) is { } info)
+            {
+                var patches = PatchSet.Capture(info);
+                if (patches.HasPatches && installed.TryAdd(method, patches) && patches.RewritesBody)
+                {
+                    bodyRewriteCount++;
+                }
+            }
+        }
+        hook = new Hook(rebuild, Rebuild);
+        Volatile.Write(ref active, this);
+    }
+
+    private MethodInfo? Rebuild(UpdateWrapper rebuild, MethodBase method, PatchInfo info)
+    {
+        Interlocked.Increment(ref updatesInProgress);
+        try
+        {
+            return Apply(rebuild, method, info);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref updatesInProgress);
+        }
+    }
+
+    private MethodInfo? Apply(UpdateWrapper rebuild, MethodBase method, PatchInfo info)
+    {
+        if (!installed.TryGetValue(method, out var previous)) { previous = PatchSet.Empty; }
+        MethodInfo? result;
+        try
+        {
+            result = rebuild(method, info);
+        }
+        catch (Exception installationFailure)
+        {
+            // Harmony edits PatchInfo and removes the current managed detour before emitting its replacement.
+            previous.Restore(info);
+            if (previous.HasPatches)
+            {
+                try
+                {
+                    if (rebuild(method, info) is { } restored) { registerReplacement(method, restored); }
+                }
+                catch (Exception recoveryFailure)
+                {
+                    // A chain that can no longer be emitted must not poison later registrations.
+                    PatchSet.Empty.Restore(info);
+                    Publish(method, previous, PatchSet.Empty);
+                    throw new AggregateException($"Could not restore the previous Harmony patches on {method}.",
+                        installationFailure, recoveryFailure);
+                }
+            }
+            throw;
+        }
+
+        Publish(method, previous, PatchSet.Capture(info));
+        return result;
+    }
+
+    private void Publish(MethodBase method, PatchSet previous, PatchSet committed)
+    {
+        if (committed.HasPatches) { installed[method] = committed; }
+        else { installed.TryRemove(method, out _); }
+        if (committed.RewritesBody != previous.RewritesBody)
+        {
+            Interlocked.Add(ref bodyRewriteCount, committed.RewritesBody ? 1 : -1);
+        }
+        Interlocked.Increment(ref revision);
+    }
+
+    internal bool HasConflict(ParallelPatchContract contract)
+    {
+        foreach (var (method, patches) in installed)
+        {
+            if (contract.ConflictsWith(method, patches.RewritesBody)) { return true; }
+        }
+        return false;
+    }
+
+    public void Dispose()
+    {
+        Interlocked.CompareExchange(ref active, null, this);
+        hook.Dispose();
+    }
+}

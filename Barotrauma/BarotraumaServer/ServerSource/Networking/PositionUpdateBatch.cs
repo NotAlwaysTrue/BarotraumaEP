@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
+using Barotrauma.Plugins;
 using FarseerPhysics;
 using HarmonyLib;
 using Lidgren.Network;
@@ -45,8 +45,14 @@ internal sealed class PositionUpdateBatch
     private double now;
     private bool prepared;
 
-    private static readonly MethodInfo characterInterval = AccessTools.Method(typeof(Character), nameof(Character.GetPositionUpdateInterval));
-    private static readonly MethodInfo itemInterval = AccessTools.Method(typeof(Item), nameof(Item.GetPositionUpdateInterval));
+    private static readonly ParallelPatchContract selectionContract = new(
+        originalEntries:
+        [
+            AccessTools.DeclaredMethod(typeof(Character), nameof(Character.GetPositionUpdateInterval), [typeof(Client)]),
+            AccessTools.DeclaredMethod(typeof(Item), nameof(Item.GetPositionUpdateInterval), [typeof(Client)])
+        ],
+        reordered: [],
+        workers: [AccessTools.DeclaredMethod(typeof(PositionUpdateBatch), nameof(Select))]);
 
     internal void Prepare(IReadOnlyList<Client> clients)
     {
@@ -79,7 +85,7 @@ internal sealed class PositionUpdateBatch
         // Small batches and modded interval hooks use the public interval methods on the server thread.
         const int minimumParallelChecks = 256;
         if (viewers.Count < 2 || (long)viewers.Count * (characters.Count + items.Count) < minimumParallelChecks ||
-            Harmony.GetPatchInfo(characterInterval)?.Owners.Count > 0 || Harmony.GetPatchInfo(itemInterval)?.Owners.Count > 0)
+            !selectionContract.CanRun())
         {
             prepared = true;
             return;
