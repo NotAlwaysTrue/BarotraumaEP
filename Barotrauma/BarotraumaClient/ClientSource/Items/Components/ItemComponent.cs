@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework.Graphics;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Xml.Linq;
 using Barotrauma.Particles;
 
@@ -560,6 +561,54 @@ namespace Barotrauma.Items.Components
                 }
             }
         }
+
+        internal bool HasHUDFrame => ThreadManager.IsClientSimulationThread ? GuiFrameSource != null : GuiFrame != null;
+
+        /// <summary>
+        /// Controls where ordinary item component events are read on the client.
+        /// External components default to the main thread with exclusive access to the world.
+        /// Override with false only when the component's event and inventory handlers can run on the simulation thread.
+        /// The value is captured when the component is attached to an item.
+        /// </summary>
+        public virtual bool RequiresMainThreadForClientEvents => GetType().Assembly != typeof(ItemComponent).Assembly;
+
+        protected void RunHUDCommand(Action action)
+        {
+            if (ThreadManager.IsClientSimulationThread || !GameMain.HasGameplaySimulation && Thread.CurrentThread == GameMain.MainThread)
+            {
+                Apply();
+            }
+            else if (!GameMain.TryQueueGameplayCommand(Apply))
+            {
+                GameMain.TryPostPluginWorldWork(Apply, static () => { }, onMainThread: false);
+            }
+
+            void Apply()
+            {
+                if (!item.Removed) { action(); }
+            }
+        }
+
+        protected void RunHUDPresentation(Action action)
+        {
+            if (Thread.CurrentThread != GameMain.MainThread)
+            {
+                ThreadManager.Current?.TryPostToMainThread(Apply);
+            }
+            else
+            {
+                Apply();
+            }
+
+            void Apply()
+            {
+                if (!item.Removed) { action(); }
+            }
+        }
+
+        internal virtual object CaptureHUDPresentation(Character character) => null;
+
+        internal virtual void UpdateHUDSimulation(Character character, float deltaTime, Camera cam) { }
 
         public virtual void UpdateHUDComponentSpecific(Character character, float deltaTime, Camera cam) { }
 

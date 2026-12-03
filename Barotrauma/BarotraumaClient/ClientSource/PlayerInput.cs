@@ -228,8 +228,13 @@ namespace Barotrauma
         }
 
         private static readonly InputState windowInput = new();
+        // Existing plugins read and write this field directly to consume window input.
+        private static KeyboardState oldKeyboardState;
         [ThreadStatic] private static InputState simulationInput;
         private static InputState Input => ThreadManager.IsClientSimulationThread ? simulationInput ??= new InputState() : windowInput;
+        private static ref KeyboardState PreviousKeyboard => ref (ThreadManager.IsClientSimulationThread
+            ? ref Input.OldKeyboard
+            : ref oldKeyboardState);
         private static MouseState latestMouseState; // Display input only.
 
         const float DoubleClickDelay = 0.4f;
@@ -296,7 +301,7 @@ namespace Barotrauma
 
         public static KeyboardState GetOldKeyboardState
         {
-            get { return Input.OldKeyboard; }
+            get { return PreviousKeyboard; }
         }
 
         public static int ScrollWheelSpeed
@@ -439,7 +444,7 @@ namespace Barotrauma
 
         public static bool KeyHit(Keys button)
         {
-            return AllowInput && Input.OldKeyboard.IsKeyUp(button) && Input.Keyboard.IsKeyDown(button);
+            return AllowInput && PreviousKeyboard.IsKeyUp(button) && Input.Keyboard.IsKeyDown(button);
         }
 
         public static bool InventoryKeyHit(int index)
@@ -524,7 +529,7 @@ namespace Barotrauma
             Input.OldMouse = Input.Mouse;
             Input.Mouse = input.Mouse;
 
-            Input.OldKeyboard = Input.Keyboard;
+            PreviousKeyboard = Input.Keyboard;
             Input.Keyboard = input.Keyboard;
 
             Input.MouseSpeedPerSecond = MouseSpeed / (float)deltaTime;

@@ -13,7 +13,7 @@ internal sealed class GameplaySimulation : IDisposable
     private const int AtHandoff = 3;
 
     private sealed record InputSample(PlayerInput.PlatformSample Value);
-    private readonly record struct InputEvent(PlayerInput.PlatformSample Sample, Action Command, bool Handoff = false);
+    private readonly record struct InputEvent(PlayerInput.PlatformSample Sample, Action Command, bool Handoff = false, Action Discard = null);
 
     private readonly GameScreen screen;
     private readonly ThreadManager.WorkScope scope;
@@ -45,7 +45,8 @@ internal sealed class GameplaySimulation : IDisposable
         Volatile.Write(ref latestInput, new InputSample(sample));
     }
 
-    internal void PostCommand(Action command) => inputEvents.Enqueue(new InputEvent(default, command));
+    internal void PostCommand(Action command, Action discard = null) =>
+        inputEvents.Enqueue(new InputEvent(default, command, Discard: discard));
 
     internal bool TryPauseAtHandoff()
     {
@@ -143,7 +144,8 @@ internal sealed class GameplaySimulation : IDisposable
         stepFinished.Dispose();
         while (inputEvents.TryDequeue(out InputEvent next))
         {
-            if (flushCommands) { next.Command?.Invoke(); }
+            if (next.Discard != null) { next.Discard(); }
+            else if (flushCommands) { next.Command?.Invoke(); }
         }
     }
 }

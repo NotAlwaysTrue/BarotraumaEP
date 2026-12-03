@@ -20,6 +20,7 @@ namespace Barotrauma.Plugins
     /// - <see cref="IItemComponentRegistrar"/><br/>
     /// - <see cref="IEventActionRegistrar"/><br/>
     /// - <see cref="IGameNetwork"/><br/>
+    /// - <see cref="IGameThreads"/><br/>
     /// - <see cref="IHarmonyProvider"/><br/>
     /// - <see cref="ISettingsService"/><br/>
     /// - <see cref="IStatusEffectService"/><br/>
@@ -40,6 +41,7 @@ namespace Barotrauma.Plugins
                 .AddTransient<IItemComponentRegistrar>(CreateTransient<ImplItemComponentRegistrar>)
                 .AddTransient<IEventActionRegistrar>(CreateTransient<ImplEventActionRegistrar>)
                 .AddTransient<IGameNetwork>(CreateTransient<ImplGameNetwork>)
+                .AddTransient<IGameThreads>(CreateTransient<ImplGameThreads>)
                 .AddTransient<IHarmonyProvider>(CreateTransient<ImplHarmonyProvider>)
                 .AddTransient<IGameScreen>(CreateTransient<ImplGameScreen>)
                 .AddTransient<ISettingsService>(CreateTransient<SettingsService>)

@@ -4,6 +4,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.Xna.Framework.Input;
@@ -123,7 +124,52 @@ namespace Barotrauma.Items.Components
 
     public partial class MiniMap : Powered
     {
-        private Dictionary<Hull, HullData> hullDatas;
+        private readonly Dictionary<Hull, HullData> hullDatas = new();
+        private readonly ConcurrentDictionary<(Hull Hull, bool Water), (float? Amount, double Time)> sensorReadings = new();
+
+        private readonly record struct HullStatus(ImmutableArray<Hull> LinkedHulls, float Oxygen, float Water, float Breach);
+        private sealed record HudState(Submarine Sub, Rectangle Borders, Submarine[] Docked, Submarine[] Locked,
+            Item[] Items, MapEntity[] Entities, ImmutableArray<Hull> Hulls, Dictionary<Hull, HullStatus> Status, Gap[] Gaps);
+        private HudState? displayedWorld;
+
+        internal override object? CaptureHUDPresentation(Character character) => CaptureWorld();
+
+        private HudState? CaptureWorld()
+        {
+            if (item.Submarine is not { } sub || !IsPortableItemAllowed) { return null; }
+            Rectangle borders = sub.GetDockedBorders(allowDifferentTeam: false);
+            borders.Location += sub.WorldPosition.ToPoint();
+            Submarine[] docked = sub.DockedTo.Where(s => IsDisplayedWith(sub, s)).ToArray();
+            var hulls = ImmutableArray.CreateBuilder<Hull>();
+            var status = new Dictionary<Hull, HullStatus>();
+            var linked = new List<Hull>();
+            foreach (Hull hull in Hull.HullList)
+            {
+                if (hull.IsHidden || !sub.IsEntityFoundOnThisSub(hull, true)) { continue; }
+                hulls.Add(hull);
+                linked.Clear();
+                hull.GetLinkedHulls(linked);
+                float oxygen = linked.Count == 0 ? hull.OxygenPercentage : linked.Average(room => room.OxygenPercentage);
+                float water = WaterDetector.GetWaterPercentage(hull);
+                if (linked.Count > 0)
+                {
+                    float waterVolume = linked.Where(room => WaterDetector.GetWaterPercentage(room) > 0.0f)
+                        .Sum(room => room.WaterVolume);
+                    water = waterVolume > 1.0f ? MathHelper.Clamp((int)Math.Ceiling(waterVolume / linked.Sum(room => room.Volume) * 100), 0, 100) : 0.0f;
+                }
+                float breach = ShowHullIntegrity ?
+                    (Breach(hull) + linked.Sum(Breach)) / (1 + linked.Count) : 0.0f;
+                status.Add(hull, new HullStatus(linked.ToImmutableArray(), oxygen, water, breach));
+            }
+
+            return new HudState(sub, borders, docked, docked.Where(s => sub.ConnectedDockingPorts[s].IsLocked).ToArray(),
+                sub.GetItems(true).ToArray(),
+                MapEntity.MapEntityList.Where(entity => !entity.IsHidden && sub.IsEntityFoundOnThisSub(entity, true)).ToArray(),
+                hulls.ToImmutable(), status, Gap.GapList.Where(gap => gap.Submarine == sub).ToArray());
+
+            static float Breach(Hull hull) =>
+                hull.ConnectedGaps.Where(gap => gap.linkedTo.Count == 1 && !gap.IsHidden).Sum(gap => gap.Open);
+        }
         private DateTime resetDataTime;
 
         private GUIFrame submarineContainer;
@@ -131,8 +177,8 @@ namespace Barotrauma.Items.Components
         private GUIFrame? hullInfoFrame;
         private GUIScissorComponent? scissorComponent;
         private GUIComponent? miniMapContainer;
-        private GUIComponent miniMapFrame;
-        private GUIComponent electricalFrame;
+        private GUIComponent? miniMapFrame;
+        private GUIComponent? electricalFrame;
         private GUILayoutGroup reportFrame;
         private GUILayoutGroup searchBarFrame;
         private GUITextBox searchBar;
@@ -152,7 +198,6 @@ namespace Barotrauma.Items.Components
 
         private readonly HashSet<MiniMapSprite> cardsToDraw = new HashSet<MiniMapSprite>();
 
-        private List<MapEntity> subEntities = new List<MapEntity>();
 
         private Texture2D? submarinePreview;
 
@@ -228,12 +273,10 @@ namespace Barotrauma.Items.Components
         
         partial void InitProjSpecific()
         {
-            hullDatas = new Dictionary<Hull, HullData>();
-
             SetDefaultMode();
 
             noPowerTip = TextManager.Get("SteeringNoPowerTip");
-            CreateGUI();
+            RunHUDPresentation(CreateGUI);
         }
 
         private void SetDefaultMode()
@@ -370,7 +413,7 @@ namespace Barotrauma.Items.Components
 
             searchBar.OnSelected += (sender, key) =>
             {
-                itemsFoundOnSub = Item.ItemList.Where(it => VisibleOnItemFinder(it)).Select(it => it.Prefab).ToImmutableHashSet();
+                itemsFoundOnSub = (displayedWorld?.Items ?? Array.Empty<Item>()).Where(VisibleOnItemFinder).Select(it => it.Prefab).ToImmutableHashSet();
             };
 
             searchBar.OnKeyHit += ControlSearchTooltip;
@@ -432,7 +475,6 @@ namespace Barotrauma.Items.Components
 
             if (!IsPortableItemAllowed) { return false; }
 
-            if (!item.Submarine.IsEntityFoundOnThisSub(targetItem, includingConnectedSubs: true)) { return false; }
             if (targetItem.NonInteractable || targetItem.IsHidden) { return false; }
             if (targetItem.GetComponent<Pickable>() == null) { return false; }
 
@@ -462,16 +504,21 @@ namespace Barotrauma.Items.Components
         
         private void ClearHUD()
         {
-            subEntities.Clear();
             submarineContainer.ClearChildren();
+            miniMapFrame = null;
+            miniMapContainer = null;
+            scissorComponent = null;
+            electricalFrame = null;
+            submarinePreview?.Dispose();
+            submarinePreview = null;
             displayedSubs.Clear();
         }
 
-        private void RefreshHUD()
+        private void RefreshHUD(HudState? world)
         {
             ClearHUD();
             
-            if (item.Submarine is null || !IsPortableItemAllowed)
+            if (world == null)
             {
                 return; 
             }
@@ -481,11 +528,11 @@ namespace Barotrauma.Items.Components
             scissorComponent = new GUIScissorComponent(new RectTransform(Vector2.One, submarineContainer.RectTransform, Anchor.Center));
             miniMapContainer = new GUIFrame(new RectTransform(Vector2.One, scissorComponent.Content.RectTransform, Anchor.Center), style: null) { CanBeFocused = false };
 
-            ImmutableHashSet<Item> hullPointsOfInterest = Item.ItemList.Where(it => item.Submarine.IsEntityFoundOnThisSub(it, includingConnectedSubs: true) && !it.IsHidden && !it.NonInteractable && it.Prefab.ShowInStatusMonitor && (it.GetComponent<Door>() != null || it.GetComponent<Turret>() != null)).ToImmutableHashSet();
-            miniMapFrame = CreateMiniMap(item.Submarine, submarineContainer, MiniMapSettings.Default, hullPointsOfInterest, out hullStatusComponents);
+            ImmutableHashSet<Item> hullPointsOfInterest = world.Items.Where(it => !it.IsHidden && !it.NonInteractable && it.Prefab.ShowInStatusMonitor && (it.GetComponent<Door>() != null || it.GetComponent<Turret>() != null)).ToImmutableHashSet();
+            miniMapFrame = CreateMiniMap(world.Sub, submarineContainer, MiniMapSettings.Default, hullPointsOfInterest, out hullStatusComponents, world);
 
-            IEnumerable<Item> electricalPointsOfInterest = Item.ItemList.Where(it => item.Submarine.IsEntityFoundOnThisSub(it, includingConnectedSubs: true) && !it.IsHidden && !it.NonInteractable && it.GetComponent<Repairable>() != null);
-            electricalFrame = CreateMiniMap(item.Submarine, miniMapContainer, new MiniMapSettings(createHullElements: false), electricalPointsOfInterest, out electricalMapComponents);
+            IEnumerable<Item> electricalPointsOfInterest = world.Items.Where(it => !it.IsHidden && !it.NonInteractable && it.GetComponent<Repairable>() != null);
+            electricalFrame = CreateMiniMap(world.Sub, miniMapContainer, new MiniMapSettings(createHullElements: false), electricalPointsOfInterest, out electricalMapComponents, world);
 
             Dictionary<MiniMapGUIComponent, GUIComponent> electricChildren = new Dictionary<MiniMapGUIComponent, GUIComponent>();
 
@@ -579,12 +626,9 @@ namespace Barotrauma.Items.Components
             Rectangle parentRect = miniMapFrame.Rect;
 
             displayedSubs.Clear();
-            displayedSubs.Add(item.Submarine);
-            displayedSubs.AddRange(item.Submarine.DockedTo.Where(s => IsDisplayedWith(item.Submarine, s)));
-
-            subEntities = MapEntity.MapEntityList.Where(me => (item.Submarine is { } sub && sub.IsEntityFoundOnThisSub(me, includingConnectedSubs: true, allowDifferentType: false)) && !me.IsHidden).OrderByDescending(w => w.SpriteDepth).ToList();
-
-            BakeSubmarine(item.Submarine, parentRect);
+            displayedSubs.Add(world.Sub);
+            displayedSubs.AddRange(world.Docked);
+            BakeSubmarine(world, parentRect);
             elementSize = GuiFrame.Rect.Size;
         }
 
@@ -598,26 +642,20 @@ namespace Barotrauma.Items.Components
 
         public override void UpdateHUDComponentSpecific(Character character, float deltaTime, Camera cam)
         {
-            // Refresh HUD (including possibly just clearing it away) if the subs we should display have changed
-            if (item.Submarine == null && displayedSubs.Count > 0 || // item not inside a sub anymore, but display is still showing subs
-                item.Submarine is { } itemSub &&
-                (
-                    // current sub not displayed
-                    !displayedSubs.Contains(itemSub) ||
-                    // some of the docked subs not displayed
-                    itemSub.DockedTo.Where(s => IsDisplayedWith(itemSub, s)).Any(s => !displayedSubs.Contains(s) && itemSub.ConnectedDockingPorts[s].IsLocked) ||
-                    // displaying a sub that shouldn't be displayed
-                    displayedSubs.Any(s => s != itemSub && !itemSub.DockedTo.Contains(s))
-                ) ||
-                // If this item is portable and not in a player sub and using it otherwise is disallowed
-                !IsPortableItemAllowed ||
-                // resolution changed
-                prevResolution.X != GameMain.GraphicsWidth || prevResolution.Y != GameMain.GraphicsHeight ||
-                // We lack a GUI
+            displayedWorld = WorldRenderPoses.HasSimulationSnapshot ?
+                WorldRenderPoses.GetComponentHudState<HudState>(this) : CaptureWorld();
+            HudState? world = displayedWorld;
+            bool submarinesChanged = world == null ? displayedSubs.Count > 0 :
+                !displayedSubs.Contains(world.Sub) ||
+                world.Locked.Any(sub => !displayedSubs.Contains(sub)) ||
+                displayedSubs.Any(sub => sub != world.Sub && !world.Docked.Contains(sub));
+            if (submarinesChanged || prevResolution.X != GameMain.GraphicsWidth || prevResolution.Y != GameMain.GraphicsHeight ||
                 !submarineContainer.Children.Any())
             {
-                RefreshHUD();
+                RefreshHUD(world);
             }
+
+            ApplySensorReadings();
 
             //reset data if we haven't received anything in a while
             //(so that outdated hull info won't be shown if detectors stop sending signals)
@@ -636,9 +674,9 @@ namespace Barotrauma.Items.Components
 
             if (cardRefreshTimer > cardRefreshDelay)
             {
-                if (item.Submarine is { } sub)
+                if (world != null)
                 {
-                    UpdateIDCards(sub);
+                    UpdateIDCards(world);
                 }
                 cardRefreshTimer = 0;
             }
@@ -740,7 +778,7 @@ namespace Barotrauma.Items.Components
             modeSwitchButtons[2].Enabled = EnableItemFinder;
         }
 
-        private void UpdateIDCards(Submarine sub)
+        private void UpdateIDCards(HudState world)
         {
             if (hullDatas is null) { return; }
 
@@ -749,9 +787,9 @@ namespace Barotrauma.Items.Components
                 data.Cards.Clear();
             }
 
-            foreach (Item it in sub.GetItems(true))
+            foreach (Item it in world.Items)
             {
-                if (it is { CurrentHull: { } hull } && it.GetComponent<IdCard>() is { } idCard && idCard.TeamID == sub.TeamID)
+                if (it is { CurrentHull: { } hull } && it.GetComponent<IdCard>() is { } idCard && idCard.TeamID == world.Sub.TeamID)
                 {
                     if (!hullDatas.ContainsKey(hull)) { continue; }
 
@@ -762,7 +800,7 @@ namespace Barotrauma.Items.Components
 
         private void DrawHUDFront(SpriteBatch spriteBatch, GUICustomComponent container)
         {
-            if (miniMapFrame == null)
+            if (miniMapFrame == null || displayedWorld == null)
             {
                 //frame not created yet, could happen if the item hasn't been inside any sub this round?
                 return;
@@ -790,9 +828,8 @@ namespace Barotrauma.Items.Components
                 if (sprite != null && ShowHullIntegrity)
                 {
                     Vector2 spriteSize = sprite.size;
-                    Rectangle worldBorders = item.Submarine.GetDockedBorders(allowDifferentTeam: false);
-                    worldBorders.Location += item.Submarine.WorldPosition.ToPoint();
-                    foreach (Gap gap in Gap.GapList)
+                    Rectangle worldBorders = displayedWorld.Borders;
+                    foreach (Gap gap in displayedWorld.Gaps)
                     {
                         if (gap.IsRoomToRoom || gap.linkedTo.Count == 0 || gap.Submarine != item.Submarine || gap.ConnectedDoor != null || gap.IsHidden) { continue; }
                         RectangleF entityRect = ScaleRectToUI(gap, miniMapFrame.Rect, worldBorders);
@@ -954,7 +991,7 @@ namespace Barotrauma.Items.Components
 
             HashSet<Item> foundItems = new HashSet<Item>();
 
-            foreach (Item it in Item.ItemList)
+            foreach (Item it in displayedWorld?.Items ?? Array.Empty<Item>())
             {
                 if (!VisibleOnItemFinder(it)) { continue; }
 
@@ -975,8 +1012,8 @@ namespace Barotrauma.Items.Components
             }
 
 
-            RectangleF dockedBorders = item.Submarine.GetDockedBorders(allowDifferentTeam: false);
-            dockedBorders.Location += item.Submarine.WorldPosition;
+            if (displayedWorld == null || miniMapFrame == null) { return; }
+            RectangleF dockedBorders = displayedWorld.Borders;
             RectangleF parentRect = miniMapFrame.Rect;
 
             HashSet<Vector2> positions = new HashSet<Vector2>();
@@ -997,7 +1034,7 @@ namespace Barotrauma.Items.Components
             // Clear up mode-specific elements before checking if drawing should continue, so they'll be gone if not
             HideModeSpecificFrames();
             
-            if (item.Submarine == null || !IsPortableItemAllowed)
+            if (displayedWorld == null || miniMapFrame == null || electricalFrame == null)
             {
                 ClearHUD();
                 return;
@@ -1006,7 +1043,7 @@ namespace Barotrauma.Items.Components
             switch (currentMode)
             {
                 case MiniMapMode.HullStatus:
-                    UpdateHullStatus();
+                    UpdateHullStatus(displayedWorld);
                     miniMapFrame.Visible = true;
                     reportFrame.Visible = true;
                     break;
@@ -1037,7 +1074,7 @@ namespace Barotrauma.Items.Components
             }
         }
         
-        private void UpdateHullStatus()
+        private void UpdateHullStatus(HudState world)
         {
             bool canHoverOverHull = true;
 
@@ -1075,7 +1112,7 @@ namespace Barotrauma.Items.Components
                 }
 
                 if (!component.Visible) { continue; }
-                if (entity is not Hull hull) { continue; }
+                if (entity is not Hull hull || !world.Status.TryGetValue(hull, out HullStatus status)) { continue; }
                 if (!submarineContainer.Rect.Contains(component.Rect))
                 {
                     if (hull.Submarine.Info.Type != SubmarineType.Player)
@@ -1091,7 +1128,6 @@ namespace Barotrauma.Items.Components
                 if (hullData is null)
                 {
                     hullData = new HullData();
-                    hull.GetLinkedHulls(hullData.LinkedHulls);
                     hullDatas.Add(hull, hullData);
                 }
 
@@ -1111,58 +1147,10 @@ namespace Barotrauma.Items.Components
                     continue;
                 }
 
-                if (RequireOxygenDetectors)
-                {
-                    hullData.HullOxygenAmount = hullData.ReceivedOxygenAmount;
-                }
-                else if (hullData.LinkedHulls.Any())
-                {
-                    hullData.HullOxygenAmount = 0.0f;
-                    foreach (Hull linkedHull in hullData.LinkedHulls)
-                    {
-                        hullData.HullOxygenAmount += linkedHull.OxygenPercentage;
-                    }
-                    hullData.HullOxygenAmount /= hullData.LinkedHulls.Count;
-                }
-                else
-                {
-                    hullData.HullOxygenAmount = hull.OxygenPercentage;
-                }
-                if (RequireWaterDetectors)
-                {
-                    hullData.HullWaterAmount = hullData.ReceivedWaterAmount;
-                }
-                else if (hullData.LinkedHulls.Any())
-                {
-                    float waterVolume = 0.0f;
-                    float totalVolume = 0.0f;
-                    foreach (Hull linkedHull in hullData.LinkedHulls)
-                    {
-                        //water detector ignores very small amounts of water,
-                        //do it here too so the nav terminal doesn't display the water
-                        if (WaterDetector.GetWaterPercentage(linkedHull) > 0.0f)
-                        {
-                            waterVolume += linkedHull.WaterVolume;
-                        }
-                        totalVolume += linkedHull.Volume;
-                    }
-                    hullData.HullWaterAmount =
-                        waterVolume > 1.0f ?
-                        MathHelper.Clamp((int)Math.Ceiling(waterVolume / totalVolume * 100), 0, 100) : 0.0f;
-                }
-                else
-                {
-                    hullData.HullWaterAmount = WaterDetector.GetWaterPercentage(hull);
-                }
-
-                float gapOpenSum = 0.0f;
-
-                if (ShowHullIntegrity)
-                {
-                    float amount = 1f + hullData.LinkedHulls.Count;
-                    gapOpenSum = hull.ConnectedGaps.Concat(hullData.LinkedHulls.SelectMany(h => h.ConnectedGaps)).Where(g => g.linkedTo.Count == 1 && !g.IsHidden).Sum(g => g.Open) / amount;
-                    borderColor = Color.Lerp(neutralColor, GUIStyle.Red, Math.Min(gapOpenSum, 1.0f));
-                }
+                hullData.HullOxygenAmount = RequireOxygenDetectors ? hullData.ReceivedOxygenAmount : status.Oxygen;
+                hullData.HullWaterAmount = RequireWaterDetectors ? hullData.ReceivedWaterAmount : status.Water;
+                float gapOpenSum = status.Breach;
+                borderColor = Color.Lerp(neutralColor, GUIStyle.Red, Math.Min(gapOpenSum, 1.0f));
 
                 bool isHoveringOver = canHoverOverHull && GUI.MouseOn == component;
 
@@ -1192,7 +1180,7 @@ namespace Barotrauma.Items.Components
 
                 bool draggingReport = GameMain.GameSession?.CrewManager?.DraggedOrderPrefab != null;
                 // When setting the colors we want to know the linked hulls too or else the linked hull will not realize its being hovered over and reset the border color
-                foreach (Hull linkedHull in hullData.LinkedHulls)
+                foreach (Hull linkedHull in status.LinkedHulls)
                 {
                     if (!hullStatusComponents.ContainsKey(linkedHull)) { continue; }
 
@@ -1277,7 +1265,7 @@ namespace Barotrauma.Items.Components
 
         private void DrawHUDBack(SpriteBatch spriteBatch, GUICustomComponent container)
         {
-            if (item.Submarine == null || !IsPortableItemAllowed) { return; }
+            if (displayedWorld == null || miniMapFrame == null || electricalFrame == null) { return; }
             
             DrawSubmarine(spriteBatch);
 
@@ -1303,11 +1291,10 @@ namespace Barotrauma.Items.Components
                         pingCircle.Draw(spriteBatch, electricalFrame.Rect.Location.ToVector2() + blip * Zoom, GUIStyle.Red * alpha, pingCircle.Origin, 0f, spriteScale * scale, SpriteEffects.None);
                     }
                 }
-                if (Character.Controlled is { } character &&
+                if (Character.Controlled is { } character && displayedWorld != null &&
                     miniMapFrame != null && electricalFrame != null)
                 {
-                    RectangleF dockedBorders = item.Submarine.GetDockedBorders(allowDifferentTeam: false);
-                    dockedBorders.Location += item.Submarine.WorldPosition;
+                    RectangleF dockedBorders = displayedWorld.Borders;
                     RectangleF parentRect = miniMapFrame.Rect;
                     Sprite? youAreHereCircle = GUIStyle.YouAreHereCircle.Value?.Sprite;
                     if (youAreHereCircle is not null)
@@ -1393,41 +1380,38 @@ namespace Barotrauma.Items.Components
             tooltipThirdLine.TextColor = line3Color ?? GUIStyle.TextColorNormal;
         }
 
-        private void BakeSubmarine(Submarine sub, Rectangle container)
+        private void BakeSubmarine(HudState world, Rectangle container)
         {
-            submarinePreview?.Dispose();
-            Rectangle parentRect = new Rectangle(container.X, container.Y, container.Width, container.Height);
             const int inflate = 128;
-            parentRect.Inflate(inflate, inflate);
-            RenderTarget2D rt = new RenderTarget2D(GameMain.Instance.GraphicsDevice, parentRect.Width, parentRect.Height, false, SurfaceFormat.Color, DepthFormat.None);
-
-            using SpriteBatch spriteBatch = new SpriteBatch(GameMain.Instance.GraphicsDevice);
-            GameMain.Instance.GraphicsDevice.SetRenderTarget(rt);
-            GameMain.Instance.GraphicsDevice.Clear(Color.Transparent);
-            spriteBatch.Begin(SpriteSortMode.Deferred, samplerState: GUI.SamplerState, rasterizerState: GameMain.ScissorTestEnable);
-            Rectangle worldBorders = sub.GetDockedBorders(allowDifferentTeam: false);
-            worldBorders.Location += sub.WorldPosition.ToPoint();
-
-            parentRect.Inflate(-inflate, -inflate);
-
-            foreach (MapEntity entity in subEntities)
+            GraphicsDevice graphics = GameMain.Instance.GraphicsDevice;
+            var target = new RenderTarget2D(graphics, container.Width + inflate * 2, container.Height + inflate * 2,
+                false, SurfaceFormat.Color, DepthFormat.None);
+            try
             {
-                if (entity is Structure wall)
+                using var targetScope = new RenderTargetScope(graphics, target);
+                using var spriteBatch = new SpriteBatch(graphics);
+                graphics.Clear(Color.Transparent);
+                spriteBatch.Begin(SpriteSortMode.Deferred, samplerState: GUI.SamplerState, rasterizerState: GameMain.ScissorTestEnable);
+                foreach (MapEntity entity in world.Entities.OrderByDescending(entity => entity.SpriteDepth))
                 {
-                    if (wall.IsPlatform) { continue; }
-                    DrawStructure(spriteBatch, wall, parentRect, worldBorders, inflate);
+                    if (entity is Structure { IsPlatform: false } wall)
+                    {
+                        DrawStructure(spriteBatch, wall, container, world.Borders, inflate);
+                    }
+                    if (entity is Item it && it.GetComponent<Pickable>() == null && it.ParentInventory == null)
+                    {
+                        DrawItem(spriteBatch, it, container, world.Borders, inflate);
+                    }
                 }
-
-                if (entity is Item it)
-                {
-                    if (it.GetComponent<Pickable>() != null || it.ParentInventory != null) { continue; }
-                    DrawItem(spriteBatch, it, parentRect, worldBorders, inflate);
-                }
+                spriteBatch.End();
             }
-
-            spriteBatch.End();
-            GameMain.Instance.GraphicsDevice.SetRenderTarget(null);
-            submarinePreview = rt;
+            catch
+            {
+                target.Dispose();
+                throw;
+            }
+            submarinePreview?.Dispose();
+            submarinePreview = target;
         }
 
         private void DrawSubmarine(SpriteBatch spriteBatch)
@@ -1621,7 +1605,11 @@ namespace Barotrauma.Items.Components
             return CreateMiniMap(sub, parent, settings, null, out _);
         }
 
-        public static GUIFrame CreateMiniMap(Submarine sub, GUIComponent parent, MiniMapSettings settings, IEnumerable<MapEntity>? pointsOfInterest, out ImmutableDictionary<MapEntity, MiniMapGUIComponent> elements)
+        public static GUIFrame CreateMiniMap(Submarine sub, GUIComponent parent, MiniMapSettings settings, IEnumerable<MapEntity>? pointsOfInterest, out ImmutableDictionary<MapEntity, MiniMapGUIComponent> elements) =>
+            CreateMiniMap(sub, parent, settings, pointsOfInterest, out elements, null);
+
+        private static GUIFrame CreateMiniMap(Submarine sub, GUIComponent parent, MiniMapSettings settings,
+            IEnumerable<MapEntity>? pointsOfInterest, out ImmutableDictionary<MapEntity, MiniMapGUIComponent> elements, HudState? world)
         {
             if (settings.Equals(default(MiniMapSettings)))
             {
@@ -1630,8 +1618,8 @@ namespace Barotrauma.Items.Components
 
             Dictionary<MapEntity, MiniMapGUIComponent> pointsOfInterestCollection = new Dictionary<MapEntity, MiniMapGUIComponent>();
 
-            RectangleF worldBorders = sub.GetDockedBorders(allowDifferentTeam: false);
-            worldBorders.Location += sub.WorldPosition;
+            RectangleF worldBorders = world?.Borders ?? sub.GetDockedBorders(allowDifferentTeam: false);
+            if (world == null) { worldBorders.Location += sub.WorldPosition; }
 
             // create a container that has the same "aspect ratio" as the sub
             float aspectRatio = worldBorders.Width / worldBorders.Height;
@@ -1643,14 +1631,13 @@ namespace Barotrauma.Items.Components
 
             GUIFrame hullContainer = new GUIFrame(new RectTransform(containerScale * elementPadding, parent.RectTransform, Anchor.Center), style: null);
 
-            ImmutableHashSet<Submarine> connectedSubs = sub.GetConnectedSubs().Where(s => s.TeamID == sub.TeamID).ToImmutableHashSet();
             ImmutableArray<Hull> hullList = ImmutableArray<Hull>.Empty;
             ImmutableDictionary<Hull, ImmutableArray<Hull>> combinedHulls = ImmutableDictionary<Hull, ImmutableArray<Hull>>.Empty;
 
             if (settings.CreateHullElements)
             {
-                hullList = Hull.HullList.Where(IsPartofSub).ToImmutableArray();
-                combinedHulls = CombinedHulls(hullList);
+                hullList = world?.Hulls ?? Hull.HullList.Where(hull => !hull.IsHidden && sub.IsEntityFoundOnThisSub(hull, true)).ToImmutableArray();
+                combinedHulls = CombinedHulls(hullList, world);
             }
 
             // Make components for non-linked hulls
@@ -1787,19 +1774,13 @@ namespace Barotrauma.Items.Components
 
             return hullContainer;
 
-            bool IsPartofSub(MapEntity entity)
-            {
-                if (entity.Submarine != sub && !connectedSubs.Contains(entity.Submarine) || entity.IsHidden) { return false; }
-                return sub.IsEntityFoundOnThisSub(entity, true);
-            }
-
             bool IsStandaloneHull(Hull hull)
             {
                 return !combinedHulls.ContainsKey(hull) && !combinedHulls.Values.Any(hh => hh.Contains(hull));
             }
         }
 
-        private static ImmutableDictionary<Hull, ImmutableArray<Hull>> CombinedHulls(ImmutableArray<Hull> hulls)
+        private static ImmutableDictionary<Hull, ImmutableArray<Hull>> CombinedHulls(ImmutableArray<Hull> hulls, HudState? world)
         {
             Dictionary<Hull, HashSet<Hull>> combinedHulls = new Dictionary<Hull, HashSet<Hull>>();
 
@@ -1808,7 +1789,14 @@ namespace Barotrauma.Items.Components
                 if (combinedHulls.ContainsKey(hull) || combinedHulls.Values.Any(hh => hh.Contains(hull))) { continue; }
 
                 List<Hull> linkedHulls = new List<Hull>();
-                hull.GetLinkedHulls(linkedHulls);
+                if (world == null)
+                {
+                    hull.GetLinkedHulls(linkedHulls);
+                }
+                else
+                {
+                    linkedHulls.AddRange(world.Status[hull].LinkedHulls);
+                }
 
                 linkedHulls.Remove(hull);
 
@@ -1886,77 +1874,81 @@ namespace Barotrauma.Items.Components
 
         public override void ReceiveSignal(Signal signal, Connection connection)
         {
-            Item source = signal.source;
-            if (source == null || source.CurrentHull == null) { return; }
+            if (signal.source is not { CurrentHull: { } sourceHull } source) { return; }
 
-            Hull sourceHull = source.CurrentHull;
-            if (!hullDatas.TryGetValue(sourceHull, out HullData? hullData))
+            bool water = connection.Name == "water_data_in";
+            if (!water && connection.Name != "oxygen_data_in") { return; }
+            bool waterDetector = water && source.GetComponent<WaterDetector>() != null;
+            float oxygen = 0.0f;
+            if (!water && !float.TryParse(signal.value, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out oxygen))
             {
-                hullData = new HullData();
-                hullDatas.Add(sourceHull, hullData);
+                oxygen = Rand.Range(0.0f, 100.0f);
             }
 
-            if (hullData.Distort) { return; }
-
-            switch (connection.Name)
+            Store(sourceHull);
+            foreach (var linked in sourceHull.linkedTo)
             {
-                case "water_data_in":
-                    //cheating a bit because water detectors don't actually send the water level
-                    bool fromWaterDetector = source.GetComponent<WaterDetector>() != null;
-                    hullData.ReceivedWaterAmount = null;
-                    hullData.LastWaterDataTime = Timing.TotalTime;
-                    if (fromWaterDetector)
-                    {
-                        hullData.ReceivedWaterAmount = WaterDetector.GetWaterPercentage(sourceHull);
-                    }
-                    foreach (var linked in sourceHull.linkedTo)
-                    {
-                        if (linked is not Hull linkedHull) { continue; }
-                        if (!hullDatas.TryGetValue(linkedHull, out HullData? linkedHullData))
-                        {
-                            linkedHullData = new HullData();
-                            hullDatas.Add(linkedHull, linkedHullData);
-                        }
-                        linkedHullData.ReceivedWaterAmount = null;
-                        if (fromWaterDetector)
-                        {
-                            linkedHullData.ReceivedWaterAmount = WaterDetector.GetWaterPercentage(linkedHull);
-                        }
-                    }
-                    break;
-                case "oxygen_data_in":
-                    if (!float.TryParse(signal.value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float oxy))
-                    {
-                        oxy = Rand.Range(0.0f, 100.0f);
-                    }
-                    hullData.ReceivedOxygenAmount = oxy;
-                    hullData.LastOxygenDataTime = Timing.TotalTime;
-                    foreach (var linked in sourceHull.linkedTo)
-                    {
-                        if (linked is not Hull linkedHull) { continue; }
-                        if (!hullDatas.TryGetValue(linkedHull, out HullData? linkedHullData))
-                        {
-                            linkedHullData = new HullData();
-                            hullDatas.Add(linkedHull, linkedHullData);
-                        }
-                        linkedHullData.ReceivedOxygenAmount = oxy;
-                    }
-                    break;
+                if (linked is Hull hull) { Store(hull); }
+            }
+
+            void Store(Hull hull)
+            {
+                float? amount = water ? (waterDetector ? WaterDetector.GetWaterPercentage(hull) : null) : oxygen;
+                sensorReadings[(hull, water)] = (amount, Timing.TotalTime);
+            }
+        }
+
+        private void ApplySensorReadings()
+        {
+            foreach (var (key, _) in sensorReadings)
+            {
+                if (!sensorReadings.TryRemove(key, out var reading) || key.Hull.Removed) { continue; }
+                if (!hullDatas.TryGetValue(key.Hull, out HullData? data))
+                {
+                    data = new HullData();
+                    hullDatas.Add(key.Hull, data);
+                }
+                if (data.Distort) { continue; }
+                if (key.Water)
+                {
+                    data.ReceivedWaterAmount = reading.Amount;
+                    data.LastWaterDataTime = reading.Time;
+                }
+                else
+                {
+                    data.ReceivedOxygenAmount = reading.Amount;
+                    data.LastOxygenDataTime = reading.Time;
+                }
             }
         }
 
         protected override void RemoveComponentSpecific()
         {
             base.RemoveComponentSpecific();
-            if (searchAutoComplete != null)
+            if (ThreadManager.IsClientSimulationThread)
             {
-                searchAutoComplete.RectTransform.Parent = null;
-                searchAutoComplete = null;
+                ThreadManager.Current?.TryPostToMainThread(RemoveHUD);
             }
-            if (hullInfoFrame != null)
+            else
             {
-                hullInfoFrame.RectTransform.Parent = null;
-                hullInfoFrame = null;
+                RemoveHUD();
+            }
+
+            void RemoveHUD()
+            {
+                submarinePreview?.Dispose();
+                submarinePreview = null;
+                if (searchAutoComplete != null)
+                {
+                    searchAutoComplete.RectTransform.Parent = null;
+                    searchAutoComplete = null;
+                }
+                if (hullInfoFrame != null)
+                {
+                    hullInfoFrame.RectTransform.Parent = null;
+                    hullInfoFrame = null;
+                }
             }
         }
     }

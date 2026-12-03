@@ -1572,6 +1572,9 @@ namespace Barotrauma
 
             InsertToList();
             ItemList.Add(this);
+#if CLIENT
+            PublishClientEventThreads();
+#endif
             if (Prefab.IsDangerous) { _dangerousItems.Add(this); }
             if (Repairables.Any()) { _repairableItems.Add(this); }
             if (GetComponent<Planter>() is not null) { _planterItems.Add(this); }
@@ -1907,8 +1910,15 @@ namespace Barotrauma
 
         public void AddComponent(ItemComponent component)
         {
+#if CLIENT
+            bool refreshClientEventThreads = clientEventThreads != null;
+            if (refreshClientEventThreads) { System.Threading.Volatile.Write(ref clientEventThreads, null); }
+#endif
             allPropertyObjects.Add(component);
             components.Add(component);
+#if CLIENT
+            if (refreshClientEventThreads) { PublishClientEventThreads(); }
+#endif
 
             if (component.IsActive || component.UpdateWhenInactive || component.Parent != null || (component.IsActiveConditionals != null && component.IsActiveConditionals.Any()))
             {

@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
 using System.Linq;
@@ -213,7 +213,10 @@ namespace Barotrauma
 
     public static class HUD
     {
-        public static bool CloseHUD(Rectangle rect)
+        public static bool CloseHUD(Rectangle rect) =>
+            CloseHUD(rect, GUI.MouseOn != null || Inventory.IsMouseOnInventory);
+
+        internal static bool CloseHUD(Rectangle rect, bool mouseOnUI)
         {
             // Always close when hitting escape
             if (PlayerInput.KeyHit(Microsoft.Xna.Framework.Input.Keys.Escape)) { return true; }

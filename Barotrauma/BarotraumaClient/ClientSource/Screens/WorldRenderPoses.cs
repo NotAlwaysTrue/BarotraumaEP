@@ -25,6 +25,11 @@ internal sealed class WorldRenderPoses
     private readonly Dictionary<BackgroundCreature, BackgroundCreature.RenderState> backgroundCreatureStates = new();
     private readonly Dictionary<Character, bool> visibleCharacters = new(ReferenceEqualityComparer.Instance);
     private readonly List<CharacterHUD.WorldInteractionIcon> interactionIcons = new();
+    private readonly Dictionary<DeformableSprite, DeformableSprite.Deformation> deformations = new();
+    private readonly Dictionary<Item, Item.HudState> itemHudStates = new();
+    private readonly Dictionary<ItemComponent, object> componentHudStates = new();
+    private readonly Dictionary<RemoteController, Item> remoteHudTargets = new();
+    private readonly List<ItemComponent> hudComponents = new();
     private readonly List<Item> equippedHudItems = new();
     private readonly List<Item> brokenItems = new();
     private readonly List<(Order Order, float? FadeOutTime)> activeOrders = new();
@@ -174,6 +179,9 @@ internal sealed class WorldRenderPoses
     {
         interactionIcons.Clear();
         equippedHudItems.Clear();
+        itemHudStates.Clear();
+        componentHudStates.Clear();
+        remoteHudTargets.Clear();
         brokenItems.Clear();
         activeOrders.Clear();
         objectiveEntities.Clear();
@@ -200,6 +208,9 @@ internal sealed class WorldRenderPoses
                 if (controlled.HasEquippedItem(equipped)) { equippedHudItems.Add(equipped); }
             }
         }
+        CaptureItemHud(selectedHudItem);
+        foreach (Item equipped in equippedHudItems) { CaptureItemHud(equipped); }
+
         if (GameMain.GameSession?.CrewManager is { } crew)
         {
             foreach (CrewManager.ActiveOrder active in crew.ActiveOrders)
@@ -217,7 +228,37 @@ internal sealed class WorldRenderPoses
                 CaptureBody(body);
             }
         }
+
+        void CaptureItemHud(Item item)
+        {
+            if (item == null || itemHudStates.ContainsKey(item)) { return; }
+            item.CollectHUDComponents(controlled, hudComponents);
+            ItemComponent[] components = hudComponents.ToArray();
+            itemHudStates.Add(item, new Item.HudState(components, item.FindOtherHudUser(controlled)));
+            foreach (ItemComponent component in components)
+            {
+                if (!componentHudStates.ContainsKey(component) && component.CaptureHUDPresentation(controlled) is { } state)
+                {
+                    componentHudStates.Add(component, state);
+                }
+                if (component is not RemoteController remote || remote.HudTarget is not { } target) { continue; }
+                remoteHudTargets[remote] = target;
+                CaptureItemHud(target);
+            }
+        }
     }
+
+    internal static T GetComponentHudState<T>(ItemComponent component) where T : class =>
+        currentFrame?.componentHudStates.GetValueOrDefault(component) as T;
+
+    internal static bool TryGetHudState(Item item, out Item.HudState state) =>
+        currentFrame.itemHudStates.TryGetValue(item, out state);
+
+    internal static bool IsSelectedHudItem(Item item, Character character) =>
+        HasSimulationSnapshot ? currentFrame.selectedHudItem == item : character.SelectedItem == item;
+
+    internal static Item GetRemoteHudTarget(RemoteController remote) =>
+        HasSimulationSnapshot ? currentFrame.remoteHudTargets.GetValueOrDefault(remote) : remote.HudTarget;
 
     internal static bool TryGetItemHud(Character character, out Item item, out Item secondary, out IReadOnlyList<Item> equipped)
     {
@@ -237,6 +278,25 @@ internal sealed class WorldRenderPoses
     internal static Camera Camera => currentCamera;
 
     internal IReadOnlyList<Character> Characters => characters;
+
+    internal static bool HasSimulationSnapshot => currentFrame?.hasInteractionHud == true;
+
+    internal static DeformableSprite.Deformation GetDeformation(DeformableSprite sprite) =>
+        currentFrame != null && currentFrame.deformations.TryGetValue(sprite, out var deformation) ? deformation : null;
+
+    internal void CaptureDeformations()
+    {
+        deformations.Clear();
+        if (!hasInteractionHud) { return; }
+        foreach (Character character in characters)
+        {
+            if (!character.IsVisible) { continue; }
+            foreach (Limb limb in character.AnimController.Limbs)
+            {
+                limb.CaptureDeformations(deformations);
+            }
+        }
+    }
 
     internal void CaptureCharacterVisibility()
     {

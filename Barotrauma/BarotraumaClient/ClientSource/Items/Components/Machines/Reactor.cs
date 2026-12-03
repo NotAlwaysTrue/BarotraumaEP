@@ -1,3 +1,4 @@
+using System.Threading;
 using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using Barotrauma.Sounds;
@@ -241,9 +242,12 @@ namespace Barotrauma.Items.Components
                 Step = 1.0f / 255,
                 OnMoved = (GUIScrollBar bar, float scrollAmount) =>
                 {
-                    LastUser = Character.Controlled;
-                    unsentChanges = true;
-                    TargetFissionRate = scrollAmount * 100.0f;
+                    RunHUDCommand(() =>
+                    {
+                        LastUser = Character.Controlled;
+                        unsentChanges = true;
+                        TargetFissionRate = scrollAmount * 100.0f;
+                    });
 
                     return false;
                 }
@@ -260,9 +264,12 @@ namespace Barotrauma.Items.Components
                 Step = 1.0f / 255,
                 OnMoved = (GUIScrollBar bar, float scrollAmount) =>
                 {
-                    LastUser = Character.Controlled;
-                    unsentChanges = true;
-                    TargetTurbineOutput = scrollAmount * 100.0f;
+                    RunHUDCommand(() =>
+                    {
+                        LastUser = Character.Controlled;
+                        unsentChanges = true;
+                        TargetTurbineOutput = scrollAmount * 100.0f;
+                    });
 
                     return false;
                 }
@@ -327,9 +334,12 @@ namespace Barotrauma.Items.Components
                 ClickSound = GUISoundType.UISwitch,
                 OnClicked = (button, data) =>
                 {
-                    AutoTemp = !AutoTemp;
-                    LastUser = Character.Controlled;
-                    unsentChanges = true;
+                    RunHUDCommand(() =>
+                    {
+                        AutoTemp = !AutoTemp;
+                        LastUser = Character.Controlled;
+                        unsentChanges = true;
+                    });
                     return true;
                 }
             };
@@ -367,9 +377,12 @@ namespace Barotrauma.Items.Components
                 UserData = UIHighlightAction.ElementId.PowerButton,
                 OnClicked = (button, data) =>
                 {
-                    PowerOn = !PowerOn;
-                    LastUser = Character.Controlled;
-                    unsentChanges = true;
+                    RunHUDCommand(() =>
+                    {
+                        PowerOn = !PowerOn;
+                        LastUser = Character.Controlled;
+                        unsentChanges = true;
+                    });
                     return true;
                 }
             };
@@ -404,9 +417,12 @@ namespace Barotrauma.Items.Components
                 ToolTip = TextManager.Get("reactor.temperatureboostup"),
                 OnClicked = (_, __) =>
                 {
-                    unsentChanges = true;
-                    sendUpdateTimer = 0.0f;
-                    ApplyTemperatureBoost(TemperatureBoostAmount);
+                    RunHUDCommand(() =>
+                    {
+                        unsentChanges = true;
+                        sendUpdateTimer = 0.0f;
+                        ApplyTemperatureBoost(TemperatureBoostAmount);
+                    });
                     return true;
                 }
             };
@@ -417,9 +433,12 @@ namespace Barotrauma.Items.Components
                 ToolTip = TextManager.Get("reactor.temperatureboostdown"),
                 OnClicked = (_, __) =>
                 {
-                    unsentChanges = true;
-                    sendUpdateTimer = 0.0f;
-                    ApplyTemperatureBoost(-TemperatureBoostAmount);
+                    RunHUDCommand(() =>
+                    {
+                        unsentChanges = true;
+                        sendUpdateTimer = 0.0f;
+                        ApplyTemperatureBoost(-TemperatureBoostAmount);
+                    });
                     return true;
                 }
             };
@@ -615,10 +634,40 @@ namespace Barotrauma.Items.Components
                 turbineOutputMeter, TurbineOutput, new Vector2(0.0f, 100.0f), clampedOptimalTurbineOutput, clampedAllowedTurbineOutput);
         }
 
-        public override void UpdateHUDComponentSpecific(Character character, float deltaTime, Camera cam)
+        private sealed record HudInput(bool MouseOver, bool TextInput, bool DraggingFission, bool DraggingTurbine);
+        private HudInput hudInput;
+
+        internal override void UpdateHUDSimulation(Character character, float deltaTime, Camera cam)
         {
             IsActive = true;
-            
+            HudInput input = Volatile.Read(ref hudInput);
+            if (input == null) { return; }
+
+            if (input.MouseOver && !PlayerInput.KeyDown(InputType.Deselect) && !PlayerInput.KeyHit(InputType.Deselect))
+            {
+                Character.DisableControls = true;
+            }
+            if (!PowerOn || AutoTemp || !Character.DisableControls || input.TextInput) { return; }
+
+            float rate = PlayerInput.KeyDown(InputType.Run) ? 200.0f :
+                PlayerInput.KeyDown(InputType.Crouch) ? 20.0f : 50.0f;
+            rate *= deltaTime;
+
+            float fission = (PlayerInput.KeyDown(InputType.Right) ? rate : 0.0f) -
+                (PlayerInput.KeyDown(InputType.Left) ? rate : 0.0f);
+            float turbine = (PlayerInput.KeyDown(InputType.Up) ? rate : 0.0f) -
+                (PlayerInput.KeyDown(InputType.Down) ? rate : 0.0f);
+            if (fission == 0.0f && turbine == 0.0f) { return; }
+
+            LastUser = character;
+            unsentChanges = true;
+            if (fission != 0.0f && !input.DraggingFission) { TargetFissionRate += fission; }
+            if (turbine != 0.0f && !input.DraggingTurbine) { TargetTurbineOutput += turbine; }
+        }
+
+        public override void UpdateHUDComponentSpecific(Character character, float deltaTime, Camera cam)
+        {
+            UpdateUIElementStates();
             bool lightOn = Timing.TotalTime % 0.5f < 0.25f && PowerOn;
 
             criticalHeatWarning.Selected = temperature > allowedTemperature.Y && lightOn;
@@ -634,51 +683,12 @@ namespace Barotrauma.Items.Components
             warningButtons["ReactorWarningMeltdown"].Selected = meltDownTimer > MeltdownDelay * 0.5f || item.Condition == 0.0f && lightOn;
             warningButtons["ReactorWarningSCRAM"].Selected = temperature > 0.1f && !PowerOn;
 
-            if (paddedFrame.Rect.Contains(PlayerInput.MousePosition) &&
-                !PlayerInput.KeyDown(InputType.Deselect) && !PlayerInput.KeyHit(InputType.Deselect))
-            {
-                Character.DisableControls = true;
-            }
-
-            if (!PowerOn)
-            {
-                FissionRateScrollBar.BarScroll = FissionRate / 100.0f;
-                TurbineOutputScrollBar.BarScroll = TurbineOutput / 100.0f;
-            }
-            else if (!AutoTemp && Character.DisableControls && GUI.KeyboardDispatcher.Subscriber == null)
-            {
-                Vector2 input = Vector2.Zero;
-                float rate = 50.0f; //percentage per second
-
-                if (PlayerInput.KeyDown(InputType.Left)) input.X += -1.0f;
-                if (PlayerInput.KeyDown(InputType.Right)) input.X += 1.0f;
-                if (PlayerInput.KeyDown(InputType.Up)) input.Y += 1.0f;
-                if (PlayerInput.KeyDown(InputType.Down)) input.Y += -1.0f;
-                if (PlayerInput.KeyDown(InputType.Run))
-                    rate = 200.0f;
-                else if (PlayerInput.KeyDown(InputType.Crouch))
-                    rate = 20.0f;
-
-                rate *= deltaTime;
-                input.X *= rate;
-                input.Y *= rate;
-
-                if (input.LengthSquared() > 0)
-                {
-                    LastUser = Character.Controlled;
-                    unsentChanges = true;
-                    if (input.X != 0.0f && GUIScrollBar.DraggingBar != FissionRateScrollBar)
-                    {
-                        TargetFissionRate = MathHelper.Clamp(TargetFissionRate + input.X, 0.0f, 100.0f);
-                        FissionRateScrollBar.BarScroll += input.X / 100.0f;
-                    }
-                    if (input.Y != 0.0f && GUIScrollBar.DraggingBar != TurbineOutputScrollBar)
-                    {
-                        TargetTurbineOutput = MathHelper.Clamp(TargetTurbineOutput + input.Y, 0.0f, 100.0f);
-                        TurbineOutputScrollBar.BarScroll += input.Y / 100.0f;
-                    }
-                }
-            }
+            bool draggingFission = GUIScrollBar.DraggingBar == FissionRateScrollBar;
+            bool draggingTurbine = GUIScrollBar.DraggingBar == TurbineOutputScrollBar;
+            Volatile.Write(ref hudInput, new HudInput(paddedFrame.Rect.Contains(PlayerInput.MousePosition),
+                GUI.KeyboardDispatcher.Subscriber != null, draggingFission, draggingTurbine));
+            if (!draggingFission) { FissionRateScrollBar.BarScroll = (PowerOn ? TargetFissionRate : FissionRate) / 100.0f; }
+            if (!draggingTurbine) { TurbineOutputScrollBar.BarScroll = (PowerOn ? TargetTurbineOutput : TurbineOutput) / 100.0f; }
 
             if (GuiFrame is not null && GuiFrame.Visible && TriggerInfographic)
             {
@@ -886,9 +896,13 @@ namespace Barotrauma.Items.Components
             void CloseInfographic(Character character)
             {
                 if (character != Character.Controlled) { return; }
-                GuiFrame.RemoveChild(infographic);
-                infographic = null;
-                item.OnDeselect -= CloseInfographic;
+                RunHUDPresentation(() =>
+                {
+                    if (infographic == null) { return; }
+                    GuiFrame.RemoveChild(infographic);
+                    infographic = null;
+                    item.OnDeselect -= CloseInfographic;
+                });
             }
         }
 
@@ -932,20 +946,12 @@ namespace Barotrauma.Items.Components
             degreeOfSuccess = msg.ReadRangedSingle(0.0f, 1.0f, 8);
             ApplyTemperatureBoost(msg.ReadRangedSingle(-TemperatureBoostAmount, TemperatureBoostAmount, 8));
 
-            if (Math.Abs(FissionRateScrollBar.BarScroll - TargetFissionRate / 100.0f) > 0.01f)
-            {
-                FissionRateScrollBar.BarScroll = TargetFissionRate / 100.0f;
-            }
-            if (Math.Abs(TurbineOutputScrollBar.BarScroll - TargetTurbineOutput / 100.0f) > 0.01f)
-            {
-                TurbineOutputScrollBar.BarScroll = TargetTurbineOutput / 100.0f;
-            }
-
             IsActive = true;
         }
 
         protected override void UpdateUIElementStates()
         {
+            if (ThreadManager.IsClientSimulationThread) { return; }
             if (powerLight != null)
             {
                 powerLight.Selected = PowerOn;

@@ -1648,13 +1648,88 @@ namespace Barotrauma
         private readonly List<Rectangle> debugInitialHudPositions = new List<Rectangle>();
 
         private readonly List<ItemComponent> prevActiveHUDs = new List<ItemComponent>();
-        private readonly List<ItemComponent> activeComponents = new List<ItemComponent>();
-        private readonly List<ItemComponent> maxPriorityHUDs = new List<ItemComponent>();
+        private readonly List<ItemComponent> simulationHUDs = new();
+        private sealed record HudInteraction(Rectangle[] CloseAreas, bool MouseOnUI);
+        private HudInteraction hudInteraction;
+
+        internal readonly record struct HudState(ItemComponent[] Components, Character OtherUser);
+
+        internal void CollectHUDComponents(Character character, List<ItemComponent> destination)
+        {
+            destination.Clear();
+            int highestPriority = 0;
+            bool equipped = character.HasEquippedItem(this);
+            AddComponents(components);
+            Controller controller = GetComponent<Controller>();
+            if (controller == null || controller.User != character || !controller.HideAllItemComponentHUDs)
+            {
+                foreach (MapEntity entity in linkedTo)
+                {
+                    if (entity is Item linked && Prefab.IsLinkAllowed(linked.Prefab) && linked.DisplaySideBySideWhenLinked)
+                    {
+                        AddComponents(linked.components);
+                    }
+                }
+            }
+            destination.Sort((first, second) => second.HudLayer.CompareTo(first.HudLayer));
+
+            void AddComponents(IEnumerable<ItemComponent> candidates)
+            {
+                foreach (ItemComponent component in candidates)
+                {
+                    if (Math.Max(component.HudPriority, 0) < highestPriority || !component.ShouldDrawHUD(character)) { continue; }
+                    if (equipped ? !component.DrawHudWhenEquipped :
+                        !component.CanBeSelected || !component.HasRequiredItems(character, addMessage: false)) { continue; }
+                    if (component.HudPriority > highestPriority)
+                    {
+                        destination.Clear();
+                        highestPriority = component.HudPriority;
+                    }
+                    destination.Add(component);
+                }
+            }
+        }
+
+        internal Character FindOtherHudUser(Character character)
+        {
+            foreach (Character other in Character.CharacterList)
+            {
+                if (other != character && other.SelectedItem == this && !other.IsAttachedToController()) { return other; }
+            }
+            return null;
+        }
+
+        internal void UpdateHUDSimulation(Camera cam, Character character, float deltaTime)
+        {
+            CollectHUDComponents(character, simulationHUDs);
+            foreach (ItemComponent component in simulationHUDs)
+            {
+                component.UpdateHUDSimulation(character, deltaTime, cam);
+            }
+        }
+
+        internal bool ShouldCloseHUD()
+        {
+            if (!ThreadManager.IsClientSimulationThread)
+            {
+                return activeHUDs.Any(component => component.CloseByClickingOutsideGUIFrame &&
+                    component.GuiFrame is { } frame && HUD.CloseHUD(frame.Rect));
+            }
+
+            HudInteraction input = System.Threading.Volatile.Read(ref hudInteraction);
+            return simulationHUDs.Count > 0 && input != null &&
+                input.CloseAreas.Any(rect => HUD.CloseHUD(rect, input.MouseOnUI));
+        }
 
         public void UpdateHUD(Camera cam, Character character, float deltaTime)
         {
+            if (Removed) { return; }
+            bool hasSnapshot = WorldRenderPoses.HasSimulationSnapshot;
+            Item.HudState snapshot = default;
+            if (hasSnapshot && !WorldRenderPoses.TryGetHudState(this, out snapshot)) { return; }
+
             bool editingHUDCreated = false;
-            if ((HasInGameEditableProperties && (character.SelectedItem == this || EditableWhenEquipped)) ||
+            if ((HasInGameEditableProperties && (WorldRenderPoses.IsSelectedHudItem(this, character) || EditableWhenEquipped)) ||
                 Screen.Selected == GameMain.SubEditorScreen)
             {
                 GUIComponent prevEditingHUD = editingHUD;
@@ -1671,63 +1746,15 @@ namespace Barotrauma
 
             prevActiveHUDs.Clear();
             prevActiveHUDs.AddRange(activeHUDs);
-            activeComponents.Clear();
-            activeComponents.AddRange(components);
-
-            Controller controller = GetComponent<Controller>();
-            if (controller == null || controller.User != Character.Controlled || !controller.HideAllItemComponentHUDs)
+            if (hasSnapshot)
             {
-                foreach (MapEntity entity in linkedTo)
-                {
-                    if (Prefab.IsLinkAllowed(entity.Prefab) && entity is Item i)
-                    {
-                        if (!i.DisplaySideBySideWhenLinked) { continue; }
-                        activeComponents.AddRange(i.components);
-                    }
-                }
-            }
-
-            activeHUDs.Clear();
-            maxPriorityHUDs.Clear();
-            bool DrawHud(ItemComponent ic)
-            {
-                if (!ic.ShouldDrawHUD(character)) { return false; }
-                if (character.HasEquippedItem(this))
-                {
-                    return ic.DrawHudWhenEquipped;
-                }
-                else
-                {
-                    return ic.CanBeSelected && ic.HasRequiredItems(character, addMessage: false);
-                }
-            }
-            //the HUD of the component with the highest priority will be drawn
-            //if all components have a priority of 0, all of them are drawn
-            foreach (ItemComponent ic in activeComponents)
-            {
-                if (ic.HudPriority > 0 && DrawHud(ic) && (maxPriorityHUDs.Count == 0 || ic.HudPriority >= maxPriorityHUDs[0].HudPriority))
-                {
-                    if (maxPriorityHUDs.Count > 0 && ic.HudPriority > maxPriorityHUDs[0].HudPriority) { maxPriorityHUDs.Clear(); }
-                    maxPriorityHUDs.Add(ic);
-                }
-            }
-
-            if (maxPriorityHUDs.Count > 0)
-            {
-                activeHUDs.AddRange(maxPriorityHUDs);
+                activeHUDs.Clear();
+                activeHUDs.AddRange(snapshot.Components);
             }
             else
             {
-                foreach (ItemComponent ic in activeComponents)
-                {
-                    if (DrawHud(ic))
-                    {
-                        activeHUDs.Add(ic);
-                    }
-                }
+                CollectHUDComponents(character, activeHUDs);
             }
-
-            activeHUDs.Sort((h1, h2) => { return h2.HudLayer.CompareTo(h1.HudLayer); });
 
             //active HUDs have changed, need to reposition
             if (!prevActiveHUDs.SequenceEqual(activeHUDs) || editingHUDCreated)
@@ -1739,6 +1766,7 @@ namespace Barotrauma
             foreach (ItemComponent ic in activeHUDs)
             {
                 ic.UpdateHUD(character, deltaTime, cam);
+                if (!hasSnapshot) { ic.UpdateHUDSimulation(character, deltaTime, cam); }
                 if (ic.GuiFrame != null && ic.GuiFrame.Rect.Height < GameMain.GraphicsHeight)
                 {
                     mergedHUDRect = mergedHUDRect == Rectangle.Empty ?
@@ -1747,26 +1775,28 @@ namespace Barotrauma
                 }
             }
 
+            if (hasSnapshot)
+            {
+                var closeAreas = activeHUDs.Where(component => component.CloseByClickingOutsideGUIFrame && component.GuiFrame != null)
+                    .Select(component => component.GuiFrame.Rect).ToArray();
+                System.Threading.Volatile.Write(ref hudInteraction,
+                    new HudInteraction(closeAreas, GUI.MouseOn != null || Inventory.IsMouseOnInventory));
+            }
+
             if (mergedHUDRect != Rectangle.Empty)
             {
                 if (itemInUseWarning != null) { itemInUseWarning.Visible = false; }
-                foreach (Character otherCharacter in Character.CharacterList)
+                Character otherCharacter = hasSnapshot ? snapshot.OtherUser : FindOtherHudUser(character);
+                if (otherCharacter != null)
                 {
-                    if (otherCharacter != character &&
-                        otherCharacter.SelectedItem == this &&
-                        // Prevent the in use message from being shown if a character is, for example, inside the deconstructor
-                        !otherCharacter.IsAttachedToController())
+                    ItemInUseWarning.Visible = true;
+                    if (mergedHUDRect.Width > GameMain.GraphicsWidth / 2) { mergedHUDRect.Inflate(-GameMain.GraphicsWidth / 4, 0); }
+                    itemInUseWarning.RectTransform.ScreenSpaceOffset = new Point(mergedHUDRect.X, mergedHUDRect.Bottom);
+                    itemInUseWarning.RectTransform.NonScaledSize = new Point(mergedHUDRect.Width, (int)(50 * GUI.Scale));
+                    if (itemInUseWarning.UserData != otherCharacter)
                     {
-                        ItemInUseWarning.Visible = true;
-                        if (mergedHUDRect.Width > GameMain.GraphicsWidth / 2) { mergedHUDRect.Inflate(-GameMain.GraphicsWidth / 4, 0); }
-                        itemInUseWarning.RectTransform.ScreenSpaceOffset = new Point(mergedHUDRect.X, mergedHUDRect.Bottom);
-                        itemInUseWarning.RectTransform.NonScaledSize = new Point(mergedHUDRect.Width, (int)(50 * GUI.Scale));
-                        if (itemInUseWarning.UserData != otherCharacter)
-                        {
-                            itemInUseWarning.Text = TextManager.GetWithVariable("ItemInUse", "[character]", otherCharacter.Name);
-                            itemInUseWarning.UserData = otherCharacter;
-                        }
-                        break;
+                        itemInUseWarning.Text = TextManager.GetWithVariable("ItemInUse", "[character]", otherCharacter.Name);
+                        itemInUseWarning.UserData = otherCharacter;
                     }
                 }
             }
@@ -1802,7 +1832,8 @@ namespace Barotrauma
 
         public void ClearActiveHUDs()
         {
-            activeHUDs.Clear();
+            // The next simulation snapshot already reflects controller ownership.
+            if (!ThreadManager.IsClientSimulationThread) { activeHUDs.Clear(); }
         }
 
         readonly List<ColoredText> texts = new();
@@ -2003,6 +2034,42 @@ namespace Barotrauma
             if (needsLayoutUpdate)
             {
                 SetHUDLayout();
+            }
+        }
+
+        private bool[] clientEventThreads;
+
+        private void PublishClientEventThreads()
+        {
+            bool[] threads = components.Select(component => component.RequiresMainThreadForClientEvents).ToArray();
+            System.Threading.Volatile.Write(ref clientEventThreads, threads);
+        }
+
+        // This peeks at a vanilla item event without running plugin code or reading the mutable component list.
+        // The packet classifier restores the message cursor after examining the payload.
+        internal bool ClientEventRequiresMainThread(IReadMessage message, int payloadEnd)
+        {
+            bool[] threads = System.Threading.Volatile.Read(ref clientEventThreads);
+            if (threads == null) { return true; }
+
+            EventType type = (EventType)message.ReadRangedInteger((int)EventType.MinValue, (int)EventType.MaxValue);
+            if (message.BitPosition > payloadEnd) { return true; }
+
+            if (type is EventType.ComponentState or EventType.InventoryState or EventType.ApplyStatusEffect)
+            {
+                if (threads.Length == 0) { return true; }
+                int index = type == EventType.ApplyStatusEffect
+                    ? ReadStatusEffectComponent()
+                    : message.ReadRangedInteger(0, threads.Length - 1);
+                return message.BitPosition > payloadEnd || index < 0 || index >= threads.Length || threads[index];
+            }
+
+            return Array.IndexOf(threads, true) >= 0;
+
+            int ReadStatusEffectComponent()
+            {
+                message.ReadRangedInteger(0, Enum.GetValues(typeof(ActionType)).Length - 1);
+                return message.ReadByte();
             }
         }
 

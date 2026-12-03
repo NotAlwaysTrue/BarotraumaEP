@@ -155,9 +155,9 @@ namespace Barotrauma
 #if CLIENT
             if (Character.Controlled is { } controlled)
             {
-                if (controlled.SelectedItem != null && controlled.CanInteractWith(controlled.SelectedItem))
+                if (controlled.SelectedItem is { } selected && controlled.CanInteractWith(selected))
                 {
-                    controlled.SelectedItem.UpdateHUD(cam, controlled, (float)deltaTime);
+                    UpdateItemHUD(selected, controlled);
                 }
                 if (controlled.Inventory != null)
                 {
@@ -165,9 +165,21 @@ namespace Barotrauma
                     {
                         if (controlled.HasEquippedItem(item))
                         {
-                            item.UpdateHUD(cam, controlled, (float)deltaTime);
+                            UpdateItemHUD(item, controlled);
                         }
                     }
+                }
+            }
+
+            void UpdateItemHUD(Item item, Character controlled)
+            {
+                if (ThreadManager.IsClientSimulationThread)
+                {
+                    item.UpdateHUDSimulation(cam, controlled, (float)deltaTime);
+                }
+                else
+                {
+                    item.UpdateHUD(cam, controlled, (float)deltaTime);
                 }
             }
 #endif

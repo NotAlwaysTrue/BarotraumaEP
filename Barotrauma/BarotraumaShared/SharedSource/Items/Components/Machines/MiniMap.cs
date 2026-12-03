@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Xml.Linq;
@@ -22,7 +22,6 @@ namespace Barotrauma.Items.Components
             public bool Distort;
             public float DistortionTimer;
 
-            public List<Hull> LinkedHulls = new List<Hull>();
         }
 
         private bool hasPower;
