@@ -17,6 +17,7 @@ namespace Barotrauma.Plugins;
 internal sealed class ParallelHarmonyPatches : IDisposable
 {
     private readonly List<ILHook> hooks = new();
+    private readonly HarmonyPatchTransactions transactions;
 
     internal ParallelHarmonyPatches()
     {
@@ -28,6 +29,7 @@ internal sealed class ParallelHarmonyPatches : IDisposable
             Install(methods.Single(m => m.Name == "WritePrefixes"), 1);
             Install(methods.Single(m => m.Name == "WritePostfixes"), 2);
             Install(methods.Single(m => m.Name.StartsWith("<WriteFinalizers>g__WriteFinalizerCalls|", StringComparison.Ordinal)), 1);
+            transactions = new HarmonyPatchTransactions();
         }
         catch { Dispose(); throw; }
 
@@ -61,6 +63,7 @@ internal sealed class ParallelHarmonyPatches : IDisposable
 
     public void Dispose()
     {
+        transactions?.Dispose();
         for (int i = hooks.Count - 1; i >= 0; i--) { hooks[i].Dispose(); }
     }
 

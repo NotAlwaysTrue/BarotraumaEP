@@ -59,6 +59,8 @@ namespace Barotrauma
                 return false;
             }
 
+            if (!ModCompability.CanRunHullUpdatesInParallel()) { return false; }
+
             if (checkWorkload)
             {
                 if (hullRetryFrames > 0 && cachedHullCount == hulls.Count && topology.Count == hulls.Count + gaps.Count)
@@ -76,8 +78,6 @@ namespace Barotrauma
                 }
                 if (totalSamples < MinimumHullWaveSamples) { return false; }
             }
-
-            if (!ModCompability.CanRunHullUpdatesInParallel()) { return false; }
 
             foreach (Hull hull in hulls)
             {
@@ -169,6 +169,8 @@ namespace Barotrauma
                 return false;
             }
 
+            if (!ModCompability.CanRunGapUpdatesInParallel()) { return false; }
+
             try
             {
                 if (checkWorkload)
@@ -182,8 +184,6 @@ namespace Barotrauma
                     }
                     if (pendingFloods.Count < MinimumFloodSources) { return false; }
                 }
-
-                if (!ModCompability.CanRunGapUpdatesInParallel()) { return false; }
 
                 foreach (Gap gap in gaps)
                 {

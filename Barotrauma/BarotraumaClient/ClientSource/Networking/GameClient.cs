@@ -3,6 +3,7 @@ using Barotrauma.IO;
 using Barotrauma.Items.Components;
 using Barotrauma.Plugins;
 using Barotrauma.Steam;
+using HarmonyLib;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using System;
@@ -344,7 +345,7 @@ namespace Barotrauma.Networking
         private ClientPeer CreateNetPeer()
         {
             Networking.ClientPeer.Callbacks callbacks = new ClientPeer.Callbacks(
-                ReadDataMessage,
+                DispatchDataMessage,
                 OnClientPeerDisconnect,
                 OnConnectionInitializationComplete);
             return serverEndpoints.First() switch
@@ -543,7 +544,7 @@ namespace Barotrauma.Networking
                     incomingMessagesToProcess.AddRange(pendingIncomingMessages);
                     foreach (var inc in incomingMessagesToProcess)
                     {
-                        ReadDataMessage(inc);
+                        DispatchDataMessage(inc);
                     }
                     pendingIncomingMessages.Clear();
                 }
@@ -618,6 +619,14 @@ namespace Barotrauma.Networking
         private readonly List<IReadMessage> incomingMessagesToProcess = new List<IReadMessage>();
         private readonly Queue<IReadMessage> worldHandoffMessages = new Queue<IReadMessage>();
         internal bool AwaitingWorldOwnership => worldHandoffMessages.Count != 0;
+        private static readonly ParallelPatchContract packetHandlerContract = new(
+            originalEntries: [AccessTools.DeclaredMethod(typeof(GameClient), nameof(ReadDataMessage), [typeof(IReadMessage)])],
+            reordered: [],
+            workers: []);
+        private static readonly ParallelPatchContract inGameHandlerContract = new(
+            originalEntries: [AccessTools.DeclaredMethod(typeof(GameClient), nameof(ReadIngameUpdate), [typeof(IReadMessage)])],
+            reordered: [],
+            workers: [AccessTools.DeclaredMethod(typeof(GameClient), nameof(ReadIngameWorldSegment))]);
 
         private CoroutineHandle startGameCoroutine;
         private bool requestNewRoundStart;
@@ -640,20 +649,22 @@ namespace Barotrauma.Networking
             GameMain.ServerListScreen.Select();
         }
 
-        private void ReadDataMessage(IReadMessage inc)
+        private void DispatchDataMessage(IReadMessage inc)
         {
-            if (AwaitingWorldOwnership || (GameMain.HasGameplaySimulation && RequiresWorldOwnership(inc)))
+            // A patch on ReadDataMessage can change the packet that the normal classifier would see.
+            if (AwaitingWorldOwnership ||
+                (GameMain.HasGameplaySimulation && (!packetHandlerContract.CanRun() || RequiresWorldOwnership(inc))))
             {
                 worldHandoffMessages.Enqueue(inc);
                 GameMain.TryProcessGameplayHandoff(ProcessWorldHandoff);
                 return;
             }
-            ProcessDataMessage(inc);
+            ReadDataMessage(inc);
         }
 
         private void ProcessWorldHandoff()
         {
-            while (worldHandoffMessages.TryDequeue(out var message)) { ProcessDataMessage(message); }
+            while (worldHandoffMessages.TryDequeue(out var message)) { ReadDataMessage(message); }
         }
 
         private static bool RequiresWorldOwnership(IReadMessage message)
@@ -665,6 +676,7 @@ namespace Barotrauma.Networking
                 return false;
             }
             if (header != ServerPacketHeader.UPDATE_INGAME) { return true; }
+            if (!inGameHandlerContract.CanRun()) { return true; }
 
             // The network callback owns the packet cursor until the entire packet
             // can be delivered. Legacy handlers that touch the UI and world run
@@ -704,7 +716,8 @@ namespace Barotrauma.Networking
             }
         }
 
-        private void ProcessDataMessage(IReadMessage inc)
+        // Both packet delivery paths enter the legacy handler after acquiring the world when needed.
+        private void ReadDataMessage(IReadMessage inc)
         {
             NetStats.RegisterReceivedPacket(inc);
             ServerPacketHeader header = (ServerPacketHeader)inc.ReadByte();

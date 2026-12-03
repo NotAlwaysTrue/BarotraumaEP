@@ -22,6 +22,7 @@ public sealed class ThreadManager : IDisposable
     private readonly HashSet<WorkScope> scopes = new HashSet<WorkScope>();
     private readonly CoreWorkers workers;
     private readonly ParallelPatchExecutor patches;
+    private readonly Func<Action<int>, bool>? parallelWorkAllowed;
     private WorkScope? clientSimulation;
     private Action? restoreRenderAffinity;
     private bool stopping;
@@ -31,8 +32,9 @@ public sealed class ThreadManager : IDisposable
     public WorkScope Process { get; }
     public string? StartupWarning { get; }
 
-    private ThreadManager(string[] args, bool reserveClientCores)
+    private ThreadManager(string[] args, bool reserveClientCores, Func<Action<int>, bool>? parallelWorkAllowed)
     {
+        this.parallelWorkAllowed = parallelWorkAllowed;
         var (cores, automatic) = PhysicalCore.Select(args, out string? warning);
         StartupWarning = warning;
         if (warning != null) { Console.Error.WriteLine($"Warning: {warning}"); }
@@ -45,9 +47,15 @@ public sealed class ThreadManager : IDisposable
 
     public static ThreadManager Initialize(string[] args) => Initialize(args, reserveClientCores: false);
 
+    public static ThreadManager Initialize(string[] args, Func<Action<int>, bool> parallelWorkAllowed) =>
+        Initialize(args, reserveClientCores: false, parallelWorkAllowed);
+
     public static ThreadManager InitializeClient(string[] args) => Initialize(args, reserveClientCores: true);
 
-    private static ThreadManager Initialize(string[] args, bool reserveClientCores)
+    public static ThreadManager InitializeClient(string[] args, Func<Action<int>, bool> parallelWorkAllowed) =>
+        Initialize(args, reserveClientCores: true, parallelWorkAllowed);
+
+    private static ThreadManager Initialize(string[] args, bool reserveClientCores, Func<Action<int>, bool>? parallelWorkAllowed = null)
     {
         lock (initializationGate)
         {
@@ -55,7 +63,7 @@ public sealed class ThreadManager : IDisposable
             {
                 throw new InvalidOperationException("ThreadManager is already initialized.");
             }
-            var manager = new ThreadManager(args, reserveClientCores);
+            var manager = new ThreadManager(args, reserveClientCores, parallelWorkAllowed);
             Volatile.Write(ref current, manager);
             return manager;
         }
@@ -506,7 +514,20 @@ public sealed class ThreadManager : IDisposable
             Schedule(name, () => completion.Task);
             try
             {
-                var executor = (manager ?? Current)?.patches;
+                var owner = manager ?? Current;
+                if (!onPatchExecutor && owner?.parallelWorkAllowed?.Invoke(action) == false)
+                {
+                    // Inline IL cannot be forwarded through the Harmony callback executor.
+                    Stopping.ThrowIfCancellationRequested();
+                    for (int i = start; i < end; i++)
+                    {
+                        Stopping.ThrowIfCancellationRequested();
+                        action(i);
+                    }
+                    return;
+                }
+
+                var executor = owner?.patches;
                 if (manager is null && !onPatchExecutor)
                 {
                     var options = new ParallelOptions { CancellationToken = Stopping };
