@@ -23,17 +23,18 @@ internal sealed class ParallelHarmonyPatches : IDisposable
     {
         var type = typeof(Harmony).Assembly.GetType("HarmonyLib.Public.Patching.HarmonyManipulator", throwOnError: true);
         var context = AccessTools.DeclaredField(type, "ctx");
+        var original = AccessTools.DeclaredField(type, "original");
         var methods = AccessTools.GetDeclaredMethods(type);
         try
         {
-            Install(methods.Single(m => m.Name == "WritePrefixes"), 1);
+            Install(methods.Single(m => m.Name == "WritePrefixes"), 1, prefix: true);
             Install(methods.Single(m => m.Name == "WritePostfixes"), 2);
             Install(methods.Single(m => m.Name.StartsWith("<WriteFinalizers>g__WriteFinalizerCalls|", StringComparison.Ordinal)), 1);
             transactions = new HarmonyPatchTransactions();
         }
         catch { Dispose(); throw; }
 
-        void Install(MethodInfo generator, int expected)
+        void Install(MethodInfo generator, int expected, bool prefix = false)
         {
             hooks.Add(new ILHook(generator, body =>
             {
@@ -49,7 +50,17 @@ internal sealed class ParallelHarmonyPatches : IDisposable
                     cursor.Index--;
                     cursor.Emit(Cecil.OpCodes.Ldarg_0);
                     cursor.Emit(Cecil.OpCodes.Ldfld, context);
-                    cursor.Emit(Cecil.OpCodes.Call, AccessTools.DeclaredMethod(typeof(ParallelHarmonyPatches), nameof(Wrap)));
+                    if (prefix)
+                    {
+                        cursor.Emit(Cecil.OpCodes.Ldarg_0);
+                        cursor.Emit(Cecil.OpCodes.Ldfld, original);
+                    }
+                    else
+                    {
+                        cursor.Emit(Cecil.OpCodes.Ldnull);
+                    }
+                    cursor.Emit(Cecil.OpCodes.Call, AccessTools.DeclaredMethod(typeof(ParallelHarmonyPatches),
+                        prefix ? nameof(WrapPrefix) : nameof(Wrap)));
                     cursor.Index++;
                     count++;
                 }
@@ -67,13 +78,27 @@ internal sealed class ParallelHarmonyPatches : IDisposable
         for (int i = hooks.Count - 1; i >= 0; i--) { hooks[i].Dispose(); }
     }
 
-    private static MethodInfo Wrap(MethodInfo patch, ILContext owner)
+    private static MethodInfo WrapPrefix(MethodInfo patch, ILContext owner, MethodBase original) =>
+        Wrap(patch, owner, LuaCsCompatibility.TryCreateGapOxygenSkip(patch, original));
+
+    private static MethodInfo Wrap(MethodInfo patch, ILContext owner, Func<bool> skip = null)
     {
         var parameters = patch.GetParameters().Select(p => p.ParameterType).ToArray();
         var result = patch.ReturnType;
         var wrapper = new DynamicMethod("EP_Dispatch_" + patch.Name, result, parameters, typeof(ParallelHarmonyPatches), true);
         var il = wrapper.GetILGenerator();
         var parallel = il.DefineLabel();
+        if (skip != null)
+        {
+            var runPatch = il.DefineLabel();
+            var skipCell = owner.GetReferenceCell(owner.AddReference(skip));
+            DynamicReferenceManager.EmitLoadTypedReference(il, skipCell, typeof(Func<bool>));
+            il.Emit(OpCodes.Callvirt, AccessTools.DeclaredMethod(typeof(Func<bool>), nameof(Func<bool>.Invoke)));
+            il.Emit(OpCodes.Brfalse, runPatch);
+            il.Emit(OpCodes.Ldc_I4_1);
+            il.Emit(OpCodes.Ret);
+            il.MarkLabel(runPatch);
+        }
         il.Emit(OpCodes.Call, AccessTools.PropertyGetter(typeof(ThreadManager), nameof(ThreadManager.ShouldDispatchParallelPatch)));
         il.Emit(OpCodes.Brtrue, parallel);
         for (int i = 0; i < parameters.Length; i++) { il.Emit(OpCodes.Ldarg, (short)i); }
