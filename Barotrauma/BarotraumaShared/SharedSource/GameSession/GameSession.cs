@@ -11,6 +11,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Threading;
 using System.Xml.Linq;
 
 namespace Barotrauma
@@ -121,6 +122,8 @@ namespace Barotrauma
         /// Is a round currently running?
         /// </summary>
         public bool IsRunning { get; private set; }
+        private int roundWorldRevision;
+        internal int RoundWorldRevision => Volatile.Read(ref roundWorldRevision);
 
         public bool RoundEnding { get; private set; }
 
@@ -651,6 +654,7 @@ namespace Barotrauma
 
             LevelData = levelData;
 
+            Interlocked.Increment(ref roundWorldRevision);
             Submarine.Unload();
 
             GameMode!.AddExtraMissions(LevelData);
@@ -1317,6 +1321,7 @@ namespace Barotrauma
 #if CLIENT
             GameMain.StopGameplaySimulation();
 #endif
+            Interlocked.Increment(ref roundWorldRevision);
             RoundEnding = true;
 
             //Clear the grids to allow for garbage collection

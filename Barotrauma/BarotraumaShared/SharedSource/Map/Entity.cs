@@ -6,6 +6,9 @@ using Barotrauma.IO;
 using System.Linq;
 using System.Text;
 using Barotrauma.Networking;
+#if CLIENT
+using System.Threading;
+#endif
 
 namespace Barotrauma
 {
@@ -21,6 +24,12 @@ namespace Barotrauma
         public const ushort MaxEntityCount = ushort.MaxValue - 4; //ushort.MaxValue - 4 because the 4 values above are reserved values
 
         private static readonly Dictionary<ushort, Entity> dictionary = new Dictionary<ushort, Entity>();
+#if CLIENT
+        // Packet classification runs on the main thread while the simulation owns the entity dictionary.
+        private static readonly Entity[] clientNetworkEntities = new Entity[ushort.MaxValue + 1];
+
+        internal static Entity FindClientNetworkEntity(ushort id) => Volatile.Read(ref clientNetworkEntities[id]);
+#endif
         public static IReadOnlyCollection<Entity> GetEntities()
         {
             return dictionary.Values;
@@ -132,6 +141,9 @@ namespace Barotrauma
             }
 
             dictionary.Add(ID, this);
+#if CLIENT
+            Volatile.Write(ref clientNetworkEntities[ID], this);
+#endif
 
             CreationStackTrace = "";
 #if DEBUG
@@ -300,6 +312,9 @@ namespace Barotrauma
             }
 
             dictionary.Clear();
+#if CLIENT
+            Array.Clear(clientNetworkEntities);
+#endif
             Hull.EntityGrids.Clear();
             Spawner?.Reset();
             Items.Components.Projectile.ResetSpreadCounter();
@@ -330,6 +345,9 @@ namespace Barotrauma
             else
             {
                 dictionary.Remove(ID);
+#if CLIENT
+                Volatile.Write(ref clientNetworkEntities[ID], null);
+#endif
             }
             IdFreed = true;
         }

@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -207,7 +207,6 @@ namespace Barotrauma.SpriteDeformations
 
         public abstract void Update(float deltaTime);
 
-        private static readonly List<int> yValues = new List<int>();
         public static Vector2[,] GetDeformation(IEnumerable<SpriteDeformation> animations, Vector2 scale, bool flippedHorizontally, bool inverseY = false)
         {
             foreach (SpriteDeformation animation in animations)
@@ -230,30 +229,23 @@ namespace Barotrauma.SpriteDeformations
             Vector2[,] deformation = new Vector2[resolution.X, resolution.Y];
             foreach (SpriteDeformation animation in animations)
             {
-                yValues.Clear();
-                for (int y = 0; y < resolution.Y; y++)
-                {
-                    yValues.Add(y);
-                }
-                if (inverseY && animation is CustomDeformation)
-                {
-                    yValues.Reverse();
-                }
+                bool reverseY = inverseY && animation is CustomDeformation;
                 animation.GetDeformation(out Vector2[,] animDeformation, out float multiplier, flippedHorizontally, inverseY);
                 for (int x = 0; x < resolution.X; x++)
                 {
                     for (int y = 0; y < resolution.Y; y++)
                     {
+                        int targetY = reverseY ? resolution.Y - 1 - y : y;
                         switch (animation.Params.BlendMode)
                         {
                             case DeformationBlendMode.Override:
-                                deformation[x, yValues[y]] = animDeformation[x, y] * scale * multiplier;
+                                deformation[x, targetY] = animDeformation[x, y] * scale * multiplier;
                                 break;
                             case DeformationBlendMode.Add:
-                                deformation[x, yValues[y]] += animDeformation[x, y] * scale * multiplier;
+                                deformation[x, targetY] += animDeformation[x, y] * scale * multiplier;
                                 break;
                             case DeformationBlendMode.Multiply:
-                                deformation[x, yValues[y]] *= animDeformation[x, y] * multiplier;
+                                deformation[x, targetY] *= animDeformation[x, y] * multiplier;
                                 break;
                         }
                     }

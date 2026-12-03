@@ -25,7 +25,7 @@ namespace Barotrauma.Items.Components
         private string savedFabricatedItem;
         private float savedTimeUntilReady, savedRequiredTime;
 
-        private readonly Dictionary<Identifier, List<Item>> availableIngredients = new Dictionary<Identifier, List<Item>>();
+        private Dictionary<Identifier, List<Item>> availableIngredients = new Dictionary<Identifier, List<Item>>();
 
         private readonly List<Item> chosenIngredients = new List<Item>();
 
@@ -221,14 +221,6 @@ namespace Barotrauma.Items.Components
             fabricatedItem = selectedItem;
             RefreshAvailableIngredients();
 
-#if CLIENT
-            itemList.Enabled = false;
-            if (amountInput != null)
-            {
-                amountInput.Enabled = false;
-            }
-            RefreshActivateButtonText();
-#endif
 
             bool isClient = GameMain.NetworkMember != null && GameMain.NetworkMember.IsClient;
             if (!isClient)
@@ -284,13 +276,6 @@ namespace Barotrauma.Items.Components
             {
                 GameServer.Log(GameServer.CharacterLogName(user) + " cancelled the fabrication of " + fabricatedItem.DisplayName.Value + " in " + item.Name, ServerLog.MessageType.ItemInteraction);
             }
-#elif CLIENT
-            itemList.Enabled = true;
-            if (amountInput != null)
-            {
-                amountInput.Enabled = amountTextMax.Enabled;
-            }
-            RefreshActivateButtonText();
 #endif
             fabricatedItem = null;
         }
@@ -767,7 +752,8 @@ namespace Barotrauma.Items.Components
             return false;
         }
 
-        private bool CanBeFabricated(FabricationRecipe fabricableItem, IReadOnlyDictionary<Identifier, List<Item>> availableIngredients, Character character)
+        private bool CanBeFabricated(FabricationRecipe fabricableItem, IReadOnlyDictionary<Identifier, List<Item>> availableIngredients, Character character,
+            IReadOnlyDictionary<uint, int> displayLimits = null)
         {
             if (fabricableItem == null) { return false; }
 
@@ -799,12 +785,14 @@ namespace Barotrauma.Items.Components
                 }
             }
 
-            if (fabricationLimits.TryGetValue(fabricableItem.RecipeHash, out int amount) && amount <= 0)
+            if ((displayLimits ?? fabricationLimits).TryGetValue(fabricableItem.RecipeHash, out int amount) && amount <= 0)
             {
                 return false;
             }
 
             //maintain a list of used ingredients so we don't end up considering the same item a suitable for multiple required ingredients
+            var usedIngredients = displayLimits == null ? this.usedIngredients : new HashSet<Item>();
+            var ingredientFlexibilityCache = displayLimits == null ? this.ingredientFlexibilityCache : new Dictionary<ItemPrefab, int>();
             usedIngredients.Clear();
 
             // Items are considered more flexible if they can be used in many different requirements
@@ -953,20 +941,21 @@ namespace Barotrauma.Items.Components
                     linkedInventories.Add(c.Inventory);
                 }
             }
-            availableIngredients.Clear();
+            var ingredients = new Dictionary<Identifier, List<Item>>();
             foreach (Item item in itemList)
             {
                 var itemIdentifier = item.Prefab.Identifier;
-                if (!availableIngredients.ContainsKey(itemIdentifier))
+                if (!ingredients.ContainsKey(itemIdentifier))
                 {
-                    availableIngredients[itemIdentifier] = new List<Item>(itemList.Count);
+                    ingredients[itemIdentifier] = new List<Item>();
                 }
-                availableIngredients[itemIdentifier].Add(item);
+                ingredients[itemIdentifier].Add(item);
             }
-            foreach (var itemId in availableIngredients.Keys)
+            foreach (var itemId in ingredients.Keys)
             {
-                availableIngredients[itemId] = SortIngredients(availableIngredients[itemId]).ToList();
+                ingredients[itemId] = SortIngredients(ingredients[itemId]).ToList();
             }
+            availableIngredients = ingredients;
         }
 
         private IEnumerable<Item> SortIngredients(IEnumerable<Item> items)

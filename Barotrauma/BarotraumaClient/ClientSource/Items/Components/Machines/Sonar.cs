@@ -1,3 +1,4 @@
+using System.Threading;
 using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using FarseerPhysics;
@@ -62,6 +63,38 @@ namespace Barotrauma.Items.Components
         private float displayBorderSize;
 
         private List<SonarBlip> sonarBlips;
+
+        private const float DisplayBorder = 0.2f;
+        private float simulationDisplayRadius = 1.0f;
+        internal float SimulationDisplayRadius => Volatile.Read(ref simulationDisplayRadius);
+        private float SimulationDisplayScale => SimulationDisplayRadius / range * zoom;
+
+        private readonly record struct RenderBlip(Vector2 Position, float FadeTimer, float Scale, float? Rotation,
+            Vector2 Size, BlipType BlipType, float Alpha);
+        private readonly record struct RenderPing(float State, bool IsDirectional, Vector2 Direction);
+        private sealed record HudState(RenderBlip[] Blips, RenderPing? Ping, Vector2 Position, Vector2 Offset,
+            float SignalStrength, float Zoom, Mode Mode, bool Directional, Vector2 Direction, float DirectionTimer,
+            bool MineralScanner, (Vector2 Center, Item[] Resources)[] Minerals, (Vector2 pos, float strength)[] Disruptions,
+            Submarine[] ConnectedSubs, Submarine[] LoadedSubs, DockingPort[] DockingPorts, AITarget[] Targets);
+
+        internal override object CaptureHUDPresentation(Character character) => CaptureDisplay();
+
+        private HudState CaptureDisplay()
+        {
+            ActivePing ping = currentPingIndex == -1 ? null : activePings[currentPingIndex];
+            float signal = UseTransducers ? connectedTransducers.Select(t => t.SignalStrength).DefaultIfEmpty().Max() : 1.0f;
+            return new HudState(sonarBlips.Select(b => new RenderBlip(b.Position, b.FadeTimer, b.Scale, b.Rotation, b.Size,
+                    b.BlipType, b.Alpha)).ToArray(),
+                ping == null ? null : new RenderPing(ping.State, ping.IsDirectional, ping.Direction),
+                GetTransducerPos(), DisplayOffset, signal, zoom, currentMode, useDirectionalPing, pingDirection,
+                showDirectionalIndicatorTimer, UseMineralScanner,
+                MineralClusters?.Where(cluster => cluster.resources != null).Select(cluster => (cluster.center, cluster.resources.ToArray())).ToArray(),
+                disruptedDirections.ToArray(), connectedSubs.ToArray(), Submarine.Loaded.ToArray(), DockingPort.List.ToArray(),
+                AITarget.List.ToArray());
+        }
+
+        private HudState GetHudState() =>
+            WorldRenderPoses.HasSimulationSnapshot ? WorldRenderPoses.GetComponentHudState<HudState>(this) : CaptureDisplay();
 
         private float prevPassivePingRadius;
 
@@ -240,12 +273,16 @@ namespace Barotrauma.Items.Components
                 OnClicked = (button, data) =>
                 {
                     button.Selected = !button.Selected;
-                    CurrentMode = button.Selected ? Mode.Active : Mode.Passive;
-                    if (GameMain.Client != null)
+                    Mode mode = button.Selected ? Mode.Active : Mode.Passive;
+                    RunHUDCommand(() =>
                     {
-                        unsentChanges = true;
-                        correctionTimer = CorrectionDelay;
-                    }
+                        CurrentMode = mode;
+                        if (GameMain.Client != null)
+                        {
+                            unsentChanges = true;
+                            correctionTimer = CorrectionDelay;
+                        }
+                    });
                     return true;
                 }
             };
@@ -288,12 +325,15 @@ namespace Barotrauma.Items.Components
             {
                 OnMoved = (scrollbar, scroll) =>
                 {
-                    zoom = MathHelper.Lerp(MinZoom, MaxZoom, scroll);
-                    if (GameMain.Client != null)
+                    RunHUDCommand(() =>
                     {
-                        unsentChanges = true;
-                        correctionTimer = CorrectionDelay;
-                    }
+                        zoom = MathHelper.Lerp(MinZoom, MaxZoom, scroll);
+                        if (GameMain.Client != null)
+                        {
+                            unsentChanges = true;
+                            correctionTimer = CorrectionDelay;
+                        }
+                    });
                     return true;
                 }
             };
@@ -311,13 +351,16 @@ namespace Barotrauma.Items.Components
             {
                 OnClicked = (button, data) =>
                 {
-                    useDirectionalPing = !useDirectionalPing;
-                    button.Selected = useDirectionalPing;
-                    if (GameMain.Client != null)
+                    bool selected = button.Selected = !button.Selected;
+                    RunHUDCommand(() =>
                     {
-                        unsentChanges = true;
-                        correctionTimer = CorrectionDelay;
-                    }
+                        useDirectionalPing = selected;
+                        if (GameMain.Client != null)
+                        {
+                            unsentChanges = true;
+                            correctionTimer = CorrectionDelay;
+                        }
+                    });
                     return true;
                 }
             };
@@ -443,14 +486,17 @@ namespace Barotrauma.Items.Components
                 Selected = UseMineralScanner,
                 OnClicked = (button, data) =>
                 {
-                    UseMineralScanner = !UseMineralScanner;
-                    button.Selected = UseMineralScanner;
-                    if (GameMain.Client != null)
+                    bool selected = button.Selected = !button.Selected;
+                    RunHUDCommand(() =>
                     {
-                        unsentChanges = true;
-                        correctionTimer = CorrectionDelay;
-                    }
+                        UseMineralScanner = selected;
+                        if (GameMain.Client != null)
+                        {
+                            unsentChanges = true;
+                            correctionTimer = CorrectionDelay;
+                        }
 
+                    });
                     return true;
                 }
             };
@@ -479,6 +525,69 @@ namespace Barotrauma.Items.Components
         }
 
         public override void UpdateHUDComponentSpecific(Character character, float deltaTime, Camera cam)
+        {
+            if (GetHudState() is not { } state) { return; }
+            Volatile.Write(ref simulationDisplayRadius, Math.Max(1.0f, sonarView.Rect.Width / 2.0f * (1.0f - DisplayBorder)));
+            UpdateGUIElements(state.Mode == Mode.Active, state.Directional, state.MineralScanner);
+            if (GUIScrollBar.DraggingBar != zoomSlider)
+            {
+                zoomSlider.BarScroll = MathUtils.InverseLerp(MinZoom, MaxZoom, state.Zoom);
+            }
+
+            Steering steering = item.GetComponent<Steering>();
+            if (sonarView.Rect.Contains(PlayerInput.MousePosition) &&
+                (GUI.MouseOn == null || GUI.IsMouseOn(sonarView) || GUI.MouseOn == steering?.GuiFrame || (steering?.GuiFrame?.IsParentOf(GUI.MouseOn) ?? false)))
+            {
+                float scrollSpeed = PlayerInput.ScrollWheelSpeed / 1000.0f;
+                if (Math.Abs(scrollSpeed) > 0.0001f)
+                {
+                    zoomSlider.BarScroll += PlayerInput.ScrollWheelSpeed / 1000.0f;
+                    zoomSlider.OnMoved(zoomSlider, zoomSlider.BarScroll);
+                }
+            }
+
+            //sonar view can only get focus when the cursor is inside the circle
+            sonarView.CanBeFocused =
+                Vector2.DistanceSquared(sonarView.Rect.Center.ToVector2(), PlayerInput.MousePosition) <
+                (sonarView.Rect.Width / 2 * sonarView.Rect.Width / 2);
+
+            if (steering != null && directionalPingButton != null)
+            {
+                float? radius = state.Directional && pingDragDirection != null ?
+                    -1.0f :
+                    PlayerInput.PrimaryMouseButtonDown() || !PlayerInput.PrimaryMouseButtonHeld() ?
+                        (float?)((sonarView.Rect.Width / 2) - (directionalPingButton[0].size.X * sonarView.Rect.Width / screenBackground.size.X)) :
+                        null;
+                steering.SteerRadius = radius;
+            }
+
+            if (state.Directional)
+            {
+                Vector2 newDragDir = Vector2.Normalize(PlayerInput.MousePosition - sonarView.Rect.Center.ToVector2());
+                if (MouseInDirectionalPingRing(sonarView.Rect, state.Direction) && PlayerInput.PrimaryMouseButtonDown())
+                {
+                    pingDragDirection = newDragDir;
+                }
+
+                if (pingDragDirection != null && PlayerInput.PrimaryMouseButtonHeld())
+                {
+                    float newAngle = MathUtils.WrapAngleTwoPi(MathUtils.VectorToAngle(newDragDir));
+                    Vector2 direction = new((float)Math.Cos(newAngle), (float)Math.Sin(newAngle));
+                    RunHUDCommand(() => SetPingDirection(direction));
+                }
+                else
+                {
+                    pingDragDirection = null;
+                }
+            }
+            else
+            {
+                pingDragDirection = null;
+            }
+
+        }
+
+        internal override void UpdateHUDSimulation(Character character, float deltaTime, Camera cam)
         {
             showDirectionalIndicatorTimer -= deltaTime;
             if (GameMain.Client != null)
@@ -517,43 +626,33 @@ namespace Barotrauma.Items.Components
             }
 
             Steering steering = item.GetComponent<Steering>();
-            if (sonarView.Rect.Contains(PlayerInput.MousePosition) &&
-                (GUI.MouseOn == null || GUI.IsMouseOn(sonarView) || GUI.MouseOn == steering?.GuiFrame || (steering?.GuiFrame?.IsParentOf(GUI.MouseOn) ?? false)))
-            {
-                float scrollSpeed = PlayerInput.ScrollWheelSpeed / 1000.0f;
-                if (Math.Abs(scrollSpeed) > 0.0001f)
-                {
-                    zoomSlider.BarScroll += PlayerInput.ScrollWheelSpeed / 1000.0f;
-                    zoomSlider.OnMoved(zoomSlider, zoomSlider.BarScroll);
-                }
-            }
-
             Vector2 transducerCenter = GetTransducerPos();
 
-            if (steering != null && steering.DockingModeEnabled && steering.ActiveDockingSource != null)
+            if (steering != null && steering.DockingModeEnabled && steering.ActiveDockingSource is { } source && steering.DockingTarget is { } target)
             {
-                Vector2 worldFocusPos = (steering.ActiveDockingSource.Item.WorldPosition + steering.DockingTarget.Item.WorldPosition) / 2.0f;
+                Vector2 worldFocusPos = (source.Item.WorldPosition + target.Item.WorldPosition) / 2.0f;
                 DisplayOffset = Vector2.Lerp(DisplayOffset, worldFocusPos - transducerCenter, 0.1f);
             }
             else
             {
                 DisplayOffset = Vector2.Lerp(DisplayOffset, Vector2.Zero, 0.1f);
             }
+            if (item.Submarine == null || DetectSubmarineWalls) { DisplayOffset = Vector2.Zero; }
             transducerCenter += DisplayOffset;
 
             float distort = MathHelper.Clamp(1.0f - item.Condition / item.MaxCondition, 0.0f, 1.0f);
+            float worldRadius = range / zoom;
             for (int i = sonarBlips.Count - 1; i >= 0; i--)
             {
                 sonarBlips[i].FadeTimer -= deltaTime * MathHelper.Lerp(0.5f, 2.0f, distort);
                 sonarBlips[i].Position += sonarBlips[i].Velocity * deltaTime;
 
-                if (sonarBlips[i].FadeTimer <= 0.0f) { sonarBlips.RemoveAt(i); }
+                if (sonarBlips[i].FadeTimer <= 0.0f ||
+                    Vector2.DistanceSquared(sonarBlips[i].Position, transducerCenter) > worldRadius * worldRadius)
+                {
+                    sonarBlips.RemoveAt(i);
+                }
             }
-
-            //sonar view can only get focus when the cursor is inside the circle
-            sonarView.CanBeFocused = 
-                Vector2.DistanceSquared(sonarView.Rect.Center.ToVector2(), PlayerInput.MousePosition) <
-                (sonarView.Rect.Width / 2 * sonarView.Rect.Width / 2);
 
             if (HasMineralScanner && Level.Loaded != null && !Level.Loaded.Generating)
             {
@@ -717,23 +816,20 @@ namespace Barotrauma.Items.Components
                 }
             }
 
-            if (steering != null && steering.DockingModeEnabled && steering.ActiveDockingSource != null)
+            if (steering != null && steering.DockingModeEnabled && steering.ActiveDockingSource is { } dockingSource && steering.DockingTarget is { } dockingTarget)
             {
-                float dockingDist = Vector2.Distance(steering.ActiveDockingSource.Item.WorldPosition, steering.DockingTarget.Item.WorldPosition);
+                float dockingDist = Vector2.Distance(dockingSource.Item.WorldPosition, dockingTarget.Item.WorldPosition);
                 if (prevDockingDist > steering.DockingAssistThreshold && dockingDist <= steering.DockingAssistThreshold)
                 {
-                    zoomSlider.BarScroll = 0.25f;
-                    zoom = Math.Max(zoom, MathHelper.Lerp(MinZoom, MaxZoom, zoomSlider.BarScroll));
+                    zoom = Math.Max(zoom, MathHelper.Lerp(MinZoom, MaxZoom, 0.25f));
                 }
                 else if (prevDockingDist > steering.DockingAssistThreshold * 0.75f && dockingDist <= steering.DockingAssistThreshold * 0.75f)
                 {
-                    zoomSlider.BarScroll = 0.5f;
-                    zoom = Math.Max(zoom, MathHelper.Lerp(MinZoom, MaxZoom, zoomSlider.BarScroll));
+                    zoom = Math.Max(zoom, MathHelper.Lerp(MinZoom, MaxZoom, 0.5f));
                 }
                 else if (prevDockingDist > steering.DockingAssistThreshold * 0.5f && dockingDist <= steering.DockingAssistThreshold * 0.5f)
                 {
-                    zoomSlider.BarScroll = 0.25f;
-                    zoom = Math.Max(zoom, MathHelper.Lerp(MinZoom, MaxZoom, zoomSlider.BarScroll));
+                    zoom = Math.Max(zoom, MathHelper.Lerp(MinZoom, MaxZoom, 0.25f));
                 }
                 prevDockingDist = Math.Min(dockingDist, prevDockingDist);
             }
@@ -742,46 +838,14 @@ namespace Barotrauma.Items.Components
                 prevDockingDist = float.MaxValue;
             }
 
-            if (steering != null && directionalPingButton != null)
-            {
-                steering.SteerRadius = useDirectionalPing && pingDragDirection != null ?
-                    -1.0f :
-                    PlayerInput.PrimaryMouseButtonDown() || !PlayerInput.PrimaryMouseButtonHeld() ?
-                        (float?)((sonarView.Rect.Width / 2) - (directionalPingButton[0].size.X * sonarView.Rect.Width / screenBackground.size.X)) :
-                        null;                
-            }
-
-            if (useDirectionalPing)
-            {
-                Vector2 newDragDir = Vector2.Normalize(PlayerInput.MousePosition - sonarView.Rect.Center.ToVector2());
-                if (MouseInDirectionalPingRing(sonarView.Rect, true) && PlayerInput.PrimaryMouseButtonDown())
-                {
-                    pingDragDirection = newDragDir;
-                }
-
-                if (pingDragDirection != null && PlayerInput.PrimaryMouseButtonHeld())
-                {
-                    float newAngle = MathUtils.WrapAngleTwoPi(MathUtils.VectorToAngle(newDragDir));
-                    SetPingDirection(new Vector2((float)Math.Cos(newAngle), (float)Math.Sin(newAngle)));
-                }
-                else
-                {
-                    pingDragDirection = null;
-                }
-            }
-            else
-            {
-                pingDragDirection = null;
-            }
-            
             disruptionUpdateTimer -= deltaTime;
             for (var pingIndex = 0; pingIndex < activePingsCount; ++pingIndex)
             {
                 var activePing = activePings[pingIndex];
-                float pingRadius = DisplayRadius * activePing.State / zoom;
-                if (disruptionUpdateTimer <= 0.0f) { UpdateDisruptions(transducerCenter, pingRadius / DisplayScale); }               
+                float pingRadius = SimulationDisplayRadius * activePing.State / zoom;
+                if (disruptionUpdateTimer <= 0.0f) { UpdateDisruptions(transducerCenter, pingRadius / SimulationDisplayScale); }
                 Ping(transducerCenter, transducerCenter,
-                    pingRadius, activePing.PrevPingRadius, DisplayScale, range / zoom, passive: false, pingStrength: 2.0f);
+                    pingRadius, activePing.PrevPingRadius, SimulationDisplayScale, range / zoom, passive: false, pingStrength: 2.0f);
                 activePing.PrevPingRadius = pingRadius;
             }
             if (disruptionUpdateTimer <= 0.0f)
@@ -798,7 +862,7 @@ namespace Barotrauma.Items.Components
                     if (c.Params.HideInSonar) { continue; }
 
                     if (!c.IsUnconscious && c.Params.DistantSonarRange > 0.0f &&
-                        ((c.WorldPosition - transducerCenter) * DisplayScale).LengthSquared() > DisplayRadius * DisplayRadius)
+                        ((c.WorldPosition - transducerCenter) * SimulationDisplayScale).LengthSquared() > SimulationDisplayRadius * SimulationDisplayRadius)
                     {
                         Vector2 targetVector = c.WorldPosition - transducerCenter;
                         if (targetVector.LengthSquared() > MathUtils.Pow2(c.Params.DistantSonarRange)) { continue; }
@@ -848,7 +912,7 @@ namespace Barotrauma.Items.Components
                     if (dist > prevPassivePingRadius * Range && dist <= passivePingRadius * Range && Rand.Int(sonarBlips.Count) < 500)
                     {
                         Ping(t.WorldPosition, transducerCenter,
-                            sonarSoundRange * DisplayScale, 0, DisplayScale, range,
+                            sonarSoundRange * SimulationDisplayScale, 0, SimulationDisplayScale, range,
                             passive: true, pingStrength: 0.5f, needsToBeInSector: t);
                         if (t.IsWithinSector(transducerCenter))
                         {
@@ -860,9 +924,9 @@ namespace Barotrauma.Items.Components
             prevPassivePingRadius = passivePingRadius;
         }
         
-        private bool MouseInDirectionalPingRing(Rectangle rect, bool onButton)
+        private bool MouseInDirectionalPingRing(Rectangle rect, Vector2 direction)
         {
-            if (!useDirectionalPing || directionalPingButton == null) { return false; }
+            if (directionalPingButton == null) { return false; }
 
             float endRadius = rect.Width / 2.0f;
             float startRadius = endRadius - directionalPingButton[0].size.X * rect.Width / screenBackground.size.X;
@@ -871,27 +935,23 @@ namespace Barotrauma.Items.Components
 
             float dist = Vector2.DistanceSquared(PlayerInput.MousePosition,center);
             
-            bool retVal = (dist >= startRadius*startRadius) && (dist < endRadius*endRadius);
-            if (onButton)
-            {
-                float pingAngle = MathUtils.VectorToAngle(pingDirection);
-                float mouseAngle = MathUtils.VectorToAngle(Vector2.Normalize(PlayerInput.MousePosition - center));
-                retVal &= Math.Abs(MathUtils.GetShortestAngle(mouseAngle, pingAngle)) < MathHelper.ToRadians(DirectionalPingSector * 0.5f);
-            }
-
-            return retVal;
+            if (dist < startRadius * startRadius || dist >= endRadius * endRadius) { return false; }
+            float pingAngle = MathUtils.VectorToAngle(direction);
+            float mouseAngle = MathUtils.VectorToAngle(Vector2.Normalize(PlayerInput.MousePosition - center));
+            return Math.Abs(MathUtils.GetShortestAngle(mouseAngle, pingAngle)) < MathHelper.ToRadians(DirectionalPingSector * 0.5f);
         }
 
         private void DrawSonar(SpriteBatch spriteBatch, Rectangle rect)
         {
-            displayBorderSize = 0.2f;
+            if (GetHudState() is not { } state) { return; }
+            displayBorderSize = DisplayBorder;
             center = rect.Center.ToVector2();
             DisplayRadius = (rect.Width / 2.0f) * (1.0f - displayBorderSize);
-            DisplayScale = DisplayRadius / range * zoom;
+            DisplayScale = DisplayRadius / range * state.Zoom;
 
             screenBackground?.Draw(spriteBatch, center, 0.0f, rect.Width / screenBackground.size.X);
 
-            if (useDirectionalPing)
+            if (state.Directional)
             {
                 directionalPingBackground?.Draw(spriteBatch, center, 0.0f, rect.Width / directionalPingBackground.size.X);
                 if (directionalPingButton != null)
@@ -901,17 +961,16 @@ namespace Barotrauma.Items.Components
                     {
                         buttonSprIndex = 2;
                     }
-                    else if (MouseInDirectionalPingRing(rect, true))
+                    else if (MouseInDirectionalPingRing(rect, state.Direction))
                     {
                         buttonSprIndex = 1;
                     }
-                    directionalPingButton[buttonSprIndex]?.Draw(spriteBatch, center, MathUtils.VectorToAngle(pingDirection), rect.Width / directionalPingBackground.size.X);
+                    directionalPingButton[buttonSprIndex]?.Draw(spriteBatch, center, MathUtils.VectorToAngle(state.Direction), rect.Width / directionalPingBackground.size.X);
                 }
             }
 
-            if (currentPingIndex != -1)
+            if (state.Ping is { } activePing)
             {
-                var activePing = activePings[currentPingIndex];
                 if (activePing.IsDirectional && directionalPingCircle != null)
                 {
                     directionalPingCircle.Draw(spriteBatch, center, Color.White * (1.0f - activePing.State),
@@ -924,27 +983,18 @@ namespace Barotrauma.Items.Components
                 }
             }
 
-            float signalStrength = 1.0f;
-            if (UseTransducers)
-            {
-                signalStrength = 0.0f;
-                foreach (ConnectedTransducer connectedTransducer in connectedTransducers)
-                {
-                    signalStrength = Math.Max(signalStrength, connectedTransducer.SignalStrength);
-                }
-            }
+            float signalStrength = state.SignalStrength;
+            Vector2 transducerCenter = state.Position;
 
-            Vector2 transducerCenter = GetTransducerPos();// + DisplayOffset;
-
-            if (sonarBlips.Count > 0)
+            if (state.Blips.Length > 0)
             {
-                float blipScale = 0.08f * (float)Math.Sqrt(zoom) * (rect.Width / 700.0f);
+                float blipScale = 0.08f * (float)Math.Sqrt(state.Zoom) * (rect.Width / 700.0f);
                 spriteBatch.End();
                 spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.Additive);
 
-                foreach (SonarBlip sonarBlip in sonarBlips)
+                foreach (RenderBlip sonarBlip in state.Blips)
                 {
-                    DrawBlip(spriteBatch, sonarBlip, transducerCenter + DisplayOffset, center, sonarBlip.FadeTimer / 2.0f * signalStrength, blipScale);
+                    DrawBlip(spriteBatch, sonarBlip, transducerCenter + state.Offset, center, sonarBlip.FadeTimer / 2.0f * signalStrength, blipScale);
                 }
 
                 spriteBatch.End();
@@ -953,27 +1003,23 @@ namespace Barotrauma.Items.Components
 
             if (item.Submarine != null && !DetectSubmarineWalls)
             {
-                transducerCenter += DisplayOffset;
-                DrawDockingPorts(spriteBatch, transducerCenter, signalStrength);
-                DrawOwnSubmarineBorders(spriteBatch, transducerCenter, signalStrength);
-            }
-            else
-            {
-                DisplayOffset = Vector2.Zero;
+                transducerCenter += state.Offset;
+                DrawDockingPorts(spriteBatch, transducerCenter, signalStrength, state.DockingPorts);
+                DrawOwnSubmarineBorders(spriteBatch, transducerCenter, signalStrength, state.ConnectedSubs);
             }
 
-            float directionalPingVisibility = useDirectionalPing && currentMode == Mode.Active ? 1.0f : showDirectionalIndicatorTimer;
+            float directionalPingVisibility = state.Directional && state.Mode == Mode.Active ? 1.0f : state.DirectionTimer;
             if (directionalPingVisibility > 0.0f)
             {
-                Vector2 sector1 = MathUtils.RotatePointAroundTarget(pingDirection * DisplayRadius, Vector2.Zero, MathHelper.ToRadians(DirectionalPingSector * 0.5f));
-                Vector2 sector2 = MathUtils.RotatePointAroundTarget(pingDirection * DisplayRadius, Vector2.Zero, MathHelper.ToRadians(-DirectionalPingSector * 0.5f));
+                Vector2 sector1 = MathUtils.RotatePointAroundTarget(state.Direction * DisplayRadius, Vector2.Zero, MathHelper.ToRadians(DirectionalPingSector * 0.5f));
+                Vector2 sector2 = MathUtils.RotatePointAroundTarget(state.Direction * DisplayRadius, Vector2.Zero, MathHelper.ToRadians(-DirectionalPingSector * 0.5f));
                 DrawLine(spriteBatch, Vector2.Zero, sector1, Color.LightCyan * 0.2f * directionalPingVisibility, width: 3);
                 DrawLine(spriteBatch, Vector2.Zero, sector2, Color.LightCyan * 0.2f * directionalPingVisibility, width: 3);
             }
 
             if (GameMain.DebugDraw)
             {
-                GUI.DrawString(spriteBatch, rect.Location.ToVector2(), sonarBlips.Count.ToString(), Color.White);
+                GUI.DrawString(spriteBatch, rect.Location.ToVector2(), state.Blips.Length.ToString(), Color.White);
             }
 
             screenOverlay?.Draw(spriteBatch, center, 0.0f, rect.Width / screenOverlay.size.X);
@@ -990,7 +1036,7 @@ namespace Barotrauma.Items.Components
                 signalWarningText.Visible = false;
             }
 
-            foreach (AITarget aiTarget in AITarget.List)
+            foreach (AITarget aiTarget in state.Targets)
             {
                 if (aiTarget.InDetectable) { continue; }
                 if (aiTarget.SonarLabel.IsNullOrEmpty() || aiTarget.SoundRange <= 0.0f) { continue; }
@@ -1115,22 +1161,22 @@ namespace Barotrauma.Items.Components
                 missionIndex++;
             }
 
-            if (HasMineralScanner && UseMineralScanner && CurrentMode == Mode.Active && MineralClusters != null &&
+            if (HasMineralScanner && state.MineralScanner && state.Mode == Mode.Active && state.Minerals != null &&
                 (item.CurrentHull == null || !DetectSubmarineWalls) &&
                 HasPower)
             {
-                foreach (var c in MineralClusters)
+                foreach (var c in state.Minerals)
                 {
-                    var unobtainedMinerals = c.resources.Where(i => i != null && i.GetComponent<Holdable>() is { Attached: true });
+                    var unobtainedMinerals = c.Resources.Where(i => i != null && i.GetComponent<Holdable>() is { Attached: true });
                     if (unobtainedMinerals.None()) { continue; }
-                    if (!CheckResourceMarkerVisibility(c.center, transducerCenter)) { continue; }
+                    if (!CheckResourceMarkerVisibility(c.Center, transducerCenter, state.Ping)) { continue; }
                     var i = unobtainedMinerals.FirstOrDefault();
                     if (i == null) { continue; }
 
                     bool disrupted = false;
-                    foreach ((Vector2 disruptPos, float disruptStrength) in disruptedDirections)
+                    foreach ((Vector2 disruptPos, float disruptStrength) in state.Disruptions)
                     {
-                        float dot = Vector2.Dot(Vector2.Normalize(c.center - transducerCenter), disruptPos);
+                        float dot = Vector2.Dot(Vector2.Normalize(c.Center - transducerCenter), disruptPos);
                         if (dot > 1.0f - disruptStrength)
                         {
                             disrupted = true;
@@ -1141,16 +1187,16 @@ namespace Barotrauma.Items.Components
 
                     DrawMarker(spriteBatch,
                         i.Name, "mineral".ToIdentifier(), "mineralcluster" + i,
-                        c.center, transducerCenter,
+                        c.Center, transducerCenter,
                         DisplayScale, center, DisplayRadius * 0.95f,
                         onlyShowTextOnMouseOver: true);
                 }
             }
 
-            foreach (Submarine sub in Submarine.Loaded)
+            foreach (Submarine sub in state.LoadedSubs)
             {
                 if (!sub.ShowSonarMarker) { continue; }
-                if (connectedSubs.Contains(sub)) { continue; }
+                if (state.ConnectedSubs.Contains(sub)) { continue; }
                 if (sub.IsAboveLevel) { continue; }
 
                 if (item.Submarine != null || Character.Controlled != null)
@@ -1181,13 +1227,12 @@ namespace Barotrauma.Items.Components
             }
         }
 
-        private void DrawOwnSubmarineBorders(SpriteBatch spriteBatch, Vector2 transducerCenter, float signalStrength)
+        private void DrawOwnSubmarineBorders(SpriteBatch spriteBatch, Vector2 transducerCenter, float signalStrength, Submarine[] connectedSubmarines)
         {
             float simScale = DisplayScale * Physics.DisplayToSimRation;
 
-            foreach (Submarine submarine in Submarine.Loaded)
+            foreach (Submarine submarine in connectedSubmarines)
             {
-                if (!connectedSubs.Contains(submarine)) { continue; }
                 if (submarine.HullVertices == null) { continue; }
 
                 Vector2 offset = ConvertUnits.ToSimUnits(submarine.WorldPosition - transducerCenter);
@@ -1248,7 +1293,7 @@ namespace Barotrauma.Items.Components
         }
 
 
-        private void DrawDockingPorts(SpriteBatch spriteBatch, Vector2 transducerCenter, float signalStrength)
+        private void DrawDockingPorts(SpriteBatch spriteBatch, Vector2 transducerCenter, float signalStrength, DockingPort[] ports)
         {
             float scale = DisplayScale;
 
@@ -1258,11 +1303,10 @@ namespace Barotrauma.Items.Components
                 DrawDockingIndicator(spriteBatch, steering, ref transducerCenter);
             }
 
-            foreach (DockingPort dockingPort in DockingPort.List)
+            foreach (DockingPort dockingPort in ports)
             {
-                if (dockingPort.Item.Submarine.IsAboveLevel) { continue; }
                 if (dockingPort.Item.IsHidden) { continue; }
-                if (dockingPort.Item.Submarine == null) { continue; }
+                if (dockingPort.Item.Submarine == null || dockingPort.Item.Submarine.IsAboveLevel) { continue; }
                 if (dockingPort.Item.Submarine.Info.IsWreck) { continue; }
                 // docking ports should be shown even if defined as not, if the submarine is the same as the sonar's
                 if (!dockingPort.Item.Submarine.ShowSonarMarker && dockingPort.Item.Submarine != item.Submarine && 
@@ -1642,7 +1686,7 @@ namespace Barotrauma.Items.Components
                 if (c.AnimController.SimplePhysicsEnabled)
                 {
                     float pointDist = ((c.WorldPosition - pingSource) * displayScale).LengthSquared();
-                    if (pointDist > DisplayRadius * DisplayRadius) { continue; }
+                    if (pointDist > SimulationDisplayRadius * SimulationDisplayRadius) { continue; }
 
                     if (pointDist > prevPingRadiusSqr && pointDist < pingRadiusSqr)
                     {
@@ -1662,7 +1706,7 @@ namespace Barotrauma.Items.Components
                     if (!limb.body.Enabled) { continue; }
 
                     float pointDist = ((limb.WorldPosition - pingSource) * displayScale).LengthSquared();
-                    if (limb.SimPosition == Vector2.Zero || pointDist > DisplayRadius * DisplayRadius) { continue; }
+                    if (limb.SimPosition == Vector2.Zero || pointDist > SimulationDisplayRadius * SimulationDisplayRadius) { continue; }
 
                     if (pointDist > prevPingRadiusSqr && pointDist < pingRadiusSqr)
                     {
@@ -1693,7 +1737,7 @@ namespace Barotrauma.Items.Components
         {
             lineStep /= zoom;
             zStep /= zoom;
-            range *= DisplayScale;
+            range *= SimulationDisplayScale;
             float length = (point1 - point2).Length();
             Vector2 lineDir = (point2 - point1) / length;
             for (float x = 0; x < length; x += lineStep * Rand.Range(0.8f, 1.2f))
@@ -1704,12 +1748,12 @@ namespace Barotrauma.Items.Components
 
                 //ignore if outside the display
                 Vector2 transducerDiff = point - transducerPos;
-                Vector2 transducerDisplayDiff = transducerDiff * DisplayScale / zoom;
-                if (transducerDisplayDiff.LengthSquared() > DisplayRadius * DisplayRadius) { continue; }
+                Vector2 transducerDisplayDiff = transducerDiff * SimulationDisplayScale / zoom;
+                if (transducerDisplayDiff.LengthSquared() > SimulationDisplayRadius * SimulationDisplayRadius) { continue; }
 
                 //ignore if the point is not within the ping
                 Vector2 pointDiff = point - pingSource;
-                Vector2 displayPointDiff = pointDiff * DisplayScale / zoom;
+                Vector2 displayPointDiff = pointDiff * SimulationDisplayScale / zoom;
                 float displayPointDistSqr = displayPointDiff.LengthSquared();
                 if (displayPointDistSqr < prevPingRadius * prevPingRadius || displayPointDistSqr > pingRadius * pingRadius) { continue; }
 
@@ -1730,9 +1774,9 @@ namespace Barotrauma.Items.Components
 
                 float displayPointDist = (float)Math.Sqrt(displayPointDistSqr);
                 float alpha = pingStrength * Rand.Range(1.5f, 2.0f);
-                for (float z = 0; z < DisplayRadius - transducerDist * DisplayScale; z += zStep)
+                for (float z = 0; z < SimulationDisplayRadius - transducerDist * SimulationDisplayScale; z += zStep)
                 {
-                    Vector2 pos = point + Rand.Vector(150.0f / zoom) + pingDirection * z / DisplayScale;
+                    Vector2 pos = point + Rand.Vector(150.0f / zoom) + pingDirection * z / SimulationDisplayScale;
                     float fadeTimer = alpha * (1.0f - displayPointDist / range);
 
                     if (needsToBeInSector != null)
@@ -1740,7 +1784,7 @@ namespace Barotrauma.Items.Components
                         if (!needsToBeInSector.IsWithinSector(pos)) { continue; }
                     }
 
-                    var blip = new SonarBlip(pos, fadeTimer, 1.0f + ((displayPointDist + z) / DisplayRadius), blipType);
+                    var blip = new SonarBlip(pos, fadeTimer, 1.0f + ((displayPointDist + z) / SimulationDisplayRadius), blipType);
                     if (!passive && !CheckBlipVisibility(blip, transducerPos)) { continue; }
 
                     int minDist = (int)(200 / zoom);
@@ -1807,11 +1851,11 @@ namespace Barotrauma.Items.Components
 
         private bool CheckBlipVisibility(SonarBlip blip, Vector2 transducerPos)
         {
-            Vector2 pos = (blip.Position - transducerPos) * DisplayScale;
+            Vector2 pos = (blip.Position - transducerPos) * SimulationDisplayScale;
             pos.Y = -pos.Y;
 
             float posDistSqr = pos.LengthSquared();
-            if (posDistSqr > DisplayRadius * DisplayRadius)
+            if (posDistSqr > SimulationDisplayRadius * SimulationDisplayRadius)
             {
                 blip.FadeTimer = 0.0f;
                 return false;
@@ -1832,20 +1876,20 @@ namespace Barotrauma.Items.Components
         /// <summary>
         /// Based largely on existing CheckBlipVisibility() code
         /// </summary>
-        private bool CheckResourceMarkerVisibility(Vector2 resourcePos, Vector2 transducerPos)
+        private bool CheckResourceMarkerVisibility(Vector2 resourcePos, Vector2 transducerPos, RenderPing? ping)
         {
             var distSquared = Vector2.DistanceSquared(transducerPos, resourcePos);
             if (distSquared > Range * Range)
             {
                 return false;
             }
-            if (currentPingIndex != -1 && activePings[currentPingIndex].IsDirectional)
+            if (ping is { IsDirectional: true } activePing)
             {
                 var pos = (resourcePos - transducerPos) * DisplayScale;
                 pos.Y = -pos.Y;
                 var length = pos.Length();
                 var dir = pos / length;
-                if (Vector2.Dot(activePings[currentPingIndex].Direction, dir) < DirectionalPingDotProduct)
+                if (Vector2.Dot(activePing.Direction, dir) < DirectionalPingDotProduct)
                 {
                     return false;
                 }
@@ -1853,7 +1897,7 @@ namespace Barotrauma.Items.Components
             return true;
         }
 
-        private void DrawBlip(SpriteBatch spriteBatch, SonarBlip blip, Vector2 transducerPos, Vector2 center, float strength, float blipScale)
+        private void DrawBlip(SpriteBatch spriteBatch, RenderBlip blip, Vector2 transducerPos, Vector2 center, float strength, float blipScale)
         {
             strength = MathHelper.Clamp(strength, 0.0f, 1.0f);
             
@@ -1868,7 +1912,6 @@ namespace Barotrauma.Items.Components
             float posDistSqr = pos.LengthSquared();
             if (posDistSqr > DisplayRadius * DisplayRadius)
             {
-                blip.FadeTimer = 0.0f;
                 return;
             }
             
@@ -2100,32 +2143,37 @@ namespace Barotrauma.Items.Components
             CurrentMode = isActive ? Mode.Active : Mode.Passive;
             if (isActive)
             {
-                zoomSlider.BarScroll = zoomT;
                 zoom = MathHelper.Lerp(MinZoom, MaxZoom, zoomT);
                 if (directionalPing)
                 {
                     float pingAngle = MathHelper.Lerp(0.0f, MathHelper.TwoPi, directionT);
                     pingDirection = new Vector2((float)Math.Cos(pingAngle), (float)Math.Sin(pingAngle));
                 }
-                useDirectionalPing = directionalModeSwitch.Selected = directionalPing;
+                useDirectionalPing = directionalPing;
                 UseMineralScanner = mineralScanner;
-                if (mineralScannerSwitch != null)
+                if (!ThreadManager.IsClientSimulationThread)
                 {
-                    mineralScannerSwitch.Selected = mineralScanner;
+                    zoomSlider.BarScroll = zoomT;
+                    UpdateGUIElements();
                 }
             }
         }
 
         private void UpdateGUIElements()
         {
-            bool isActive = CurrentMode == Mode.Active;
+            if (ThreadManager.IsClientSimulationThread) { return; }
+            UpdateGUIElements(CurrentMode == Mode.Active, useDirectionalPing, UseMineralScanner);
+        }
+
+        private void UpdateGUIElements(bool isActive, bool directional, bool minerals)
+        {
             SonarModeSwitch.Selected = isActive;
             passiveTickBox.Selected = !isActive;
             activeTickBox.Selected = isActive;
-            directionalModeSwitch.Selected = useDirectionalPing;
+            directionalModeSwitch.Selected = directional;
             if (mineralScannerSwitch != null)
             {
-                mineralScannerSwitch.Selected = UseMineralScanner;
+                mineralScannerSwitch.Selected = minerals;
             }
         }
     }

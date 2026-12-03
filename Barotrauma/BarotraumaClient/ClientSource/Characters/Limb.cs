@@ -414,7 +414,6 @@ namespace Barotrauma
 
         private void RefreshDeformations()
         {
-            if (_deformSprite == null) { return; }
             if (ConditionalSprites.None())
             {
                 ActiveDeformations = Deformations;
@@ -422,7 +421,7 @@ namespace Barotrauma
             else
             {
                 ActiveDeformations.Clear();
-                if (_deformSprite == DeformSprite)
+                if (_deformSprite != null && _deformSprite == DeformSprite)
                 {
                     ActiveDeformations.AddRange(NonConditionalDeformations);
                 }
@@ -434,6 +433,33 @@ namespace Barotrauma
                     }
                 }
             }
+        }
+
+        internal void CaptureDeformations(Dictionary<DeformableSprite, DeformableSprite.Deformation> destination)
+        {
+            if (DeformSprite is { } sprite)
+            {
+                destination[sprite] = Capture(sprite.Size);
+                DeformableSprite.Deformation lightDeformation = null;
+                foreach (LimbLight limbLight in limbLights)
+                {
+                    if (limbLight.LightSource.DeformableLightSprite is not { } lightSprite) { continue; }
+                    lightDeformation ??= dir == Direction.Left ? Capture(sprite.Size, inverseY: true) : destination[sprite];
+                    destination[lightSprite] = lightDeformation;
+                }
+            }
+
+            foreach (ConditionalSprite conditional in ConditionalSprites)
+            {
+                if (!conditional.Exclusive && conditional.IsActive && conditional.DeformableSprite is { } overlay)
+                {
+                    destination[overlay] = Capture(overlay.Size);
+                }
+            }
+
+            DeformableSprite.Deformation Capture(Vector2 size, bool inverseY = false) =>
+                ActiveDeformations.Count == 0 ? DeformableSprite.NoDeformation :
+                    DeformableSprite.PackDeformation(SpriteDeformation.GetDeformation(ActiveDeformations, size, IsFlipped, inverseY));
         }
 
         public void RecreateSprites()
@@ -857,24 +883,27 @@ namespace Barotrauma
                 var deformSprite = DeformSprite;
                 if (deformSprite != null && !disableDeformations)
                 {
-                    if (ActiveDeformations.Any())
+                    if (!WorldRenderPoses.HasSimulationSnapshot)
                     {
-                        var deformation = SpriteDeformation.GetDeformation(ActiveDeformations, deformSprite.Size, flippedHorizontally: IsFlipped, false);
-                        deformSprite.Deform(deformation);
-                        foreach (LimbLight limbLight in limbLights)
+                        if (ActiveDeformations.Count > 0)
                         {
-                            if (limbLight.LightSource.DeformableLightSprite is DeformableSprite lightSprite)
+                            var deformation = SpriteDeformation.GetDeformation(ActiveDeformations, deformSprite.Size, flippedHorizontally: IsFlipped, false);
+                            deformSprite.Deform(deformation);
+                            foreach (LimbLight limbLight in limbLights)
                             {
-                                //apparently inversing on the y-axis is only necessary for light sprites (see 345a65ca6)
-                                //it's a mystery why this is the case, something to do with sprite flipping being handled differently in light rendering?
-                                deformation = SpriteDeformation.GetDeformation(ActiveDeformations, deformSprite.Size, flippedHorizontally: IsFlipped, inverseY: dir == Direction.Left);
-                                lightSprite.Deform(deformation);
+                                if (limbLight.LightSource.DeformableLightSprite is DeformableSprite lightSprite)
+                                {
+                                    //apparently inversing on the y-axis is only necessary for light sprites (see 345a65ca6)
+                                    //it's a mystery why this is the case, something to do with sprite flipping being handled differently in light rendering?
+                                    deformation = SpriteDeformation.GetDeformation(ActiveDeformations, deformSprite.Size, flippedHorizontally: IsFlipped, inverseY: dir == Direction.Left);
+                                    lightSprite.Deform(deformation);
+                                }
                             }
                         }
-                    }
-                    else
-                    {
-                        deformSprite.Reset();
+                        else
+                        {
+                            deformSprite.Reset();
+                        }
                     }
                     body.Draw(deformSprite, cam, Vector2.One * Scale * TextureScale, color, Params.MirrorHorizontally);
                 }
@@ -917,14 +946,17 @@ namespace Barotrauma
                     if (conditionalSprite.DeformableSprite != null)
                     {
                         var defSprite = conditionalSprite.DeformableSprite;
-                        if (ActiveDeformations.Any())
+                        if (!WorldRenderPoses.HasSimulationSnapshot)
                         {
-                            var deformation = SpriteDeformation.GetDeformation(ActiveDeformations, defSprite.Size, flippedHorizontally: IsFlipped);
-                            defSprite.Deform(deformation);
-                        }
-                        else
-                        {
-                            defSprite.Reset();
+                            if (ActiveDeformations.Count > 0)
+                            {
+                                var deformation = SpriteDeformation.GetDeformation(ActiveDeformations, defSprite.Size, flippedHorizontally: IsFlipped);
+                                defSprite.Deform(deformation);
+                            }
+                            else
+                            {
+                                defSprite.Reset();
+                            }
                         }
                         body.Draw(defSprite, cam, Vector2.One * Scale * TextureScale, color, Params.MirrorHorizontally);
                     }
