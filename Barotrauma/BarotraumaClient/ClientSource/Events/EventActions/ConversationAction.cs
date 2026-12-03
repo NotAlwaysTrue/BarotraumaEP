@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using Barotrauma.Extensions;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -12,6 +13,7 @@ namespace Barotrauma
     partial class ConversationAction : EventAction
     {
         private GUIMessageBox dialogBox;
+        private object pendingDialogStart;
 
         private static ConversationAction lastActiveAction;
         private static GUIMessageBox lastMessageBox;
@@ -51,6 +53,74 @@ namespace Barotrauma
                 !lastActiveAction.ParentEvent.IsFinished &&
                 lastActiveAction.ParentEvent != ParentEvent &&
                 Timing.TotalTime < lastActiveAction.lastActiveTime + duration;
+        }
+
+        private bool DeferDialogStart(Character speaker, Character targetCharacter)
+        {
+            if (!ThreadManager.IsClientSimulationThread) { return false; }
+            if (pendingDialogStart != null) { return true; }
+
+            object request = new object();
+            pendingDialogStart = request;
+            GameSession session = GameMain.GameSession;
+            Level level = Level.Loaded;
+            CoroutineManager.StartCoroutine(CoroutineThread.Main, StartWhenWorldIsAvailable());
+            return true;
+
+            IEnumerable<CoroutineStatus> StartWhenWorldIsAvailable()
+            {
+                Action start = () =>
+                {
+                    if (Interlocked.CompareExchange(ref pendingDialogStart, null, request) != request ||
+                        dialogOpened || interrupt || ParentEvent.IsFinished || speaker != Speaker)
+                    {
+                        return;
+                    }
+                    TryStartConversation(speaker, targetCharacter);
+                };
+
+                // Creating a dialog attaches it to the canvas and reads the speaker's world state.
+                while (ReferenceEquals(GameMain.GameSession, session) && ReferenceEquals(Level.Loaded, level) &&
+                       Screen.Selected == GameMain.GameScreen)
+                {
+                    if (GameMain.TryProcessGameplayHandoff(start)) { break; }
+                    yield return CoroutineStatus.Running;
+                }
+                Interlocked.CompareExchange(ref pendingDialogStart, null, request);
+                yield return CoroutineStatus.Success;
+            }
+        }
+
+        private void CloseDialog(bool interruptOtherDialogs)
+        {
+            pendingDialogStart = null;
+            GUIMessageBox box = dialogBox;
+            dialogBox = null;
+            GameSession session = GameMain.GameSession;
+            Level level = Level.Loaded;
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                CrossThread.TryPostExecutionOnMainThread(Close);
+            }
+            else
+            {
+                Close();
+            }
+
+            void Close()
+            {
+                box?.Close();
+                if (interruptOtherDialogs && ReferenceEquals(GameMain.GameSession, session) && ReferenceEquals(Level.Loaded, level))
+                {
+                    GUIMessageBox.MessageBoxes.ForEachMod(mb =>
+                    {
+                        if (mb.UserData as string == "ConversationAction")
+                        {
+                            (mb as GUIMessageBox)?.Close();
+                        }
+                    });
+                }
+            }
         }
 
         partial void ShowDialog(Character speaker, Character targetCharacter)
