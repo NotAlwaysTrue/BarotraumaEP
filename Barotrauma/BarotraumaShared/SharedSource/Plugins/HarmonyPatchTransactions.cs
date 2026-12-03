@@ -2,6 +2,8 @@
 
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 using HarmonyLib;
@@ -22,6 +24,15 @@ internal sealed class HarmonyPatchTransactions : IDisposable
         internal static PatchSet Capture(PatchInfo info) =>
             new(info.prefixes, info.postfixes, info.transpilers, info.finalizers, info.ilmanipulators);
 
+        internal IEnumerable<Patch> All() => Prefixes.Concat(Postfixes).Concat(Transpilers).Concat(Finalizers).Concat(ILManipulators);
+
+        internal PatchSet Without(HashSet<Patch> removed)
+        {
+            return new PatchSet(Filter(Prefixes), Filter(Postfixes), Filter(Transpilers), Filter(Finalizers), Filter(ILManipulators));
+
+            Patch[] Filter(Patch[] patches) => Array.FindAll(patches, patch => !removed.Contains(patch));
+        }
+
         internal void Restore(PatchInfo info)
         {
             info.prefixes = Prefixes;
@@ -36,9 +47,12 @@ internal sealed class HarmonyPatchTransactions : IDisposable
     private static readonly Action<MethodBase, MethodBase> registerReplacement =
         AccessTools.DeclaredMethod(typeof(PatchManager), "AddReplacementOriginal")
             .CreateDelegate<Action<MethodBase, MethodBase>>();
+    private static readonly object patchLock = AccessTools.DeclaredField(typeof(PatchProcessor), "locker").GetValue(null)!;
+    [ThreadStatic] private static Dictionary<MethodBase, HashSet<Patch>>? loadPatches;
     private static HarmonyPatchTransactions? active;
     private readonly ConcurrentDictionary<MethodBase, PatchSet> installed = new();
     private readonly Hook hook;
+    private readonly UpdateWrapper updateWrapper;
     private long revision;
     private int updatesInProgress;
     private int bodyRewriteCount;
@@ -64,7 +78,62 @@ internal sealed class HarmonyPatchTransactions : IDisposable
             }
         }
         hook = new Hook(rebuild, Rebuild);
+        updateWrapper = rebuild.CreateDelegate<UpdateWrapper>();
         Volatile.Write(ref active, this);
+    }
+
+    internal static void RunPluginLoad(Action load)
+    {
+        HarmonyPatchTransactions? transactions = Active;
+        if (transactions == null)
+        {
+            load();
+            return;
+        }
+
+        // Synchronous plugin callbacks can use arbitrary Harmony owners, including shared owners.
+        var previousScope = loadPatches;
+        var added = new Dictionary<MethodBase, HashSet<Patch>>();
+        loadPatches = added;
+        try
+        {
+            load();
+        }
+        catch (Exception loadFailure)
+        {
+            loadPatches = previousScope;
+            transactions.Rollback(added, loadFailure);
+            throw;
+        }
+        finally
+        {
+            loadPatches = previousScope;
+        }
+    }
+
+    private void Rollback(Dictionary<MethodBase, HashSet<Patch>> added, Exception loadFailure)
+    {
+        List<Exception>? failures = null;
+        foreach (var (method, patches) in added)
+        {
+            lock (patchLock)
+            {
+                var info = PatchManager.GetPatchInfo(method);
+                if (info == null || !installed.TryGetValue(method, out var current) || !current.All().Any(patches.Contains)) { continue; }
+
+                try
+                {
+                    current.Without(patches).Restore(info);
+                    if (updateWrapper(method, info) is { } restored) { registerReplacement(method, restored); }
+                }
+                catch (Exception rollbackFailure)
+                {
+                    failures ??= [loadFailure];
+                    failures.Add(new InvalidOperationException($"Could not roll back plugin patches on {method}.", rollbackFailure));
+                }
+            }
+        }
+        if (failures != null) { throw new AggregateException(failures); }
     }
 
     private MethodInfo? Rebuild(UpdateWrapper rebuild, MethodBase method, PatchInfo info)
@@ -110,7 +179,19 @@ internal sealed class HarmonyPatchTransactions : IDisposable
             throw;
         }
 
-        Publish(method, previous, PatchSet.Capture(info));
+        var committed = PatchSet.Capture(info);
+        Publish(method, previous, committed);
+        if (loadPatches is { } scope)
+        {
+            foreach (Patch patch in committed.All().Except<Patch>(previous.All(), ReferenceEqualityComparer.Instance))
+            {
+                if (!scope.TryGetValue(method, out var patches))
+                {
+                    scope.Add(method, patches = new HashSet<Patch>(ReferenceEqualityComparer.Instance));
+                }
+                patches.Add(patch);
+            }
+        }
         return result;
     }
 
