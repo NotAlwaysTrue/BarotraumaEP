@@ -78,7 +78,7 @@ namespace Barotrauma.Items.Components
         private int spraySetting = 2;
         private readonly Point[] sprayArray = new Point[8];
 
-        public override void UpdateHUDComponentSpecific(Character character, float deltaTime, Camera cam)
+        internal override void UpdateHUDSimulation(Character character, float deltaTime, Camera cam)
         {
             if (character == null || !character.IsKeyDown(InputType.Aim)) { return; }
 

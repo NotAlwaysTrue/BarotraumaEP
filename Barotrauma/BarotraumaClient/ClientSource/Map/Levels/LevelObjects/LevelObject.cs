@@ -1,4 +1,5 @@
-﻿using Barotrauma.Lights;
+using System.Threading;
+using Barotrauma.Lights;
 using Barotrauma.Networking;
 using Barotrauma.Particles;
 using Barotrauma.Sounds;
@@ -68,11 +69,8 @@ namespace Barotrauma
             private set;
         }
 
-        public Vector2[,] CurrentSpriteDeformation
-        {
-            get;
-            private set;
-        }
+        private Vector2[,] currentSpriteDeformation;
+        public Vector2[,] CurrentSpriteDeformation => Volatile.Read(ref currentSpriteDeformation);
 
         public bool VisibleOnSonar
         {
@@ -266,14 +264,15 @@ namespace Barotrauma
                 }
                 deformation.Update(deltaTime);
             }
-            CurrentSpriteDeformation = SpriteDeformation.GetDeformation(spriteDeformations, ActivePrefab.DeformableSprite.Size, flippedHorizontally: false);
+            Vector2[,] deformationGrid = SpriteDeformation.GetDeformation(spriteDeformations, ActivePrefab.DeformableSprite.Size, flippedHorizontally: false);
+            Volatile.Write(ref currentSpriteDeformation, deformationGrid);
             if (LightSources != null)
             {
                 foreach (LightSource lightSource in LightSources)
                 {
                     if (lightSource?.DeformableLightSprite != null)
                     {
-                        lightSource.DeformableLightSprite.Deform(CurrentSpriteDeformation);
+                        lightSource.DeformableLightSprite.Deform(deformationGrid);
                     }
                 }
             }

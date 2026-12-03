@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Barotrauma.Sounds;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -102,15 +102,16 @@ namespace Barotrauma.Items.Components
             return character == Character.Controlled && character == user && (character.SelectedItem == item || character.SelectedSecondaryItem == item);
         }
         
-        public override void UpdateHUDComponentSpecific(Character character, float deltaTime, Camera cam)
+        internal override void UpdateHUDSimulation(Character character, float deltaTime, Camera cam)
         {
             if (character != Character.Controlled || character != user || character.SelectedItem != item) { return; }
             
-            if (HighlightedWire != null)
+            Wire wire = HighlightedWire;
+            if (wire == null) { return; }
+            wire.Item.IsHighlighted = true;
+            foreach (Connection connection in wire.Connections)
             {
-                HighlightedWire.Item.IsHighlighted = true;
-                if (HighlightedWire.Connections[0] != null && HighlightedWire.Connections[0].Item != null) { HighlightedWire.Connections[0].Item.IsHighlighted = true; }
-                if (HighlightedWire.Connections[1] != null && HighlightedWire.Connections[1].Item != null) { HighlightedWire.Connections[1].Item.IsHighlighted = true; }
+                if (connection?.Item is { } connectedItem) { connectedItem.IsHighlighted = true; }
             }
         }
 

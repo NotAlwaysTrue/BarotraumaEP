@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -143,7 +143,10 @@ namespace Barotrauma.Items.Components
             { 
                 zoom = MathHelper.Clamp(value, MinZoom, MaxZoom);
 #if CLIENT
-                zoomSlider.BarScroll = MathUtils.InverseLerp(MinZoom, MaxZoom, zoom);
+                if (!ThreadManager.IsClientSimulationThread)
+                {
+                    zoomSlider.BarScroll = MathUtils.InverseLerp(MinZoom, MaxZoom, zoom);
+                }
 #endif
             }
         }

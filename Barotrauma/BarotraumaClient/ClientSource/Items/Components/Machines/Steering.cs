@@ -1,3 +1,4 @@
+using System.Threading;
 using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using FarseerPhysics;
@@ -812,6 +813,23 @@ namespace Barotrauma.Items.Components
             }
         }
 
+        private sealed record HudInput(Rectangle Area, float Radius, bool AllowMouse, bool TextInput);
+        private HudInput hudInput;
+
+        internal override void UpdateHUDSimulation(Character character, float deltaTime, Camera cam)
+        {
+            HudInput input = Volatile.Read(ref hudInput);
+            if (input != null && input.Area.Contains(PlayerInput.MousePosition) &&
+                !PlayerInput.KeyDown(InputType.Deselect) && !PlayerInput.KeyHit(InputType.Deselect))
+            {
+                Character.DisableControls = true;
+            }
+
+            if (DisableControls) { dockingModeEnabled = false; }
+            UpdateSteeringInput(character, deltaTime, input);
+            UpdateDockingAssist(deltaTime);
+        }
+
         public override void UpdateHUDComponentSpecific(Character character, float deltaTime, Camera cam)
         {
             if (swapDestinationOrder == null)
@@ -823,26 +841,19 @@ namespace Barotrauma.Items.Components
                 }
             }
 
-            if (steerArea.Rect.Contains(PlayerInput.MousePosition))
-            {
-                if (!PlayerInput.KeyDown(InputType.Deselect) && !PlayerInput.KeyHit(InputType.Deselect))
-                {
-                    Character.DisableControls = true;
-                }
-            }
-
-            if (DisableControls)
-            {
-                dockingModeEnabled = false;
-            }
+            bool allowMouse = !CrewManager.IsCommandInterfaceOpen && !GameSession.IsTabMenuOpen &&
+                (!GameMain.GameSession?.Campaign?.ShowCampaignUI ?? true) &&
+                !GUIMessageBox.MessageBoxes.Any(box => box is GUIMessageBox { MessageBoxType: GUIMessageBox.Type.Default });
+            Volatile.Write(ref hudInput, new HudInput(steerArea.Rect, steerRadius, allowMouse, GUI.KeyboardDispatcher.Subscriber != null));
+            UpdateGUIElements();
 
             dockingContainer.Visible = DockingModeEnabled;
             statusContainer.Visible = !DockingModeEnabled;
 
-            if (DockingModeEnabled && ActiveDockingSource != null)
+            if (DockingModeEnabled && ActiveDockingSource is { } source && DockingTarget is { } target)
             {
-                if (Math.Abs(ActiveDockingSource.Item.WorldPosition.X - DockingTarget.Item.WorldPosition.X) < ActiveDockingSource.DistanceTolerance.X &&
-                    Math.Abs(ActiveDockingSource.Item.WorldPosition.Y - DockingTarget.Item.WorldPosition.Y) < ActiveDockingSource.DistanceTolerance.Y)
+                if (Math.Abs(source.Item.WorldPosition.X - target.Item.WorldPosition.X) < source.DistanceTolerance.X &&
+                    Math.Abs(source.Item.WorldPosition.Y - target.Item.WorldPosition.Y) < source.DistanceTolerance.Y)
                 {
                     dockingButton.Text = dockText;
                     if (dockingButton.FlashTimer <= 0.0f)
@@ -915,28 +926,29 @@ namespace Barotrauma.Items.Components
 
             iceSpireWarningText.Visible = item.Submarine != null && !pressureWarningText.Visible && showIceSpireWarning && Timing.TotalTime % 1.0f < 0.8f;
 
-            if (!disableControls && Vector2.DistanceSquared(PlayerInput.MousePosition, steerArea.Rect.Center.ToVector2()) < steerRadius * steerRadius)
+        }
+
+        private void UpdateSteeringInput(Character character, float deltaTime, HudInput inputState)
+        {
+            if (inputState is { AllowMouse: true } && !disableControls && PlayerInput.PrimaryMouseButtonHeld() &&
+                Vector2.DistanceSquared(PlayerInput.MousePosition, inputState.Area.Center.ToVector2()) < inputState.Radius * inputState.Radius)
             {
-                if (PlayerInput.PrimaryMouseButtonHeld() && !CrewManager.IsCommandInterfaceOpen && !GameSession.IsTabMenuOpen && 
-                    (!GameMain.GameSession?.Campaign?.ShowCampaignUI ?? true) && !GUIMessageBox.MessageBoxes.Any(msgBox => msgBox is GUIMessageBox { MessageBoxType: GUIMessageBox.Type.Default }))
+                Vector2 inputPosition = PlayerInput.MousePosition - inputState.Area.Center.ToVector2();
+                inputPosition.Y = -inputPosition.Y;
+                if (AutoPilot && !LevelStartSelected && !LevelEndSelected)
                 {
-                    Vector2 inputPos = PlayerInput.MousePosition - steerArea.Rect.Center.ToVector2();
-                    inputPos.Y = -inputPos.Y;
-                    if (AutoPilot && !LevelStartSelected && !LevelEndSelected)
-                    {
-                        posToMaintain = controlledSub != null ? 
-                            controlledSub.WorldPosition + inputPos / sonar.DisplayRadius * sonar.Range / sonar.Zoom :
-                            item.Submarine == null ? item.WorldPosition : item.Submarine.WorldPosition;
-                    }
-                    else
-                    {
-                        SteeringInput = inputPos;
-                    }
-                    unsentChanges = true;
-                    user = Character.Controlled;
+                    posToMaintain = controlledSub != null ?
+                        controlledSub.WorldPosition + inputPosition / sonar.SimulationDisplayRadius * sonar.Range / sonar.Zoom :
+                        item.Submarine?.WorldPosition ?? item.WorldPosition;
                 }
+                else
+                {
+                    SteeringInput = inputPosition;
+                }
+                unsentChanges = true;
+                user = character;
             }
-            if (!AutoPilot && Character.DisableControls && GUI.KeyboardDispatcher.Subscriber == null)
+            if (!AutoPilot && Character.DisableControls && inputState is { TextInput: false })
             {
                 steeringAdjustSpeed = character == null ? DefaultSteeringAdjustSpeed : MathHelper.Lerp(0.2f, 1.0f, character.GetSkillLevel(Tags.HelmSkill) / 100.0f);
                 Vector2 input = Vector2.Zero;
@@ -974,7 +986,7 @@ namespace Barotrauma.Items.Components
                     {
                         SteeringInput += keyboardInput;
                         unsentChanges = true;
-                        user = Character.Controlled;
+                        user = character;
                         keyboardInput *= MathHelper.Clamp(1 - step, 0, 1);
                     }
                 }
@@ -985,6 +997,10 @@ namespace Barotrauma.Items.Components
                 keyboardInput = Vector2.Zero;
             }
 
+        }
+
+        private void UpdateDockingAssist(float deltaTime)
+        {
             if (!UseAutoDocking || DisableControls) { return; }
 
             if (checkConnectedPortsTimer <= 0.0f)
@@ -1194,6 +1210,7 @@ namespace Barotrauma.Items.Components
 
         private void UpdateGUIElements()
         {
+            if (ThreadManager.IsClientSimulationThread) { return; }
             steeringModeSwitch.Selected = AutoPilot;
             autopilotIndicator.Selected = AutoPilot;
             manualPilotIndicator.Selected = !AutoPilot;

@@ -165,9 +165,6 @@ namespace Barotrauma.Items.Components
             if (fissionRateControlledBySignals)
             {
                 TargetFissionRate = AdjustValueWithoutOverShooting(TargetFissionRate, signalControlledTargetFissionRate.Value, deltaTime * SignalControlledAdjustmentSpeed);
-#if CLIENT
-                FissionRateScrollBar.BarScroll = TargetFissionRate / 100.0f;
-#endif
             }
             else
             {
@@ -176,9 +173,6 @@ namespace Barotrauma.Items.Components
             if (turbineOutputRateControlledBySignals)
             {
                 TargetTurbineOutput = AdjustValueWithoutOverShooting(TargetTurbineOutput, signalControlledTargetTurbineOutput.Value, deltaTime * SignalControlledAdjustmentSpeed);
-#if CLIENT
-                TurbineOutputScrollBar.BarScroll = TargetTurbineOutput / 100.0f;
-#endif
             }
             else
             {

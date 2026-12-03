@@ -135,7 +135,17 @@ namespace Barotrauma.Networking
                     {
                         return true; // Let the regular reader diagnose malformed events.
                     }
-                    message.BitPosition += (int)payloadBytes * 8;
+                    int payloadEnd = message.BitPosition + (int)payloadBytes * 8;
+                    if (entityId != Entity.NullEntityID)
+                    {
+                        Entity entity = Entity.FindClientNetworkEntity(entityId);
+                        if (entity == null || entity.GetType().Assembly != typeof(Entity).Assembly ||
+                            (entity is Item item && (payloadBytes == 0 || item.ClientEventRequiresMainThread(message, payloadEnd))))
+                        {
+                            return true;
+                        }
+                    }
+                    message.BitPosition = payloadEnd;
                 }
                 return false;
             }

@@ -84,12 +84,35 @@ namespace Barotrauma
 
         private readonly VertexPositionColorTexture[] tempVertices = new VertexPositionColorTexture[6];
         private readonly Vector3[] tempCorners = new Vector3[4];
+        // Bound only while drawing on the render thread, including Harmony callbacks.
+        private WaterRenderFrame activeFrame;
+
+        internal void DrawWaterFrame(SpriteBatch spriteBatch, RenderTarget2D texture, Camera cam, WaterRenderFrame frame, float alpha)
+        {
+            WaterRenderFrame previousFrame = activeFrame;
+            activeFrame = frame;
+            try
+            {
+                ResetBuffers();
+                if (frame == null)
+                {
+                    Hull.UpdateVertices(cam, this);
+                }
+                else
+                {
+                    Hull.UpdateVertices(cam, this, frame, alpha);
+                }
+                RenderWater(spriteBatch, texture, cam);
+            }
+            finally
+            {
+                activeFrame = previousFrame;
+            }
+        }
 
         public void RenderWater(SpriteBatch spriteBatch, RenderTarget2D texture, Camera cam)
-            => RenderWater(spriteBatch, texture, cam, null);
-
-        internal void RenderWater(SpriteBatch spriteBatch, RenderTarget2D texture, Camera cam, WaterRenderFrame frame)
         {
+            WaterRenderFrame frame = activeFrame;
             spriteBatch.GraphicsDevice.BlendState = BlendState.NonPremultiplied;
 
             WaterEffect.Parameters["xTexture"].SetValue(texture);
@@ -210,10 +233,8 @@ namespace Barotrauma
 
         private readonly List<EntityGrid> buffersToRemove = new List<EntityGrid>();
         public void ResetBuffers()
-            => ResetBuffers(null);
-
-        internal void ResetBuffers(WaterRenderFrame frame)
         {
+            WaterRenderFrame frame = activeFrame;
             PositionInBuffer = 0;
             PositionInIndoorsBuffer.Clear();
             buffersToRemove.Clear();

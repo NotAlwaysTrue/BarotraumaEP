@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -62,6 +62,19 @@ namespace Barotrauma.Items.Components
         public Identifier SelectedItemIdentifier => SelectedItem?.TargetItem.Identifier ?? Identifier.Empty;
 
         private GUIComponent inSufficientPowerWarning;
+
+        private sealed record HudState(bool Active, bool HasPower, bool HasOutput, float TimeUntilReady, float RequiredTime,
+            Dictionary<Identifier, List<Item>> Ingredients, IReadOnlyDictionary<uint, int> Limits);
+        private HudState displayedState;
+
+        internal override object CaptureHUDPresentation(Character character) => CaptureHudState();
+
+        private HudState CaptureHudState() => new(IsActive, hasPower, outputContainer?.Inventory.AllItems.Any() == true,
+            timeUntilReady, requiredTime, availableIngredients, new Dictionary<uint, int>(fabricationLimits));
+
+        private bool CanDisplayFabrication(FabricationRecipe recipe, Character character) =>
+            displayedState is { } state ? CanBeFabricated(recipe, state.Ingredients, character, state.Limits) :
+                CanBeFabricated(recipe, availableIngredients, character);
 
         private FabricationRecipe pendingFabricatedItem;
 
@@ -339,13 +352,15 @@ namespace Barotrauma.Items.Components
                     OnMoved = (GUIScrollBar scrollBar, float barScroll) =>
                     {
                         scrollBar.Step = 1.0f / Math.Max(scrollBar.Range.Y - 1, 1);
-                        AmountToFabricate = (int)MathF.Round(scrollBar.BarScrollValue);
-                        RefreshActivateButtonText();
-                        if (GameMain.Client != null)
+                        int amount = (int)MathF.Round(scrollBar.BarScrollValue);
+                        RunHUDCommand(() =>
                         {
+                            AmountToFabricate = amount;
+                            if (GameMain.Client == null) { return; }
                             pendingFabricatedItem = null;
                             item.CreateClientEvent(this);
-                        }
+                        });
+                        RefreshActivateButtonText();
                         return true;
                     }
                 };
@@ -516,20 +531,28 @@ namespace Barotrauma.Items.Components
 
         partial void OnItemLoadedProjSpecific()
         {
-            CreateGUI();
-            InitInventoryUIs();
+            RunHUDPresentation(() =>
+            {
+                CreateGUI();
+                InitInventoryUIs();
+            });
         }
 
         partial void SelectProjSpecific(Character character)
         {
             if (character != Character.Controlled) { return; }
+            RunHUDPresentation(UpdateRecipeList);
 
-            var nonItems = itemList.Content.Children.Where(c => c.UserData is not FabricationRecipe).ToList();
-            nonItems.ForEach(i => i.Visible = false);
+            void UpdateRecipeList()
+            {
+                if (itemList == null || Character.Controlled != character) { return; }
+                var nonItems = itemList.Content.Children.Where(c => c.UserData is not FabricationRecipe).ToList();
+                nonItems.ForEach(i => i.Visible = false);
 
-            SortItems(character);
-            FilterEntities(selectedItemCategory, itemFilterBox?.Text ?? string.Empty);
-            HideEmptyItemListCategories();
+                SortItems(character);
+                FilterEntities(selectedItemCategory, itemFilterBox?.Text ?? string.Empty);
+                HideEmptyItemListCategories();
+            }
         }
 
         private void SortItems(Character character)
@@ -718,7 +741,7 @@ namespace Barotrauma.Items.Components
 
                     if (slotIndex < inputContainer.Capacity && 
                         inputContainer.Inventory.visualSlots[slotIndex].HighlightTimer <= 0.0f &&
-                        availableIngredients.Any(i => i.Value.Any() && requiredItem.MatchesItem(i.Value.First())))
+                        (displayedState?.Ingredients ?? availableIngredients).Any(i => i.Value.Any() && requiredItem.MatchesItem(i.Value.First())))
                     {
                         inputContainer.Inventory.visualSlots[slotIndex].ShowBorderHighlight(GUIStyle.Green, 0.5f, 0.5f, 0.2f);
                     }
@@ -959,7 +982,7 @@ namespace Barotrauma.Items.Components
                 child.Visible =
                     (string.IsNullOrWhiteSpace(filter) || recipe.DisplayName.Contains(filter, StringComparison.OrdinalIgnoreCase)) &&
                     (!category.HasValue || recipe.TargetItem.Category.HasFlag(category.Value)) &&
-                    (!onlyShowAvailable || CanBeFabricated(recipe, availableIngredients, Character.Controlled));
+                    (!onlyShowAvailable || CanDisplayFabrication(recipe, Character.Controlled));
                 if (child.Visible)
                 {
                     anyVisible = true;
@@ -1029,11 +1052,18 @@ namespace Barotrauma.Items.Components
 
         private bool SelectItem(Character user, FabricationRecipe selectedItem, float? overrideRequiredTime = null)
         {
-            this.selectedItem = selectedItem;
-            displayingForCharacter = user;
-            var selectedRecipe = new SelectedRecipe(user, selectedItem, overrideRequiredTime is null ? Option.None : Option.Some(overrideRequiredTime.Value));
-            LastSelectedRecipe = Option.Some(selectedRecipe);
-            CreateSelectedItemUI(selectedRecipe);
+            RunHUDPresentation(ApplySelection);
+
+            void ApplySelection()
+            {
+                if (selectedItemFrame == null) { return; }
+                this.selectedItem = selectedItem;
+                displayingForCharacter = user;
+                var selectedRecipe = new SelectedRecipe(user, selectedItem,
+                    overrideRequiredTime is null ? Option.None : Option.Some(overrideRequiredTime.Value));
+                LastSelectedRecipe = Option.Some(selectedRecipe);
+                CreateSelectedItemUI(selectedRecipe);
+            }
             return true;
         }
 
@@ -1050,7 +1080,8 @@ namespace Barotrauma.Items.Components
 
                 amountTextMax.Text = max.ToString();
                 amountInput.Enabled = amountTextMax.Enabled = max > 1;
-                AmountToFabricate = Math.Min((int)amountInput.BarScrollValue, max);
+                int amount = Math.Min((int)amountInput.BarScrollValue, max);
+                if (amount != AmountToFabricate) { RunHUDCommand(() => AmountToFabricate = amount); }
             }
             RefreshActivateButtonText();
 
@@ -1275,38 +1306,59 @@ namespace Barotrauma.Items.Components
                 return false;
             }
 
-            amountRemaining = AmountToFabricate;
-
-            if (GameMain.Client != null)
+            FabricationRecipe recipe = selectedItem;
+            Character character = Character.Controlled;
+            bool cancel = fabricatedItem != null;
+            RunHUDCommand(() =>
             {
-                pendingFabricatedItem = fabricatedItem != null ? null : selectedItem;
-                item.CreateClientEvent(this);
-            }
-            else
-            {
-                if (fabricatedItem == null)
+                if (character == null || character.Removed) { return; }
+                amountRemaining = AmountToFabricate;
+                if (GameMain.Client != null)
                 {
-                    StartFabricating(selectedItem, Character.Controlled);
+                    pendingFabricatedItem = cancel ? null : recipe;
+                    item.CreateClientEvent(this);
                 }
-                else
+                else if (cancel && fabricatedItem != null)
                 {
-                    CancelFabricating(Character.Controlled);
+                    CancelFabricating(character);
                 }
-            }
+                else if (!cancel && fabricatedItem == null)
+                {
+                    StartFabricating(recipe, character);
+                }
+            });
 
             return true;
         }
 
+        internal override void UpdateHUDSimulation(Character character, float deltaTime, Camera cam)
+        {
+            if (IsActive) { return; }
+            if (refreshIngredientsTimer <= 0.0f)
+            {
+                RefreshAvailableIngredients();
+                refreshIngredientsTimer = RefreshIngredientsInterval;
+            }
+            refreshIngredientsTimer -= deltaTime;
+        }
+
         public override void UpdateHUDComponentSpecific(Character character, float deltaTime, Camera cam)
         {
+            if (activateButton == null) { return; }
+            displayedState = WorldRenderPoses.GetComponentHudState<HudState>(this) ?? CaptureHudState();
+            HudState state = displayedState;
             activateButton.Enabled = false;
-            inSufficientPowerWarning.Visible = IsActive && !hasPower;
+            inSufficientPowerWarning.Visible = state.Active && !state.HasPower;
+            itemList.Enabled = !state.Active;
+            if (amountInput != null) { amountInput.Enabled = !state.Active && amountTextMax.Enabled; }
+            RefreshActivateButtonText();
+            UpdateRequiredTimeText(state.TimeUntilReady, state.RequiredTime);
 
             ingredientHighlightTimer -= deltaTime;
 
-            if (!IsActive)
+            if (!state.Active)
             {
-                if (outputContainer != null && outputContainer.Inventory.AllItems.Any())
+                if (state.HasOutput)
                 {
                     if (outputContainer.Inventory.visualSlots is { } visualSlots && visualSlots.Any() &&
                         visualSlots[0].HighlightTimer <= 0.0f)
@@ -1321,13 +1373,6 @@ namespace Barotrauma.Items.Components
                     SelectItem(character, selectedItem);
                 }
 
-                //only check ingredients if the fabricator isn't active (if it is, this is done in Update)
-                if (refreshIngredientsTimer <= 0.0f)
-                {
-                    RefreshAvailableIngredients();
-                    refreshIngredientsTimer = RefreshIngredientsInterval;
-                }
-                refreshIngredientsTimer -= deltaTime;
             }
 
             if (character != null)
@@ -1342,7 +1387,7 @@ namespace Barotrauma.Items.Components
                         continue;
                     }
 
-                    bool canBeFabricated = CanBeFabricated(recipe, availableIngredients, character);
+                    bool canBeFabricated = CanDisplayFabrication(recipe, character);
                     if (recipe == selectedItem)
                     {
                         activateButton.Enabled = canBeFabricated;
@@ -1362,7 +1407,7 @@ namespace Barotrauma.Items.Components
                     childContainer.GetChild<GUIImage>().Color = iconColor * (canBeFabricated ? 1.0f : 0.5f);
 
                     var limitReachedText = child.FindChild(nameof(FabricationLimitReachedText));
-                    limitReachedText.Visible = !canBeFabricated && fabricationLimits.TryGetValue(recipe.RecipeHash, out int amount) && amount <= 0;
+                    limitReachedText.Visible = !canBeFabricated && state.Limits.TryGetValue(recipe.RecipeHash, out int amount) && amount <= 0;
                 }
             }
         }
@@ -1372,14 +1417,23 @@ namespace Barotrauma.Items.Components
 
         public void RefreshSelectedItem()
         {
-            if (!LastSelectedRecipe.TryUnwrap(out var lastSelected)) { return; }
-            CreateSelectedItemUI(lastSelected);
+            RunHUDPresentation(() =>
+            {
+                if (LastSelectedRecipe.TryUnwrap(out var lastSelected)) { CreateSelectedItemUI(lastSelected); }
+            });
         }
 
         partial void UpdateRequiredTimeProjSpecific()
         {
-            if (requiredTimeBlock == null) { return; }
-            requiredTimeBlock.Text = ToolBox.SecondsToReadableTime(timeUntilReady > 0.0f ? timeUntilReady : requiredTime);
+            if (!ThreadManager.IsClientSimulationThread) { UpdateRequiredTimeText(timeUntilReady, requiredTime); }
+        }
+
+        private void UpdateRequiredTimeText(float remaining, float required)
+        {
+            if (requiredTimeBlock != null)
+            {
+                requiredTimeBlock.Text = ToolBox.SecondsToReadableTime(remaining > 0.0f ? remaining : required);
+            }
         }
 
         public void ClientEventWrite(IWriteMessage msg, NetEntityEvent.IData extraData = null)

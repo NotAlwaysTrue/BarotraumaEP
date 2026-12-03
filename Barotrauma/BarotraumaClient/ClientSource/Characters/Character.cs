@@ -425,7 +425,7 @@ namespace Barotrauma
                     cam.OffsetAmount = targetOffsetAmount = maxOffset;
                 }
                 else if (SelectedItem != null && ViewTarget == null && !IsIncapacitated &&
-                    SelectedItem.Components.Any(ic => ic?.GuiFrame != null && ic.ShouldDrawHUD(this)))
+                    SelectedItem.Components.Any(ic => ic != null && ic.HasHUDFrame && ic.ShouldDrawHUD(this)))
                 {
                     cam.OffsetAmount = targetOffsetAmount = 0.0f;
                     cursorPosition =
@@ -470,7 +470,7 @@ namespace Barotrauma
             if (!GUI.InputBlockingMenuOpen)
             {
                 if (SelectedItem != null &&
-                    (SelectedItem.ActiveHUDs.Any(ic => ic.GuiFrame != null && ic.CloseByClickingOutsideGUIFrame && HUD.CloseHUD(ic.GuiFrame.Rect)) ||
+                    (SelectedItem.ShouldCloseHUD() ||
                     ((ViewTarget as Item)?.Prefab.FocusOnSelected ?? false) && PlayerInput.KeyHit(Microsoft.Xna.Framework.Input.Keys.Escape)))
                 {
                     if (GameMain.Client != null)

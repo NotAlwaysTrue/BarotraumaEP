@@ -873,6 +873,14 @@ namespace Barotrauma.Items.Components
             }
         }
 
+        internal override void UpdateHUDSimulation(Character character, float deltaTime, Camera cam)
+        {
+            if (HasHUDFrame && item.IsInteractable(character) && item.ParentInventory?.Owner == character && character.SelectedItem == item)
+            {
+                character.SelectedItem = null;
+            }
+        }
+
         public override void UpdateHUDComponentSpecific(Character character, float deltaTime, Camera cam)
         {
             if (!item.IsInteractable(character) || ThreadManager.IsClientSimulationThread || GuiFrame == null) { return; }
@@ -880,11 +888,6 @@ namespace Barotrauma.Items.Components
             if (Inventory.RectTransform != null)
             {
                 guiCustomComponent.RectTransform.Parent = Inventory.RectTransform;
-            }
-
-            if (item.ParentInventory?.Owner == character && character.SelectedItem == item)
-            {
-                character.SelectedItem = null;
             }
 
             //if the item is in the character's inventory, no need to update the item's inventory 

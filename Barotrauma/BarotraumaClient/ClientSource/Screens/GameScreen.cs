@@ -76,6 +76,7 @@ namespace Barotrauma
                 UpdateCharacterVisibility(frame.Poses.Characters, view, updateDrawPositions: false);
             }
             frame.Poses.CaptureCharacterVisibility();
+            frame.Poses.CaptureDeformations();
             frame.Poses.CaptureLights(GameMain.LightManager.Lights);
             frame.Poses.CaptureBackgroundCreatures(Level.Loaded?.BackgroundCreatureManager);
             GameMain.ParticleManager.CaptureRenderFrame(frame.Poses.Particles);
@@ -124,6 +125,12 @@ namespace Barotrauma
             float alpha = presentation?.InterpolationAlpha() ?? 1.0f;
             Camera camera = PrepareRenderCamera(presentation, alpha);
             using var poses = new WorldRenderPoses.DrawScope(presentation?.Poses, alpha, camera);
+            Character controlled = WorldRenderPoses.RenderControlledCharacter;
+            if (controlled != null && WorldRenderPoses.TryGetItemHud(controlled, out Item selected, out _, out var equipped))
+            {
+                selected?.UpdateHUD(camera, controlled, deltaTime);
+                foreach (Item item in equipped) { item.UpdateHUD(camera, controlled, deltaTime); }
+            }
             if (GameMain.GameSession is not { } session) { return; }
             session.CrewManager?.UpdateInterface(deltaTime);
             session.UpdateInterface(deltaTime);
@@ -714,16 +721,7 @@ namespace Barotrauma
             graphics.DepthStencilState = DepthStencilState.DepthRead;
             graphics.SetRenderTarget(renderTargetFinal);
                         
-            WaterRenderer.Instance.ResetBuffers(water);
-            if (water == null)
-            {
-                Hull.UpdateVertices(cam, WaterRenderer.Instance);
-            }
-            else
-            {
-                Hull.UpdateVertices(cam, WaterRenderer.Instance, water, alpha);
-            }
-            WaterRenderer.Instance.RenderWater(spriteBatch, renderTargetWater, cam, water);
+            WaterRenderer.Instance.DrawWaterFrame(spriteBatch, renderTargetWater, cam, water, alpha);
             WaterRenderer.Instance.RenderAir(graphics, cam, renderTarget, Cam.ShaderTransform);
             graphics.DepthStencilState = DepthStencilState.None;
 
