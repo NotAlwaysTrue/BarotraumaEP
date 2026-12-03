@@ -1349,6 +1349,7 @@ namespace Barotrauma
             allPropertyObjects.Add(this);
 
             ContentXElement element = itemPrefab.ConfigElement;
+            hasConfiguredStatusEffect = itemPrefab.HasConfiguredStatusEffect;
             if (element == null) return;
 
             SerializableProperties = SerializableProperty.DeserializeProperties(this, element);
@@ -1821,6 +1822,12 @@ namespace Barotrauma
             };
 
             Type type = component.GetType();
+            hasCustomItemComponent |= type.Assembly != typeof(ItemComponent).Assembly;
+            if (!hasConfiguredStatusEffect && (component.HasAnyStatusEffects ||
+                component.originalElement?.Descendants().Any(e => e.NameAsIdentifier() == "statuseffect") == true))
+            {
+                hasConfiguredStatusEffect = true;
+            }
             CacheComponent(type);
             Type baseType = type.BaseType;
             while (baseType != null)

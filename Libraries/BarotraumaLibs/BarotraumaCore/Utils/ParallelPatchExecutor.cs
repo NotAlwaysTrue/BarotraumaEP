@@ -12,7 +12,7 @@ internal sealed class ParallelPatchExecutor : IDisposable
     [ThreadStatic] internal static bool OnExecutor;
     [ThreadStatic] private static Request? spareRequest;
 
-    private readonly CoreWorkers workers;
+    private readonly CoreWorkers? workers;
     private readonly Queue<Request> requests = new();
     private bool hasPending;
     private bool waiting;
@@ -20,7 +20,7 @@ internal sealed class ParallelPatchExecutor : IDisposable
     private readonly Thread thread;
     private bool closed;
 
-    internal ParallelPatchExecutor(CoreWorkers workers)
+    internal ParallelPatchExecutor(CoreWorkers? workers)
     {
         this.workers = workers;
         thread = new Thread(Run)
@@ -154,8 +154,8 @@ internal sealed class ParallelPatchExecutor : IDisposable
         // The manager creates the thread on the main thread. Reserve its core only
         // if a parallel update actually dispatches a patch.
         if (Take() is not { } first) { return; }
-        Action release;
-        try { release = workers.EnterDedicated(); }
+        Action? release;
+        try { release = workers?.EnterDedicated(); }
         catch (Exception error)
         {
             first.Complete(error);
@@ -169,7 +169,7 @@ internal sealed class ParallelPatchExecutor : IDisposable
             first.Run(clean);
             while (Take() is { } request) { request.Run(clean); }
         }
-        finally { release(); }
+        finally { release?.Invoke(); }
     }
 
     public void Dispose()

@@ -316,6 +316,7 @@ namespace Barotrauma.Networking
             newClient.AccountInfo = connection.AccountInfo;
             newClient.Language = connection.Language;
             connectedClients.Add(newClient);
+            Character.InvalidatePlayerPositions();
 
             var previousPlayer = previousPlayers.Find(p => p.MatchesClient(newClient));
             if (previousPlayer != null)
@@ -738,7 +739,7 @@ namespace Barotrauma.Networking
                             try { positionUpdates.Prepare(sendTickClients); }
                             catch (Exception e)
                             {
-                                // Keep sending pending positions and other network messages if selection fails this tick.
+                                // Packet writing can still use captured targets and finish individual selections.
                                 DebugConsole.ThrowError("Failed to prepare position updates.", e);
                             }
                         }
@@ -1271,7 +1272,7 @@ namespace Barotrauma.Networking
 
             errorLines.Add("");
             errorLines.Add("EntitySpawner events:");
-            foreach (var entityEvent in entityEventManager.UniqueEvents)
+            foreach (var entityEvent in entityEventManager.UniqueEventHistory)
             {
                 if (entityEvent.Entity is EntitySpawner)
                 {
@@ -2161,7 +2162,8 @@ namespace Barotrauma.Networking
             //characters or items spawned mid-round don't necessarily exist at the client's end yet
             if (!c.NeedsMidRoundSync)
             {
-                positionUpdates.EnqueueFor(c);
+                try { positionUpdates.EnqueueFor(c); }
+                catch (Exception e) { DebugConsole.ThrowError($"Failed to select position updates for {c.Name}.", e); }
             }
 
             IWriteMessage outmsg = new WriteOnlyMessage();
@@ -3808,6 +3810,7 @@ namespace Barotrauma.Networking
 
             client.Dispose();
             connectedClients.Remove(client);
+            Character.InvalidatePlayerPositions();
             serverPeer.Disconnect(client.Connection, peerDisconnectPacket);
 
             KarmaManager.OnClientDisconnected(client);

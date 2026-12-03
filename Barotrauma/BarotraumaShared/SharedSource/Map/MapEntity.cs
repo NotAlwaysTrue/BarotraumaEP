@@ -749,13 +749,14 @@ namespace Barotrauma
 #endif
             Powered.UpdatePower(deltaTime);
             Item.UpdatePendingConditionUpdates(deltaTime);
+            float passiveInterval = Item.PreparePassiveUpdates(deltaTime);
             Item lastUpdatedItem = null;
             try
             {
                 foreach (Item item in Item.ItemList)
                 {
                     lastUpdatedItem = item;
-                    item.Update(deltaTime, cam);
+                    item.UpdateOnSchedule(deltaTime, cam, passiveInterval);
                 }
             }
             catch (InvalidOperationException e)

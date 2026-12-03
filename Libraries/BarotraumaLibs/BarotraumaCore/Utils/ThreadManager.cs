@@ -20,7 +20,7 @@ public sealed class ThreadManager : IDisposable
     private readonly object gate = new object();
     private readonly Queue<Action> mainQueue = new Queue<Action>();
     private readonly HashSet<WorkScope> scopes = new HashSet<WorkScope>();
-    private readonly CoreWorkers workers;
+    private readonly CoreWorkers? workers;
     private readonly ParallelPatchExecutor patches;
     private readonly Func<Action<int>, bool>? parallelWorkAllowed;
     private WorkScope? clientSimulation;
@@ -38,7 +38,7 @@ public sealed class ThreadManager : IDisposable
         var (cores, automatic) = PhysicalCore.Select(args, out string? warning);
         StartupWarning = warning;
         if (warning != null) { Console.Error.WriteLine($"Warning: {warning}"); }
-        workers = new CoreWorkers(cores, automatic, reserveClientCores);
+        if (cores.Length > 0) { workers = new CoreWorkers(cores, automatic, reserveClientCores); }
         patches = new ParallelPatchExecutor(workers);
         Process = CreateScope("Process");
     }
@@ -117,7 +117,7 @@ public sealed class ThreadManager : IDisposable
         var scope = CreateScope("Client simulation");
         try
         {
-            restoreRenderAffinity = workers.BindRenderThread();
+            restoreRenderAffinity = workers?.BindRenderThread();
             Volatile.Write(ref clientSimulation, scope);
             scope.StartSimulationThread(stopping =>
             {
@@ -282,7 +282,7 @@ public sealed class ThreadManager : IDisposable
             scope.FinishStop(pumpServices);
         }
         patches.Dispose();
-        workers.Dispose();
+        workers?.Dispose();
 
         while (true)
         {
@@ -430,8 +430,8 @@ public sealed class ThreadManager : IDisposable
                     {
                         try
                         {
-                            if (simulation) { manager!.workers.BindSimulationThread(); }
-                            else { release = manager?.workers.EnterDedicated(); }
+                            if (simulation) { manager!.workers?.BindSimulationThread(); }
+                            else { release = manager?.workers?.EnterDedicated(); }
                         }
                         catch (Exception error) { ready.SetException(error); return; }
                         ready.SetResult();
@@ -528,12 +528,12 @@ public sealed class ThreadManager : IDisposable
                 }
 
                 var executor = owner?.patches;
-                if (manager is null && !onPatchExecutor)
+                if (!onPatchExecutor && manager?.workers is null)
                 {
                     var options = new ParallelOptions { CancellationToken = Stopping };
                     Parallel.For(start, end, options, index => ExecuteRuntimeIteration(index, executor));
                 }
-                else if (onPatchExecutor || !manager!.workers.TryRun(start, end, action, Stopping, manager.patches))
+                else if (onPatchExecutor || !manager!.workers!.TryRun(start, end, action, Stopping, manager.patches))
                 {
                     Stopping.ThrowIfCancellationRequested();
                     for (int i = start; i < end; i++)

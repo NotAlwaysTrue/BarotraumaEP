@@ -3324,6 +3324,7 @@ namespace Barotrauma
             // Cached along with the radius it was calculated for, because different target params can use different radii.
             int groupSize = 0;
             float? groupSizeRadius = null;
+            Dictionary<AITarget, int> friendlyTargetCounts = null, swarmTargetCounts = null;
             bool isCharacterInside = Character.CurrentHull != null;
             bool tryToGetInside =
                 Character.AnimController.CanEnterSubmarine == CanEnterSubmarine.True ||
@@ -3333,8 +3334,7 @@ namespace Barotrauma
             bool prioritizeOutpost = false;
             if (Level.IsLoadedOutpost)
             {
-                int hostilesInOutpostCount = 0;
-                int hostilesInSubmarineCount = 0;
+                // Any hostile on a player submarine takes precedence over the entire outpost.
                 foreach (var potentialEnemy in Character.CharacterList)
                 {
                     if (Character == potentialEnemy) { continue; }
@@ -3342,15 +3342,15 @@ namespace Barotrauma
                     {
                         if (potentialEnemy.Submarine is { Info.IsOutpost: true })
                         {
-                            hostilesInOutpostCount++;
+                            prioritizeOutpost = true;
                         }
                         else if (potentialEnemy.Submarine is { Info.IsPlayer: true })
                         {
-                            hostilesInSubmarineCount++;
+                            prioritizeOutpost = false;
+                            break;
                         }
                     }
                 }
-                prioritizeOutpost = hostilesInSubmarineCount == 0 && hostilesInOutpostCount > 0;
             }
 
             foreach (AITarget aiTarget in AITarget.List)
@@ -3377,7 +3377,7 @@ namespace Barotrauma
                 {
                     if (aiTarget.Entity.Submarine?.Info is { IsPlayer: true }) { continue; }
                 }
-                var targetingTags = GetTargetingTags(aiTarget);
+                IEnumerable<Identifier> targetingTags = null;
 
                 #region Filter out targets by entity type, based on contextual information.
                 Door door = null;
@@ -3440,6 +3440,7 @@ namespace Barotrauma
                                 continue;
                             }
                         }
+                        targetingTags = GetTargetingTags(aiTarget);
                         if (door == null && targetingFromOutsideToInside)
                         {
                             if (item.Submarine?.Info is { IsRuin: true })
@@ -3511,6 +3512,7 @@ namespace Barotrauma
                 #endregion
 
                 #region Choose valid targeting params.
+                targetingTags ??= GetTargetingTags(aiTarget);
                 if (targetingTags.None()) { continue; }
                 CharacterParams.TargetParams matchingTargetParams = null;
                 foreach (var targetParams in GetTargetParams(targetingTags))
@@ -3586,19 +3588,10 @@ namespace Barotrauma
                                 }
                                 break;
                         }
-                        if (targetItem.HasTag(Tags.GuardianShelter))
+                        // A guardian pod is occupied if any other friendly character is targeting it.
+                        if (targetItem.HasTag(Tags.GuardianShelter) && FriendlyTargetCount(aiTarget) > 0)
                         {
-                            // Ignore guardian pods completely, if they are targeted by someone else (is or will be occupied).  
-                            bool ignore = false;
-                            foreach (Character otherCharacter in Character.CharacterList)
-                            {
-                                if (otherCharacter == Character) { continue; }
-                                if (otherCharacter.AIController?.SelectedAiTarget != aiTarget) { continue; }
-                                if (!Character.IsFriendly(otherCharacter)) { continue; }
-                                ignore = true;
-                                break;
-                            }
-                            if (ignore) { continue; }
+                            continue;
                         }
                     }
                     matchingTargetParams = targetParams;
@@ -3762,27 +3755,17 @@ namespace Barotrauma
                 if (valueModifier == 0.0f) { continue; }
                 if (matchingTargetParams.Tag != Tags.Decoy)
                 {
-                    if (SwarmBehavior != null && SwarmBehavior.Members.Any())
+                    int attackers;
+                    if (SwarmBehavior?.Members is { Count: > 0 } members)
                     {
-                        // Halve the priority for each swarm mate targeting the same target -> reduces stacking
-                        foreach (AICharacter otherCharacter in SwarmBehavior.Members)
-                        {
-                            if (otherCharacter == Character) { continue; }
-                            if (otherCharacter.AIController?.SelectedAiTarget != aiTarget) { continue; }
-                            valueModifier /= 2;
-                        }
+                        swarmTargetCounts ??= CountTargets(members, requireFriendly: false);
+                        attackers = swarmTargetCounts.GetValueOrDefault(aiTarget);
                     }
                     else
                     {
-                        // The same as above, but using all the friendly characters in the level.
-                        foreach (Character otherCharacter in Character.CharacterList)
-                        {
-                            if (otherCharacter == Character) { continue; }
-                            if (otherCharacter.AIController?.SelectedAiTarget != aiTarget) { continue; }
-                            if (!Character.IsFriendly(otherCharacter)) { continue; }
-                            valueModifier /= 2;
-                        }
+                        attackers = FriendlyTargetCount(aiTarget);
                     }
+                    for (int i = 0; i < attackers; i++) { valueModifier /= 2; }
                 }
                 #endregion
                 
@@ -4034,6 +4017,24 @@ namespace Barotrauma
                 UpdateWallTarget(requiredHoleCount);
             }
             updateTargetsTimer = updateTargetsInterval * Rand.Range(0.75f, 1.25f);
+
+            int FriendlyTargetCount(AITarget target)
+            {
+                friendlyTargetCounts ??= CountTargets(Character.CharacterList, requireFriendly: true);
+                return friendlyTargetCounts.GetValueOrDefault(target);
+            }
+
+            Dictionary<AITarget, int> CountTargets(IEnumerable<Character> characters, bool requireFriendly)
+            {
+                var counts = new Dictionary<AITarget, int>();
+                foreach (Character other in characters)
+                {
+                    if (other == Character || other.AIController?.SelectedAiTarget is not { } target) { continue; }
+                    if (requireFriendly && !Character.IsFriendly(other)) { continue; }
+                    counts[target] = counts.GetValueOrDefault(target) + 1;
+                }
+                return counts;
+            }
         }
 
         class WallTarget
@@ -4321,6 +4322,7 @@ namespace Barotrauma
         private void FadeMemories(float deltaTime)
         {
             removals.Clear();
+            HashSet<AITarget> unverified = null;
             foreach (var kvp in targetMemories)
             {
                 var target = kvp.Key;
@@ -4339,10 +4341,19 @@ namespace Barotrauma
                 }
                 memory.Priority -= fadeTime * deltaTime;
                 // Remove targets that have no priority or have been removed
-                if (memory.Priority <= 1 || target.Entity == null || target.Entity.Removed || !AITarget.List.Contains(target))
+                if (memory.Priority <= 1 || target.Entity == null || target.Entity.Removed)
                 {
                     removals.Add(target);
                 }
+                else if (!target.HasKnownListPosition)
+                {
+                    (unverified ??= new HashSet<AITarget>()).Add(target);
+                }
+            }
+            if (unverified != null)
+            {
+                AITarget.ExcludeListedTargets(unverified);
+                removals.AddRange(unverified);
             }
             removals.ForEach(r => targetMemories.Remove(r));
         }
