@@ -96,7 +96,7 @@ namespace Barotrauma.Items.Components
 
         [Serialize(0.0f, IsPropertySaveable.No, description: "How much water the item provides to planters per second.")]
         public float WaterAmount { get; set; }
-
+        
         [Serialize(0.0f, IsPropertySaveable.No, description: "How much fertilizer the item provides to planters per second.")]
         public float FertilizerAmount { get; set; }
 
@@ -226,8 +226,8 @@ namespace Barotrauma.Items.Components
             else
             {
                 activeTimer -= deltaTime;
-                if (activeTimer <= 0.0f)
-                {
+                if (activeTimer <= 0.0f) 
+                { 
                     IsActive = false;
                     isFiring = false;
                 }
@@ -385,7 +385,7 @@ namespace Barotrauma.Items.Components
             {
                 Repair(rayStartWorld - parentSub.SimPosition, rayEnd - parentSub.SimPosition, deltaTime, character, degreeOfSuccess, ignoredBodies);
             }
-
+            
             UseProjSpecific(deltaTime, rayStartWorld, rayStartWorld + ray * lastPickedFraction);
 
             return true;
@@ -634,7 +634,7 @@ namespace Barotrauma.Items.Components
                 planterRect.Y -= planterRect.Height;
 
                 bool canHit = false;
-
+                
                 // Check that the spray hits the planter (horizontally aligned, below the spray, within range)
                 if (planterRect.Left < sprayedPos.X && planterRect.Right > sprayedPos.X
                     && planterRect.Bottom < sprayedPos.Y
@@ -651,8 +651,8 @@ namespace Barotrauma.Items.Components
                 {
                     //aiming with the fertilizer and watering can is quite finicky:
                     //let's cut the bots some slack and let them hit the planter they're trying to hit
-                    canHit =
-                        user.AIController is HumanAIController humanAi &&
+                    canHit = 
+                        user.AIController is HumanAIController humanAi && 
                         humanAi.ObjectiveManager.GetActiveObjective() is AIObjectiveOperateItem operateObjective &&
                         operateObjective.Component == this && operateObjective.OperateTarget == planter.Item;
                 }
@@ -661,7 +661,7 @@ namespace Barotrauma.Items.Components
                 {
                     if (watering) { planter.AddWater(WaterAmount, user, deltaTime); }
                     if (fertilizing) { planter.AddFertilizer(FertilizerAmount, user, deltaTime); }
-                }
+                }                
             }
         }
 
@@ -842,7 +842,7 @@ namespace Barotrauma.Items.Components
                     }
 
                     targetItem.IsHighlighted = true;
-
+                
                     ApplyStatusEffectsOnTarget(user, deltaTime, ActionType.OnUse, targetItem);
                     ApplyStatusEffectsOnTarget(user, deltaTime, ActionType.OnSuccess, targetItem);
 
@@ -853,16 +853,16 @@ namespace Barotrauma.Items.Components
                         targetItem.body.ApplyForce(dir * TargetForce, maxVelocity: 10.0f);
                     }
 
-                    FixItemProjSpecific(user, deltaTime, targetItem, showProgressBar: true);
+                    FixItemProjSpecific(user, deltaTime, targetItem, showProgressBar: true);                
                 }
 
                 float currentDoorStuck = targetItem.GetComponent<Door>()?.Stuck ?? 0.0f;
 
                 targetItem.Components
                     .OfType<IRepairToolDamageable>()
-                    .ForEach(c => c.OnDamageRepairTool(this, user, hitPosition,
+                    .ForEach(c => c.OnDamageRepairTool(this, user, hitPosition, 
                     //react to welding doors as if it was damage, since it's also a harmful action
-                    damage: (prevItemCondition - targetItem.Condition) + (currentDoorStuck - prevDoorStuck),
+                    damage: (prevItemCondition - targetItem.Condition) + (currentDoorStuck - prevDoorStuck), 
                     deltaTime, degreeOfSuccess, targetBody));
 
                 return targetItem.Prefab.DamagedByRepairTools;
@@ -900,12 +900,12 @@ namespace Barotrauma.Items.Components
         private float repairTimer;
         private Gap previousGap;
         private readonly float repairTimeOut = 5;
-
+        
         /// <summary>
         /// How far above the planter the cursor should be positioned when watering/fertilizing
         /// </summary>
         private const float AbovePlanterHeight = 10.0f;
-
+        
         public override bool CrewAIOperate(float deltaTime, Character character, AIObjectiveOperateItem objective)
         {
             Gap leak = objective.OperateTarget as Gap;
@@ -964,7 +964,7 @@ namespace Barotrauma.Items.Components
                 }
                 else if (!character.IsClimbing)
                 {
-                    if (dist < reach * 0.25f ||
+                    if (dist < reach * 0.25f || 
                         //don't stand right at the position of the planter when watering/fertilizing, it looks weird
                         (planter != null && Math.Abs(fromCharacterToTarget.X) < reach * 0.2f))
                     {
@@ -984,7 +984,7 @@ namespace Barotrauma.Items.Components
                 if (planter != null)
                 {
                     //watering/fertilizing plants: we want the cursor (and the watering can) to be above the item
-                    character.CursorPosition =
+                    character.CursorPosition = 
                         new Vector2(planter.Item.Position.X + MathF.Sin(sinTime) * planter.Item.RectWidth / 2, planter.Item.Position.Y + planter.Item.Rect.Height / 2 + AbovePlanterHeight);
                 }
                 else
@@ -1078,7 +1078,7 @@ namespace Barotrauma.Items.Components
 
             if (leak != null)
             {
-                bool leakFixed = (leak.Open <= 0.0f || leak.Removed) &&
+                bool leakFixed = (leak.Open <= 0.0f || leak.Removed) && 
                     (leak.ConnectedWall == null || leak.ConnectedWall.Sections.Max(s => s.damage) < 0.1f);
 
                 if (leakFixed && leak.FlowTargetHull?.DisplayName != null && character.IsOnPlayerTeam)
@@ -1099,13 +1099,13 @@ namespace Barotrauma.Items.Components
             {
                 bool canWater = WaterAmount > 0; // watering can or equivalent
                 bool canFertilize = FertilizerAmount > 0; // fertilizer canister or equivalent
-
+                
                 if (!canWater && !canFertilize)
                 {
                     DebugConsole.ThrowError($"{character.DisplayName} is trying to use {Name} for gardening, but it doesn't seem to be useful for that?");
                     return true;
                 }
-
+                
                 bool needsWork = false;
                 foreach (Growable growable in planter.GrowableSeeds)
                 {
@@ -1115,13 +1115,13 @@ namespace Barotrauma.Items.Components
                     {
                         needsWork = true;
                     }
-
+                    
                     if (canFertilize && planter.Fertilizer < growable.OverfertilizedThreshold)
                     {
                         needsWork = true;
                     }
                 }
-
+                
                 // Return an answer to the question "are we done here"
                 return !needsWork;
             }

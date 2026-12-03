@@ -316,6 +316,7 @@ namespace Barotrauma.Networking
             newClient.AccountInfo = connection.AccountInfo;
             newClient.Language = connection.Language;
             connectedClients.Add(newClient);
+            Character.InvalidatePlayerPositions();
 
             var previousPlayer = previousPlayers.Find(p => p.MatchesClient(newClient));
             if (previousPlayer != null)
@@ -738,34 +739,34 @@ namespace Barotrauma.Networking
                             try { positionUpdates.Prepare(sendTickClients); }
                             catch (Exception e)
                             {
-                                // Keep sending pending positions and other network messages if selection fails this tick.
+                                // Packet writing can still use captured targets and finish individual selections.
                                 DebugConsole.ThrowError("Failed to prepare position updates.", e);
                             }
                         }
                         foreach (Client c in sendTickClients)
                         {
                             if (c.Connection.Status != NetworkConnectionStatus.Connected) { continue; }
-                            try
-                            {
-                                ClientWrite(c);
-                            }
-                            catch (Exception e)
-                            {
-                                DebugConsole.ThrowError("Failed to write a network message for the client \"" + c.Name + "\"!", e);
-
-                                string errorMsg = "Failed to write a network message for a client! (MidRoundSyncing: " + c.NeedsMidRoundSync + ")\n"
-                                    + e.Message + "\n" + e.StackTrace.CleanupStackTrace();
-                                if (e.InnerException != null)
-                                {
-                                    errorMsg += "\nInner exception: " + e.InnerException.Message + "\n" + e.InnerException.StackTrace.CleanupStackTrace();
-                                }
-
-                                GameAnalyticsManager.AddErrorEventOnce(
-                                    "GameServer.Update:ClientWriteFailed" + e.StackTrace.CleanupStackTrace(),
-                                    GameAnalyticsManager.ErrorSeverity.Error,
-                                    errorMsg);
-                            }
+                        try
+                        {
+                            ClientWrite(c);
                         }
+                        catch (Exception e)
+                        {
+                            DebugConsole.ThrowError("Failed to write a network message for the client \"" + c.Name + "\"!", e);
+
+                            string errorMsg = "Failed to write a network message for a client! (MidRoundSyncing: " + c.NeedsMidRoundSync + ")\n"
+                                + e.Message + "\n" + e.StackTrace.CleanupStackTrace();
+                            if (e.InnerException != null)
+                            {
+                                errorMsg += "\nInner exception: " + e.InnerException.Message + "\n" + e.InnerException.StackTrace.CleanupStackTrace();
+                            }
+
+                            GameAnalyticsManager.AddErrorEventOnce(
+                                "GameServer.Update:ClientWriteFailed" + e.StackTrace.CleanupStackTrace(),
+                                GameAnalyticsManager.ErrorSeverity.Error,
+                                errorMsg);
+                        }
+                    }
                     }
                     finally
                     {
@@ -1300,7 +1301,7 @@ namespace Barotrauma.Networking
 
             errorLines.Add("");
             errorLines.Add("EntitySpawner events:");
-            foreach (var entityEvent in entityEventManager.UniqueEvents)
+            foreach (var entityEvent in entityEventManager.UniqueEventHistory)
             {
                 if (entityEvent.Entity is EntitySpawner)
                 {
@@ -2190,7 +2191,8 @@ namespace Barotrauma.Networking
             //characters or items spawned mid-round don't necessarily exist at the client's end yet
             if (!c.NeedsMidRoundSync)
             {
-                positionUpdates.EnqueueFor(c);
+                try { positionUpdates.EnqueueFor(c); }
+                catch (Exception e) { DebugConsole.ThrowError($"Failed to select position updates for {c.Name}.", e); }
             }
 
             IWriteMessage outmsg = new WriteOnlyMessage();
@@ -2238,18 +2240,18 @@ namespace Barotrauma.Networking
                     ReadWriteMessage tempBuffer;
                     try
                     {
-                        if (entity is not IServerPositionSync entityPositionSync ||
-                            entity.Removed ||
-                            (entity is Item item && float.IsInfinity(item.PositionUpdateInterval)) ||
-                            (clientSecondsBehindOnEvents > 0.0f && entity.SpawnTime > Timing.TotalTime - clientSecondsBehindOnEvents))
-                        {
-                            c.PendingPositionUpdates.Dequeue();
-                            continue;
-                        }
+                    if (entity is not IServerPositionSync entityPositionSync ||
+                        entity.Removed ||
+                        (entity is Item item && float.IsInfinity(item.PositionUpdateInterval)) ||
+                        (clientSecondsBehindOnEvents > 0.0f && entity.SpawnTime > Timing.TotalTime - clientSecondsBehindOnEvents))
+                    {
+                        c.PendingPositionUpdates.Dequeue();
+                        continue;
+                    }
 
                         tempBuffer = new ReadWriteMessage();
                         tempBuffer.WriteNetSerializableStruct(EntityPositionHeader.FromEntity(entity));
-                        entityPositionSync.ServerWritePosition(tempBuffer, c);
+                    entityPositionSync.ServerWritePosition(tempBuffer, c);
                     }
                     catch (Exception e)
                     {
@@ -2673,7 +2675,7 @@ namespace Barotrauma.Networking
             {
                 selectedSub = GameMain.NetLobbyScreen.SelectedSub;
                 SubmarineInfo enemySub = GameMain.NetLobbyScreen.SelectedEnemySub ?? GameMain.NetLobbyScreen.SelectedSub;
-
+                
                 // Option throws an exception if the value is null, prevent that
                 if (enemySub != null)
                 {
@@ -2698,7 +2700,7 @@ namespace Barotrauma.Networking
 
             return TryStartGameResult.Success;
         }
-
+       
         private bool CheckIfAnyPerksAreIncompatible(SubmarineInfo team1Sub, SubmarineInfo team2Sub, GameModePreset preset, out PerkCollection incompatiblePerks)
         {
             var incompatibleTeam1Perks = ImmutableArray.CreateBuilder<DisembarkPerkPrefab>();
@@ -3841,16 +3843,17 @@ namespace Barotrauma.Networking
 
             client.Dispose();
             connectedClients.Remove(client);
+            Character.InvalidatePlayerPositions();
             serverPeer.Disconnect(client.Connection, peerDisconnectPacket);
 
             KarmaManager.OnClientDisconnected(client);
-
+            
             // Notify plugins that the client has disconnected
             foreach (var clientDisconnected in PluginData.GetHooks<PluginClientDisconnectedDelegate>())
             {
                 clientDisconnected(client);
             }
-
+            
             // A player disconnecting might impact PvP team assignments if still in the lobby
             if (!GameStarted)
             {

@@ -108,7 +108,7 @@ namespace Barotrauma
         /// <summary>
         /// How many times the location has been visited?
         /// </summary>
-        public int TimesVisited;
+        public int TimesVisited;        
 
         /// <summary>
         /// How many "world steps" (<see cref="Map.ProgressWorld(CampaignMode)"/> must pass for the stores to be reset in the location?
@@ -132,8 +132,8 @@ namespace Barotrauma
         /// <summary>
         /// Is some mission blocking this location from changing its type, or have location type changes been forcibly disabled on the location?
         /// </summary>
-        public bool LocationTypeChangesBlocked =>
-            DisallowLocationTypeChanges ||
+        public bool LocationTypeChangesBlocked => 
+            DisallowLocationTypeChanges || 
             Type.DisallowLocationTypeChanges ||
             availableMissions.Any(m => m.BlocksLocationTypeChanges);
 
@@ -155,7 +155,7 @@ namespace Barotrauma
         public Faction Faction { get; set; }
 
         public Faction SecondaryFaction { get; set; }
-
+        
         /// <summary>
         /// The faction that originally owned the location. In a standard case, set after generating the map.
         /// </summary>
@@ -192,13 +192,13 @@ namespace Barotrauma
         }
 
         /// <summary>
-        /// The number of NPCs initially spawning in the outpost (disregarding killed ones).
+        /// The number of NPCs initially spawning in the outpost (disregarding killed ones). 
         /// Not known until the outpost has been generated at least once, until that the value is -1.
         /// </summary>
         public int InitialPopulation { get; set; } = -1;
 
         /// <summary>
-        /// The base population in the outpost (disregarding killed ones). Normally always the same as <see cref="InitialPopulation"/>,
+        /// The base population in the outpost (disregarding killed ones). Normally always the same as <see cref="InitialPopulation"/>, 
         /// but can be modified externally (by e.g. mods) to affect the population of the outpost.
         /// </summary>
         public int BasePopulation { get; set; } = -1;
@@ -223,7 +223,7 @@ namespace Barotrauma
         /// </summary>
         public float PopulationPercentage
         {
-            get
+            get 
             {
                 //base population unknown, assume full population
                 if (BasePopulation == -1) { return 1.0f; }
@@ -348,7 +348,7 @@ namespace Barotrauma
                 Balance = storeElement.GetAttributeInt("balance", location.StoreInitialBalance);
                 PriceModifier = storeElement.GetAttributeInt("pricemodifier", 0);
                 StepsSinceSpecialsUpdated = storeElement.GetAttributeInt(nameof(StepsSinceSpecialsUpdated), 0);
-
+                
                 foreach (var stockElement in storeElement.GetChildElements("stock"))
                 {
                     var identifier = stockElement.GetAttributeIdentifier("id", Identifier.Empty);
@@ -882,9 +882,9 @@ namespace Barotrauma
                 WorldStepsSinceKilled = worldStepsSinceKilled;
             }
 
-            public KilledCharacter(XElement element) :
+            public KilledCharacter(XElement element) : 
                 this(
-                    element.GetAttributeInt("id", 0),
+                    element.GetAttributeInt("id", 0), 
                     element.GetAttributeInt(nameof(WorldStepsSinceKilled), 0))
             {
             }
@@ -1169,7 +1169,7 @@ namespace Barotrauma
 
             var secondaryFactionIdentifier = element.GetAttributeIdentifier(nameof(SecondaryFaction), Identifier.Empty);
             SecondaryFaction = secondaryFactionIdentifier.IsEmpty ? null : campaign.GetFaction(secondaryFactionIdentifier);
-
+            
             var originalFactionIdentifier = element.GetAttributeIdentifier(nameof(OriginalFaction), Identifier.Empty);
             OriginalFaction = originalFactionIdentifier.IsEmpty ? null : campaign.GetFaction(originalFactionIdentifier);
 
@@ -1771,7 +1771,7 @@ namespace Barotrauma
                 return null;
             }
 
-            var suitableConnections = Connections.Where(c =>
+            var suitableConnections = Connections.Where(c => 
                     prefab.IsAllowed(this, c.OtherLocation(this)) &&
                     c.AvailableMissions.None(m => m.Prefab.DisallowMissionsOfSameType && m.Prefab.Type == prefab.Type));
             if (suitableConnections.None())
@@ -1818,8 +1818,8 @@ namespace Barotrauma
                 {
                     weight *= 2.0f;
                 }
-                if (visibleMissionCount > 0)
-                {
+                if (visibleMissionCount > 0) 
+                { 
                     weight /= visibleMissionCount * 2;
                 }
                 if (destination.IsRadiated())
@@ -2133,8 +2133,8 @@ namespace Barotrauma
             //reuse client name sanitization (removes disallowed symbols and limits the length)
             newName = Networking.Client.SanitizeName(newName, maxLength: MaxNameLength);
 
-            if (string.IsNullOrWhiteSpace(newName))
-            {
+            if (string.IsNullOrWhiteSpace(newName)) 
+            { 
                 return string.Empty;
             }
             else
@@ -2196,7 +2196,7 @@ namespace Barotrauma
                     // Previously saved store data (with no identifier) is discarded and new store data will be created
                     continue;
                 }
-                StoreIdentifiers.Add(identifier);
+                StoreIdentifiers.Add(identifier);                
                 if (!Stores.ContainsKey(identifier))
                 {
                     Stores.Add(identifier, LoadStore(storeElement));
@@ -2390,7 +2390,7 @@ namespace Barotrauma
                     {
                         continue;
                     }
-
+                    
                     store.Balance = Math.Max(store.Balance, StoreInitialBalance);
                     var newStock = store.CreateStock();
                     foreach (var oldStockItem in store.Stock)
@@ -2500,7 +2500,7 @@ namespace Barotrauma
                     // Regenerate if some of the specials have been marked up since they were generated
                     store.DailySpecials.None(item => store.IsMarkedUp(item)))
                 {
-                    continue;
+                    continue; 
                 }
 
                 store.GenerateSpecials();
@@ -2708,11 +2708,11 @@ namespace Barotrauma
             }
             if (OriginalFaction != null)
             {
-                locationElement.Add(new XAttribute(nameof(OriginalFaction), OriginalFaction.Prefab.Identifier));
+                locationElement.Add(new XAttribute(nameof(OriginalFaction), OriginalFaction.Prefab.Identifier)); 
             }
             if (PreviousFaction != null)
             {
-                locationElement.Add(new XAttribute(nameof(PreviousFaction), PreviousFaction.Prefab.Identifier));
+                locationElement.Add(new XAttribute(nameof(PreviousFaction), PreviousFaction.Prefab.Identifier)); 
             }
 
             LevelData.Save(locationElement);

@@ -741,13 +741,13 @@ namespace Barotrauma
             UpdateSpriteStates(deltaTime);
             RefreshDeformations();
         }
-
+        
         public void DisableLights()
         {
             lightSourcesDisabled = true;
             UpdateLights();
         }
-
+        
         public void EnableLights(bool setToInitialColorAndAlpha = false)
         {
             lightSourcesDisabled = false;
@@ -761,7 +761,7 @@ namespace Barotrauma
             }
             UpdateLights();
         }
-
+        
         public void UpdateLights()
         {
             foreach (LimbLight limbLight in LimbLights)
@@ -769,7 +769,7 @@ namespace Barotrauma
                 UpdateLightSource(limbLight.LightSource);
             }
         }
-
+        
         private bool lightSourcesDisabled;
         private void UpdateLightSource(LightSource lightSource)
         {
@@ -888,24 +888,24 @@ namespace Barotrauma
                     if (!WorldRenderPoses.HasSimulationSnapshot)
                     {
                         if (ActiveDeformations.Count > 0)
+                    {
+                        var deformation = SpriteDeformation.GetDeformation(ActiveDeformations, deformSprite.Size, flippedHorizontally: IsFlipped, false);
+                        deformSprite.Deform(deformation);
+                        foreach (LimbLight limbLight in limbLights)
                         {
-                            var deformation = SpriteDeformation.GetDeformation(ActiveDeformations, deformSprite.Size, flippedHorizontally: IsFlipped, false);
-                            deformSprite.Deform(deformation);
-                            foreach (LimbLight limbLight in limbLights)
+                            if (limbLight.LightSource.DeformableLightSprite is DeformableSprite lightSprite)
                             {
-                                if (limbLight.LightSource.DeformableLightSprite is DeformableSprite lightSprite)
-                                {
-                                    //apparently inversing on the y-axis is only necessary for light sprites (see 345a65ca6)
-                                    //it's a mystery why this is the case, something to do with sprite flipping being handled differently in light rendering?
-                                    deformation = SpriteDeformation.GetDeformation(ActiveDeformations, deformSprite.Size, flippedHorizontally: IsFlipped, inverseY: dir == Direction.Left);
-                                    lightSprite.Deform(deformation);
-                                }
+                                //apparently inversing on the y-axis is only necessary for light sprites (see 345a65ca6)
+                                //it's a mystery why this is the case, something to do with sprite flipping being handled differently in light rendering?
+                                deformation = SpriteDeformation.GetDeformation(ActiveDeformations, deformSprite.Size, flippedHorizontally: IsFlipped, inverseY: dir == Direction.Left);
+                                lightSprite.Deform(deformation);
                             }
                         }
-                        else
-                        {
-                            deformSprite.Reset();
-                        }
+                    }
+                    else
+                    {
+                        deformSprite.Reset();
+                    }
                     }
                     body.Draw(deformSprite, cam, Vector2.One * Scale * TextureScale, color, Params.MirrorHorizontally);
                 }
@@ -951,14 +951,14 @@ namespace Barotrauma
                         if (!WorldRenderPoses.HasSimulationSnapshot)
                         {
                             if (ActiveDeformations.Count > 0)
-                            {
-                                var deformation = SpriteDeformation.GetDeformation(ActiveDeformations, defSprite.Size, flippedHorizontally: IsFlipped);
-                                defSprite.Deform(deformation);
-                            }
-                            else
-                            {
-                                defSprite.Reset();
-                            }
+                        {
+                            var deformation = SpriteDeformation.GetDeformation(ActiveDeformations, defSprite.Size, flippedHorizontally: IsFlipped);
+                            defSprite.Deform(deformation);
+                        }
+                        else
+                        {
+                            defSprite.Reset();
+                        }
                         }
                         body.Draw(defSprite, cam, Vector2.One * Scale * TextureScale, color, Params.MirrorHorizontally);
                     }
@@ -1080,7 +1080,7 @@ namespace Barotrauma
                     var sa = (float)Math.Sin(-body.Rotation);
                     Vector2 transformedOffset = new Vector2(ca * offset.X + sa * offset.Y, -sa * offset.X + ca * offset.Y);
                     decorativeSprite.Sprite.Draw(spriteBatch, new Vector2(body.DrawPosition.X + transformedOffset.X, -(body.DrawPosition.Y + transformedOffset.Y)), c, decorativeSprite.Sprite.Origin,
-                        -body.Rotation + rotation, decorativeSprite.GetScale(ref spriteAnimState[decorativeSprite].ScaleState, spriteAnimState[decorativeSprite].RandomScaleFactor) * Scale,
+                        -body.Rotation + rotation, decorativeSprite.GetScale(ref spriteAnimState[decorativeSprite].ScaleState, spriteAnimState[decorativeSprite].RandomScaleFactor) * Scale, 
                         spriteEffect ^ decorativeSprite.SpriteEffects,
                         depth: activeSprite.Depth - depthStep);
                     depthStep += step;
@@ -1491,7 +1491,7 @@ namespace Barotrauma
 
             ConditionalSprites.ForEach(s => s.Remove());
             ConditionalSprites.Clear();
-
+            
             limbLights.ForEach(l => l.LightSource.Remove());
             limbLights.Clear();
 

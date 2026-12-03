@@ -197,7 +197,7 @@ namespace HomeAndHarbor
         }
 #else
         public void ClientEventRead(IReadMessage msg, float sendingTime)
-        {
+        {   
             ItemToPlaceIdentifier = msg.ReadIdentifier();
             MaxPerOutpost = msg.ReadInt32();
             MaxPerSubmarine = msg.ReadInt32();

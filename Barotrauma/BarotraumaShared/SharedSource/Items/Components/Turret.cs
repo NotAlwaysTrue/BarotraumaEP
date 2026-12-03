@@ -17,7 +17,7 @@ namespace Barotrauma.Items.Components
         private Sprite barrelSpriteBroken, railSpriteBroken;
         private readonly List<ChargeSprite> chargeSprites = [];
         private readonly List<Sprite> spinningBarrelSprites = [];
-
+        
         private readonly record struct ChargeSprite(Sprite Sprite, Vector2 ChargeOffset, float ChargeRotation);
 
         /// <summary>
@@ -75,16 +75,16 @@ namespace Barotrauma.Items.Components
                 {
                     resetActiveUserTimer = ResetActiveUseAfter;
                     resetUserTimer = ResetUserAfter;
-                    hasBeenActivelyUsed = true;
+                    hasBeenActivelyUsed = true;   
                 }
             }
         }
-
+        
         private float resetUserTimer;
         private float resetActiveUserTimer;
         private const float ResetUserAfter = 10f;
         private const float ResetActiveUseAfter = 1f;
-
+        
         private bool hasBeenActivelyUsed;
         public bool IsBeingActivelyUsed => User != null && hasBeenActivelyUsed;
         public bool IsReloading => reload > 0.0f;
@@ -123,7 +123,7 @@ namespace Barotrauma.Items.Components
         private readonly bool isSlowTurret;
 
         private float barrelRotation;
-        public float BarrelRotation
+        public float BarrelRotation 
         {
             get => barrelRotation;
             private set
@@ -138,7 +138,7 @@ namespace Barotrauma.Items.Components
         public float FixedFiringRotation => item.RotationRad - MathHelper.PiOver2;
 
         public float FiringRotation => useFixedFiringPos ? FixedFiringRotation : BarrelRotation;
-
+        
         private Vector2 transformedFixedFiringPos;
         private Vector2 fixedFiringPos;
 
@@ -167,8 +167,8 @@ namespace Barotrauma.Items.Components
 
         [Serialize(false, IsPropertySaveable.No, description: "Can the turret be fired without projectiles (causing it just to execute the OnUse effects and the firing animation without actually firing anything).")]
         public bool LaunchWithoutProjectile { get; set; }
-
-        [Serialize(true, IsPropertySaveable.No, description:
+        
+        [Serialize(true, IsPropertySaveable.No, description: 
             "If set to false, the turret will not launch if the RequiredItems defined in the linked loaders aren't present." +
             " Can be used in conjunction with LaunchWithoutProjectile to create turrets that don't launch any actual projectiles (but e.g. use a RepairTool to fire some kind of a continuous beam)," +
             " but still require there to be ammo in a linked loader.")]
@@ -237,7 +237,7 @@ namespace Barotrauma.Items.Components
         /// </summary>
         public bool AIMaxActiveProjectilesReached => MaxActiveProjectilesReached || (AIMaxActiveProjectiles >= 0 && activeProjectiles.Count >= AIMaxActiveProjectiles);
 
-        public override float OffsetOnSelectedMultiplier =>
+        public override float OffsetOnSelectedMultiplier => 
             (GetLoadedProjectiles().FirstOrDefault() ?? lastProjectile)?.Item.OffsetOnSelectedMultiplier ?? 1.0f;
 
         #region Editable properties
@@ -246,7 +246,7 @@ namespace Barotrauma.Items.Components
          Editable(0.0f, 1000.0f, decimals: 3)]
         public float Reload { get; set; }
 
-        [Serialize(0.0f, IsPropertySaveable.No, description:
+        [Serialize(0.0f, IsPropertySaveable.No, description: 
             "Reload time that triggers when the turret runs out of power." +
             " Can be used to e.g. put continuously firing turrets on a cooldown ones the power runs out, to prevent them from \"stuttering\" as the supercapacitors charge while the turret is firing.")]
         public float ReloadWhenOutOfPower { get; set; }
@@ -263,7 +263,7 @@ namespace Barotrauma.Items.Components
          Editable(0.0f, 10f, DecimalCount = 2, ValueStep = 0.1f)]
         public float RetractionDurationMultiplier { get; set; }
 
-        [Serialize(0.1f, IsPropertySaveable.No, description: "How quickly the recoil moves the barrel after launching."),
+        [Serialize(0.1f, IsPropertySaveable.No, description: "How quickly the recoil moves the barrel after launching."), 
          Editable(0f, 10f, DecimalCount = 2, ValueStep = 0.1f)]
         public float RecoilTime { get; set; }
 
@@ -299,7 +299,7 @@ namespace Barotrauma.Items.Components
                 
                 maxRotation = newMaxRotation;
                 minRotation = newMinRotation;
-
+                
                 BarrelRotation = (minRotation + maxRotation) / 2;
 #if CLIENT
                 if (lightComponents != null)
@@ -407,21 +407,21 @@ namespace Barotrauma.Items.Components
             FriendlyNPC,
             NoneTeam
         }
-
+        
         [Serialize("0,0", IsPropertySaveable.No, description: "The position of the barrel relative to the upper left corner of the base sprite (in pixels)."), Editable(ValueStep = 1, DecimalCount = 0)]
         public Vector2 BarrelPos
         {
-            get
-            {
-                return barrelPos;
+            get 
+            { 
+                return barrelPos; 
             }
             set
-            {
+            { 
                 barrelPos = value;
                 UpdateTransformedBarrelPos();
             }
         }
-
+        
 
         [Serialize(0f, IsPropertySaveable.No, description: "The time required for a charge-type turret to charge up before able to fire."), Editable(ValueStep = 1, DecimalCount = 1)]
         public float MaxChargeTime { get; private set; }
@@ -438,7 +438,7 @@ namespace Barotrauma.Items.Components
         private bool flipFiringOffset;
         [Serialize(false, IsPropertySaveable.No, description: "If enabled, the firing offset will alternate from left to right (i.e. flipping the x-component of the offset each shot.)"), Editable]
         public bool AlternatingFiringOffset { get; set; }
-
+        
         [Serialize(0.0f, IsPropertySaveable.No, description: "The impulse applied to the physics body of the projectile (the higher the impulse, the faster the projectiles are launched)."), Editable]
         public float LaunchImpulse { get; set; }
 
@@ -491,7 +491,7 @@ namespace Barotrauma.Items.Components
             item.RequireAimToUse = false;
             isSlowTurret = item.HasTag("slowturret".ToIdentifier());
             InitProjSpecific(element);
-
+            
             void TryLoadAsChargeSprite(Sprite s, ContentXElement e)
             {
                 if (IsChargeSprite(e))
@@ -499,9 +499,9 @@ namespace Barotrauma.Items.Components
                     LoadAsChargeSprite(s, e);
                 }
             }
-
+            
             static bool IsChargeSprite(ContentXElement e) => e.GetAttribute(nameof(ChargeSprite.ChargeOffset)) != null || e.GetAttribute("chargetarget") != null || e.GetAttribute(nameof(ChargeSprite.ChargeRotation)) != null;
-
+            
             void LoadAsChargeSprite(Sprite s, ContentXElement e)
             {
                 Vector2 offset = e.GetAttributeVector2(nameof(ChargeSprite.ChargeOffset), Vector2.Zero);
@@ -907,10 +907,10 @@ namespace Barotrauma.Items.Components
                     {
                         ItemContainer projectileContainer = containerItem.GetComponent<ItemContainer>();
                         if (projectileContainer != null)
-                        {
+                        {                            
                             if (linkedLoadersMissingRequiredItems)
-                            {
-                                linkedLoadersMissingRequiredItems = !projectileContainer.HasRequiredContainedItems(user: null, addMessage: false);
+                            { 
+                                linkedLoadersMissingRequiredItems = !projectileContainer.HasRequiredContainedItems(user: null, addMessage: false);                        
                             }
                             containerItem.Use(deltaTime, user: null, userForOnUsedEvent: User);
                             projectiles = GetLoadedProjectiles();
@@ -1527,7 +1527,7 @@ namespace Barotrauma.Items.Components
                 //check if the turret itself acts as a loader
                 if (item.HasTag(Tags.TurretAmmoSource) && item.IsInteractable(character))
                 {
-                    if (character.AIController is HumanAIController aiController && !aiController.IgnoredItems.Contains(item))
+                    if (character.AIController is HumanAIController aiController && !aiController.IgnoredItems.Contains(item)) 
                     {
                         container = item.GetComponent<ItemContainer>();
                         if (container != null) { containerItem = item; }
@@ -1649,7 +1649,7 @@ namespace Barotrauma.Items.Components
                             if (enemy.Submarine.Info.IsOutpost && !ShouldAttackOutpost(enemy.Submarine)) { continue; }
                             if (!IsAllowedToShootAtSub(enemy.Submarine, enemy))
                             {
-                                continue;
+                                continue;                                
                             }
                         }
                     }
@@ -1730,7 +1730,7 @@ namespace Barotrauma.Items.Components
                     //we also swap these when sampling the y position so both the x and y don't end up with the same noise value
                     float samplingSpeed1 = 0.01f, samplingSpeed2 = 0.005f;
                     Vector2 aimNoise =
-                        new Vector2(
+                        new Vector2(     
                             PerlinNoise.GetPerlin((float)Timing.TotalTimeUnpaused * samplingSpeed1, (float)Timing.TotalTimeUnpaused * samplingSpeed2),
                             PerlinNoise.GetPerlin((float)Timing.TotalTimeUnpaused * samplingSpeed2, (float)Timing.TotalTimeUnpaused * samplingSpeed1));
                     //convert from 0 - 1 range to -0.5 - 0.5
@@ -1992,7 +1992,7 @@ namespace Barotrauma.Items.Components
         {
             return 0;
         }
-
+        
         private bool IsFriendlyTeam(CharacterTeamType otherTeam)
         {
             if (User != null)
@@ -2154,7 +2154,7 @@ namespace Barotrauma.Items.Components
                         //target is operating that sub
                         humanAi.ShipCommandManager is { } shipCommandManager &&
                         shipCommandManager.CommandedSubmarine == targetCharacter.Submarine;
-                    bool isInFriendlyOutpost =
+                    bool isInFriendlyOutpost = 
                         targetCharacter.Submarine is { Info.IsOutpost: true } &&
                         GameMain.GameSession?.Campaign is { } campaign && !campaign.IsFactionHostile(targetCharacter.Submarine.Faction);
                     return isHostileUsingFriendlySub && !isInFriendlyOutpost;
@@ -2164,7 +2164,7 @@ namespace Barotrauma.Items.Components
             {
                 //non-friendly sub, ok to shoot at
                 return true;
-            }
+            }            
         }
 
         private Body CheckLineOfSight(Vector2 start, Vector2 end)
@@ -2174,10 +2174,10 @@ namespace Barotrauma.Items.Components
                customPredicate: (Fixture f) =>
                {
                    //some collider belonging to the turret itself -> ignore
-                   if (f.Body.UserData == item || (f.Body.UserData is ItemComponent ic && ic.Item == item) || f.UserData == item) { return false; }
+                   if (f.Body.UserData  == item || (f.Body.UserData is ItemComponent ic && ic.Item == item) || f.UserData == item) { return false; }
                    //on turrets and other static installations part of the sub,
                    //the userdata of the fixture is the item and the userdata of the body is the submarine
-                   if ((f.UserData as Item ?? f.Body.UserData as Item) is Item otherItem)
+                   if ((f.UserData as Item ?? f.Body.UserData as Item) is Item otherItem) 
                    {
                        if (otherItem.GetComponent<Turret>() != null) { return false; }
                        //ignore projectiles fired by this turret - we don't want line of sight to be blocked by our own projectiles when firing some weapon with a high rate of fire
@@ -2201,7 +2201,7 @@ namespace Barotrauma.Items.Components
             }
             return new Vector2(item.WorldRect.X + transformedBarrelPos.X + transformedFiringOffset.X, item.WorldRect.Y - transformedBarrelPos.Y + transformedFiringOffset.Y);
         }
-
+        
         public Vector2 GetFixedFiringPosition()
         {
             return new Vector2(item.WorldRect.X + transformedFixedFiringPos.X, item.WorldRect.Y - transformedFixedFiringPos.Y);
@@ -2211,7 +2211,7 @@ namespace Barotrauma.Items.Components
         /// Returns the firing position (where the projectiles spawn, usually the end of the barrel) in world coordinates.
         /// </summary>
         public Vector2 GetFiringPosition() => useFixedFiringPos ? GetFixedFiringPosition() : GetBarrelFiringPosition();
-
+        
         private float CalculateChargeRotation(float targetRot, float chargeRatio)
         {
             float rotation = FiringRotation + MathHelper.PiOver2;
@@ -2221,7 +2221,7 @@ namespace Barotrauma.Items.Components
             }
             return rotation;
         }
-
+        
         private Vector2 CalculateChargePositionOffset(Vector2 offset, float rotation, float chargeRatio) => MathUtils.RotatePoint(new Vector2(offset.X * chargeRatio, offset.Y * chargeRatio) * item.Scale, rotation);
 
         private bool IsWithinAimingRadius(float angle)
@@ -2325,7 +2325,7 @@ namespace Barotrauma.Items.Components
             foreach (Item projectileContainer in GetLinkedLoaders())
             {
                 CheckProjectileContainer(projectileContainer, projectiles, out bool stopSearching);
-                if (projectiles.Any() || stopSearching) { return projectiles; }
+                if (projectiles.Any() || stopSearching) { return projectiles; }                
             }
             return projectiles;
         }

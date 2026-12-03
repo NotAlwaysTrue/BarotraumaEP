@@ -111,6 +111,7 @@ namespace Barotrauma
             {
                 if (value == disabledByEvent) { return; }
                 disabledByEvent = value;
+                if (IsRemotePlayer) { playerPositionsDirty = true; }
                 if (disabledByEvent)
                 {
                     Enabled = false;
@@ -120,7 +121,7 @@ namespace Barotrauma
                 else
                 {
                     if (!CharacterList.Contains(this)) { CharacterList.Add(this); }
-                    if (AiTarget != null && !AITarget.List.Contains(AiTarget)) { AITarget.List.Add(AiTarget); }
+                    if (AiTarget != null && !AITarget.List.Contains(AiTarget)) { AiTarget.AddToList(); }
                 }
                 if (Inventory != null)
                 {
@@ -163,7 +164,6 @@ namespace Barotrauma
         /// <summary>
         /// Is the character controlled by another human player (should always be false in single player)
         /// </summary>
-#if SERVER
         public bool IsRemotePlayer
         {
             get => isRemotePlayer;
@@ -172,15 +172,17 @@ namespace Barotrauma
                 if (value == isRemotePlayer) { return; }
                 isRemotePlayer = value;
                 // A plugin or a character update can transfer control during this pass.
-                useRemotePlayerList = false;
+                playerPositionsDirty = true;
             }
         }
         private bool isRemotePlayer;
-        private static readonly List<Character> remotePlayers = new();
-        private static bool useRemotePlayerList;
-#else
-        public bool IsRemotePlayer { get; set; }
-#endif
+
+        [ThreadStatic] private static PlayerPositionIndex playerPositions;
+        [ThreadStatic] private static bool inCharacterUpdate;
+        [ThreadStatic] private static bool usePositionSnapshot;
+        [ThreadStatic] private static bool playerPositionsDirty;
+
+        internal static void InvalidatePlayerPositions() => playerPositionsDirty = true;
 
         public bool IsLocalPlayer => Controlled == this;
         
@@ -189,7 +191,7 @@ namespace Barotrauma
         /// <summary>
         /// Is the character player or does it have an active ship command manager (an AI controlled sub)? Bots in the player team are not treated as commanders.
         /// </summary>
-        public bool IsCommanding => IsPlayer ||
+        public bool IsCommanding => IsPlayer || 
             ((AIController as HumanAIController)?.ShipCommandManager is { } shipCommandManager && shipCommandManager.Enabled && shipCommandManager.Commander == this);
         
         /// <summary>
@@ -464,7 +466,7 @@ namespace Barotrauma
         /// <summary>
         /// Can be used by events to check whether a character is hostile (for whatever reason, e.g. low rep or the player attacking their sub)
         /// </summary>
-        public bool IsHostileToPlayerTeam =>
+        public bool IsHostileToPlayerTeam => 
             !IsOnFriendlyTeam(CharacterTeamType.Team1) || (AIController is HumanAIController humanAI && humanAI.IsTeamHostile(CharacterTeamType.Team1));
 
         /// <summary>
@@ -550,8 +552,8 @@ namespace Barotrauma
         private double itemSelectedTime;
 
         private float invisibleTimer;
-        public float InvisibleTimer
-        {
+        public float InvisibleTimer 
+        { 
             get { return invisibleTimer; }
             set
             {
@@ -868,11 +870,11 @@ namespace Barotrauma
         public bool HasBothHands => AnimController.GetLimb(LimbType.LeftHand) != null && AnimController.GetLimb(LimbType.RightHand) != null;
 
         /// <summary>
-        /// Does the character normally have both a left and a right hand?
+        /// Does the character normally have both a left and a right hand? 
         /// They may currently be severed - if you want to check whether the character currently has functional hands, use <see cref="HasBothHands"/>.
         /// </summary>
-        public bool HasHandsOriginally =>
-            AnimController.GetLimb(LimbType.LeftHand, excludeSevered: false) != null &&
+        public bool HasHandsOriginally => 
+            AnimController.GetLimb(LimbType.LeftHand, excludeSevered: false) != null && 
             AnimController.GetLimb(LimbType.RightHand, excludeSevered: false) != null;
 
         /// <summary>
@@ -1307,7 +1309,7 @@ namespace Barotrauma
         }
 
         /// <summary>
-        /// Temporarily stops the character AI from automatically doing targeting, useful if you want to manually control what the character should target.
+        /// Temporarily stops the character AI from automatically doing targeting, useful if you want to manually control what the character should target. 
         /// Only works for characters with an EnemyAIController.
         /// </summary>
         public float ForceDisableTargetingTimer
@@ -1896,6 +1898,7 @@ namespace Barotrauma
             DisableCreatureSaving = prefab.ConfigElement.GetAttributeBool(nameof(DisableCreatureSaving), false);
 
             CharacterList.Add(this);
+            if (IsRemotePlayer) { playerPositionsDirty = true; }
 
             Enabled = GameMain.NetworkMember == null;
 
@@ -2695,16 +2698,15 @@ namespace Barotrauma
                     {
                         if (attackTarget is Character targetCharacter)
                         {
-                            dist = ConvertUnits.ToDisplayUnits(Vector2.Distance(Submarine.LastPickedPosition, attackLimb.SimPosition));
+                            Vector2 attackPosition = attackLimb.SimPosition;
+                            float nearestSquared = Vector2.DistanceSquared(Submarine.LastPickedPosition, attackPosition);
                             foreach (Limb limb in targetCharacter.AnimController.Limbs)
                             {
                                 if (limb.IsSevered || limb.Removed) { continue; }
-                                float tempDist = ConvertUnits.ToDisplayUnits(Vector2.Distance(limb.SimPosition, attackLimb.SimPosition));
-                                if (tempDist < dist)
-                                {
-                                    dist = tempDist;
-                                }
+                                float distanceSquared = Vector2.DistanceSquared(limb.SimPosition, attackPosition);
+                                if (distanceSquared < nearestSquared) { nearestSquared = distanceSquared; }
                             }
+                            dist = ConvertUnits.ToDisplayUnits(MathF.Sqrt(nearestSquared));
                         }
                         attackLimb.UpdateAttack(deltaTime, attackPos, attackTarget, out AttackResult attackResult, dist);
                         if (!attackLimb.attack.IsRunning)
@@ -3012,12 +3014,12 @@ namespace Barotrauma
             return true;
         }
         
-        public bool CanBeHealedBy(Character character, bool checkFriendlyTeam = true) =>
+        public bool CanBeHealedBy(Character character, bool checkFriendlyTeam = true) => 
             !character.IsClimbing && character.CanInteract && !character.HasLostAllHands &&
-            UseHealthWindow && !DisableHealthWindow &&
-            (!checkFriendlyTeam || IsFriendly(character) || CanBeDraggedBy(character)) &&
+            UseHealthWindow && !DisableHealthWindow && 
+            (!checkFriendlyTeam || IsFriendly(character) || CanBeDraggedBy(character)) && 
             character.CanInteractWith(this, 160f, false);
-
+        
         /// <summary>
         /// Can the character be dragged, as in forcibly pulled around by another character? Note that this is not the same as grabbing them to heal or inspect them for stolen items.
         /// </summary>
@@ -3084,7 +3086,7 @@ namespace Barotrauma
         /// <param name="itemsToSearch">The list to go through, defaults to <see cref="Item.ItemList"/>. Use a narrower cached list (e.g. <see cref="Item.ContainerItems"/>) when possible, as the search only goes through a limited number of items per frame.</param>
         /// <param name="searchSubmarine">The sub to search items in (including its connected subs related to it). Defaults to the sub the character is on.</param>
         public bool FindItem(ref int itemIndex, out Item targetItem, IEnumerable<Identifier> identifiers = null, bool ignoreBroken = true, 
-            IEnumerable<Item> ignoredItems = null, IEnumerable<Identifier> ignoredContainerIdentifiers = null,
+            IEnumerable<Item> ignoredItems = null, IEnumerable<Identifier> ignoredContainerIdentifiers = null, 
             Func<Item, bool> customPredicate = null, Func<Item, float> customPriorityFunction = null, float maxItemDistance = 10000, ISpatialEntity positionalReference = null,
             IReadOnlyList<Item> itemsToSearch = null, Submarine searchSubmarine = null)
         {
@@ -3259,7 +3261,7 @@ namespace Barotrauma
 
             Vector2 characterDirection = Vector2.Transform(
                 AnimController.RagdollParams.IsSpritesheetOrientationHorizontal ? -Vector2.UnitX : Vector2.UnitY, Matrix.CreateRotationZ(AnimController.Collider.Rotation));
-
+           
             Vector2 upperBodyPosition = Position + (characterDirection * 20.0f);
             Vector2 lowerBodyPosition = Position - (characterDirection * 60.0f);
 
@@ -3362,7 +3364,7 @@ namespace Barotrauma
 
                 var otherItem = body.UserData as Item ?? (body.UserData as ItemComponent)?.Item;
 
-                if (otherItem == item ||
+                if (otherItem == item || 
                     (body.UserData as ItemComponent)?.Item == item ||
                     Submarine.LastPickedFixture?.UserData as Item == item)
                 {
@@ -3711,24 +3713,21 @@ namespace Barotrauma
 
         public static void UpdateAll(float deltaTime, Camera cam)
         {
-#if SERVER
             try
             {
-                foreach (Character character in CharacterList)
-                {
-                    if (character.IsRemotePlayer) { remotePlayers.Add(character); }
-                }
-                useRemotePlayerList = true;
+                inCharacterUpdate = true;
+                playerPositionsDirty = true;
+                // Native distance culling precedes character actions. Plugin callbacks can
+                // change observers even from inside a property getter or an Enabled setter.
+                usePositionSnapshot = !Plugins.PluginLoader.LoadedPlugins.Any();
                 UpdateCharacters(deltaTime, cam);
             }
             finally
             {
-                useRemotePlayerList = false;
-                remotePlayers.Clear();
+                inCharacterUpdate = false;
+                usePositionSnapshot = false;
+                playerPositions?.Clear();
             }
-#else
-            UpdateCharacters(deltaTime, cam);
-#endif
         }
 
         private static void UpdateCharacters(float deltaTime, Camera cam)
@@ -3794,6 +3793,10 @@ namespace Barotrauma
                 }
             }
 
+            // Character.Update may move a different player, switch their periscope, or
+            // kill them and thereby change SpectatePos before the next distance query.
+            if (usePositionSnapshot) { playerPositionsDirty = true; }
+            usePositionSnapshot = false;
             foreach (Character character in CharacterList)
             {
                 Debug.Assert(character is { Removed: false });
@@ -4221,39 +4224,28 @@ namespace Barotrauma
         /// </summary>
         protected float GetDistanceSqrToClosestPlayer()
         {
-            float distSqr = float.MaxValue;
-#if SERVER
-            var candidates = useRemotePlayerList ? remotePlayers : CharacterList;
-#else
-            var candidates = CharacterList;
+            var position = WorldPosition;
+            float best = float.MaxValue;
+#if CLIENT
+            if (this == Controlled) { return 0; }
+            best = Vector2.DistanceSquared(GameMain.GameScreen.Cam.Position, position);
+            if (controlled != null) { best = Math.Min(best, Vector2.DistanceSquared(controlled.WorldPosition, position)); }
 #endif
-            foreach (Character otherCharacter in candidates)
+            if (inCharacterUpdate)
             {
-                if (otherCharacter == this || !otherCharacter.IsRemotePlayer) { continue; }
-                distSqr = Math.Min(distSqr, Vector2.DistanceSquared(otherCharacter.WorldPosition, WorldPosition));
-                if (otherCharacter.ViewTarget != null)
+                if (playerPositionsDirty)
                 {
-                    distSqr = Math.Min(distSqr, Vector2.DistanceSquared(otherCharacter.ViewTarget.WorldPosition, WorldPosition));
+                    playerPositions ??= new PlayerPositionIndex();
+                    playerPositions.Capture(usePositionSnapshot);
+                    playerPositionsDirty = false;
                 }
+                return usePositionSnapshot
+                    ? playerPositions.NearestSquared(position, this, best)
+                    : playerPositions.LiveNearestSquared(position, this, best);
             }
-#if SERVER
-            for (int i = 0; i < GameMain.Server.ConnectedClients.Count; i++)
-            {
-                var spectatePos = GameMain.Server.ConnectedClients[i].SpectatePos;
-                if (spectatePos != null)
-                {
-                    distSqr = Math.Min(distSqr, Vector2.DistanceSquared(spectatePos.Value, WorldPosition));
-                }
-            }
-#else
-            if (this == Controlled) { return 0.0f; }
-            if (controlled != null)
-            {
-                distSqr = Math.Min(distSqr, Vector2.DistanceSquared(Controlled.WorldPosition, WorldPosition));
-            }
-            distSqr = Math.Min(distSqr, Vector2.DistanceSquared(GameMain.GameScreen.Cam.Position, WorldPosition));
-#endif
-            return distSqr;
+
+            // A standalone update or plugin query has no shared update snapshot.
+            return PlayerPositionIndex.UnbatchedNearestSquared(position, this, best);
         }
 
         public float GetDistanceToClosestLimb(Vector2 simPos)
@@ -5387,8 +5379,8 @@ namespace Barotrauma
             {
                 foreach (StatusEffect statusEffect in statusEffectList)
                 {
-                    bool targetsNearbyEntities =
-                        statusEffect.HasTargetType(StatusEffect.TargetType.NearbyItems) ||
+                    bool targetsNearbyEntities = 
+                        statusEffect.HasTargetType(StatusEffect.TargetType.NearbyItems) || 
                         statusEffect.HasTargetType(StatusEffect.TargetType.NearbyCharacters);
                     if (statusEffect.Type == ActionType.OnDamaged)
                     {
@@ -5666,6 +5658,9 @@ namespace Barotrauma
             //it's important that we set isDead before executing the status effects,
             //otherwise a statuseffect might kill the character "again" and trigger a loop that crashes the game
             isDead = true;
+#if SERVER
+            InvalidatePlayerPositions();
+#endif
             ApplyStatusEffects(ActionType.OnDeath, 1.0f);
 
 #if CLIENT
@@ -5677,7 +5672,7 @@ namespace Barotrauma
             {
                 characterInfo.PermanentlyDead = true;
             }
-
+            
             GameMain.GameSession?.RefreshAnyOpenPlayerInfo();
 #endif
 
@@ -5799,6 +5794,9 @@ namespace Barotrauma
             }
             Oxygen = 100.0f;
             isDead = false;
+#if SERVER
+            InvalidatePlayerPositions();
+#endif
 
             if (info != null)
             {
@@ -5879,6 +5877,7 @@ namespace Barotrauma
 #endif
 
             CharacterList.Remove(this);
+            if (IsRemotePlayer) { playerPositionsDirty = true; }
 
             foreach (var attachedProjectile in AttachedProjectiles.ToList())
             {
@@ -6104,7 +6103,7 @@ namespace Barotrauma
             }
 
             foreach ((Item newItem, ContentXElement itemElement) in items)
-            {
+            { 
                 if (createNetworkEvent)
                 {
                     //set parentinventory at this point to correctly store it in EntitySpawner
@@ -6892,7 +6891,7 @@ namespace Barotrauma
             {
                 return true;
             }
-
+            
             // For FriendlyNPCs, allow if both they and the target are in a friendly outpost (assuming there can only ever be one outpost loaded...)
             if (TeamID == CharacterTeamType.FriendlyNPC
                 && sub.Info.IsOutpost
@@ -6900,7 +6899,7 @@ namespace Barotrauma
             {
                 return true;
             }
-
+            
             return false;
         }
 
@@ -6912,10 +6911,10 @@ namespace Barotrauma
 
         public bool IsSameSpeciesOrGroup(Character other) => IsSameSpeciesOrGroup(this, other);
 
-        public static bool IsSameSpeciesOrGroup(Character me, Character other) =>
-            other.SpeciesName == me.SpeciesName ||
-            CharacterParams.CompareGroup(me.Group, other.Group) ||
-            CharacterParams.CompareGroup(me.Group, other.ForceFriendlyWithGroup) ||
+        public static bool IsSameSpeciesOrGroup(Character me, Character other) => 
+            other.SpeciesName == me.SpeciesName || 
+            CharacterParams.CompareGroup(me.Group, other.Group) || 
+            CharacterParams.CompareGroup(me.Group, other.ForceFriendlyWithGroup) || 
             CharacterParams.CompareGroup(me.ForceFriendlyWithGroup, other.ForceFriendlyWithGroup);
         
         public bool MatchesSpeciesNameOrGroup(Identifier speciesNameOrGroup) => Prefab.MatchesSpeciesNameOrGroup(speciesNameOrGroup);

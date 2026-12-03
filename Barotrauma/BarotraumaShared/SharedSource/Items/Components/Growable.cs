@@ -75,7 +75,7 @@ namespace Barotrauma.Items.Components
                     case "statuseffect":
                     {
                         StatusEffect effect = StatusEffect.Load(subElement, Prefab?.Name.Value);
-                            if (effect.Type != ActionType.OnProduceSpawned)
+                        if (effect.Type != ActionType.OnProduceSpawned)
                         {
                             DebugConsole.ThrowError("Only OnProduceSpawned type can be used in <ProducedItem>.", 
                                 contentPackage: element.ContentPackage);
@@ -380,7 +380,7 @@ namespace Barotrauma.Items.Components
         public bool IsSideBlocked(TileSide side) => BlockedSides.HasFlag(side) || Sides.HasFlag(side);
 
         public static Rectangle CreatePlantRect(Vector2 pos) => CreatePlantRect(pos, null);
-
+        
         public static Rectangle CreatePlantRect(Vector2 pos, Growable? growable)
         {
             int tileSize = growable?.VineTileSize ?? Size;
@@ -419,7 +419,7 @@ namespace Barotrauma.Items.Components
     {
         // used for debugging where a vine failed to grow
         public readonly HashSet<Rectangle> FailedRectangles = new HashSet<Rectangle>();
-
+        
         /// <summary>
         /// Name of the plant that grows from this item, used in UIs and NPC dialog.
         /// </summary>
@@ -435,7 +435,7 @@ namespace Barotrauma.Items.Components
                 return Planter.DebugGrowthMultiplier is float debugMultiplier ? GrowthInterval / debugMultiplier : GrowthInterval;
             }
         }
-
+        
         [Serialize(10f, IsPropertySaveable.Yes, "Interval in seconds for how often the plant checks if it should produce something.")]
         public float ProductInterval { get; set; }
 
@@ -466,25 +466,25 @@ namespace Barotrauma.Items.Components
 
         [Serialize(12f, IsPropertySaveable.Yes, "How much each vine adds to the plant's maximum health, on top of the base health.")]
         public float HealthPerVine { get; set; }
-
+        
         [Serialize(0.25f, IsPropertySaveable.Yes, "How much health the plant recovers per second when no issues are present.")]
         public float OptimalHealthRecovery { get; set; }
-
+        
         [Serialize(-0.35f, IsPropertySaveable.Yes, "What kind of effect salinity has on the plant. Negative number means damage.")]
         public float SalinityEffect { get; set; }
-
+        
         [Serialize(0.005f, IsPropertySaveable.Yes, "How much salt is absorbed (consumed, evaporated or otherwise vanished) per second.")]
         public float SaltAbsorption { get; set; }
-
+        
         [Serialize(0.2f, IsPropertySaveable.Yes, "Relative water level (0-1) below which plants take dryness damage.")]
         public float TooDryThreshold { get; set; }
-
+    
         [Serialize(0.05f, IsPropertySaveable.Yes, "Damage per second plants take when too dry.")]
         public float DrynessDamage { get; set; }
-
+    
         [Serialize(1.0f, IsPropertySaveable.Yes, "Relative water level (0-1) above which plants take overwater damage.")]
         public float OverwaterThreshold { get; set; }
-
+    
         [Serialize(0.05f, IsPropertySaveable.Yes, "Damage per second plants take when overwatered.")]
         public float OverwaterDamage { get; set; }
 
@@ -493,25 +493,25 @@ namespace Barotrauma.Items.Components
 
         [Serialize(0.1f, IsPropertySaveable.Yes, "Relative fertilizer level (0-1) below which plants take damage for being underfertilized.")]
         public float UnderfertilizedThreshold { get; set; }
-
+    
         [Serialize(0.05f, IsPropertySaveable.Yes, "Damage per second plants take when underfertilized.")]
         public float UnderfertilizedDamage { get; set; }
-
+    
         [Serialize(1.0f, IsPropertySaveable.Yes, "Relative fertilizer level (0-1) above which plants take damage for being overfertilized.")]
         public float OverfertilizedThreshold { get; set; }
-
+    
         [Serialize(0.05f, IsPropertySaveable.Yes, "Damage per second plants take when overfertilized.")]
         public float OverfertilizedDamage { get; set; }
-
+        
         [Serialize(0.0008f, IsPropertySaveable.Yes, "How much fertilizer each vine of the plant consumes per second.")]
         public float FertilizerUsedPerVine { get; set; }
-
+        
         [Serialize(15f, IsPropertySaveable.Yes, "How much oxygen each vine of the plant provides to the hull per second.")]
         public float OxygenPerVine { get; set; }
-
+        
         [Serialize(1, IsPropertySaveable.Yes, "Minimum planter slot size required by this plant. Works in integer increments, 1 equating to the slot of the small planter.")]
         public int MinimumPlanterSize { get; set; }
-
+        
         [Serialize(0.01f, IsPropertySaveable.Yes, "Percentage chance of a seed item being produced per growth tick (determined by planter). 0.01 means 1% chance. Not used in vanilla plants.")]
         public float SeedSpawnChance { get; set; }
 
@@ -532,7 +532,7 @@ namespace Barotrauma.Items.Components
 
         [Serialize(0.5f, IsPropertySaveable.Yes, "Size of the leaf sprites.")]
         public float BaseLeafScale { get; set; }
-
+        
         [Serialize(0.5f, IsPropertySaveable.Yes, "Minimum size of the flower sprites.")]
         public float MinFlowerScale { get; set; }
         [Serialize(1.0f, IsPropertySaveable.Yes, "Maximum size of the flower sprites.")]
@@ -541,7 +541,7 @@ namespace Barotrauma.Items.Components
         public float MinLeafScale { get; set; }
         [Serialize(1.0f, IsPropertySaveable.Yes, "Maximum size of the leaf sprites.")]
         public float MaxLeafScale { get; set; }
-
+        
         [Serialize(0f, IsPropertySaveable.Yes, "Minimum rotation of the flower sprites in degrees.")]
         public float MinFlowerRotation { get; set; }
         [Serialize(360f, IsPropertySaveable.Yes, "Maximum rotation of the flower sprites in degrees.")]
@@ -592,19 +592,19 @@ namespace Barotrauma.Items.Components
 
         [Serialize("0.0, 1.0", IsPropertySaveable.Yes, "Modifier to the percentage of product and seed items produced before the plant is fully grown based on how many vines have been grown. 0 would mean no products or seeds are produced while 0.5 would mean half of the normal amount.")]
         public Vector2 LinearProductAndSeedMultiplierBeforeFullyGrown { get; set; }
-
+        
         [Serialize(0.3f, IsPropertySaveable.Yes, "Minimum percentage of vines required to spawn any products/seeds. At 0.3 it means 30% of the maximum vines are required before any chance of fruits to spawn.")]
         public float RequiredVinePercentageForProducts { get; set; }
 
         [Serialize("1,1,0.88,1", IsPropertySaveable.Yes, "Tint of a plant that is too dry.")]
         public Color TooDryColor { get; set; }
-
+        
         [Serialize("1,0.65,0,1", IsPropertySaveable.Yes, "Tint of a plant that has been watered too much.")]
         public Color OverwateredColor { get; set; }
-
+        
         [Serialize("0.56,0.93,0.56,1", IsPropertySaveable.Yes, "Tint of a plant that suffers from nutrient deficiency (= not enough fertilizer).")]
         public Color UnderfertilizedColor { get; set; }
-
+        
         [Serialize("0.55,0.27,0.07,1", IsPropertySaveable.Yes, "Tint of a plant that suffers from nutrient burn (= fertilized too much).")]
         public Color OverfertilizedColor { get; set; }
 
@@ -641,7 +641,7 @@ namespace Barotrauma.Items.Components
         public readonly List<ProducedItem> ProducedItems = new List<ProducedItem>();
         public readonly List<VineTile> Vines = new List<VineTile>();
         private readonly ProducedItem ProducedSeed;
-
+        
         private const int VineChunkSize = 32;
 
         public Growable(Item item, ContentXElement element) : base(item, element)
@@ -652,7 +652,7 @@ namespace Barotrauma.Items.Components
 
             if (TooDryThreshold > OverwaterThreshold)
             {
-                DebugConsole.AddWarning($"Error in {nameof(Growable)} ({item.Name}): {nameof(TooDryThreshold)} is larger than {nameof(OverwaterThreshold)}.",
+                DebugConsole.AddWarning($"Error in {nameof(Growable)} ({item.Name}): {nameof(TooDryThreshold)} is larger than {nameof(OverwaterThreshold)}.", 
                     contentPackage: item.ContentPackage);
             }
             if (UnderfertilizedThreshold > OverfertilizedThreshold)
@@ -692,12 +692,12 @@ namespace Barotrauma.Items.Components
         }
 
         private void LoadBackwardsCompatibilityValues(ContentXElement element)
-        {
+        {           
             // backwards compatibility (only applied if these are found from the save)
             float hardiness = element.GetAttributeFloat("hardiness", -1.0f);
             if (hardiness > 0.0f)
             {
-                //the old "hardiness" value was kind of backwards, it was used the same way as WaterUsedPerSecond, and used to just determine how much health the plant loses per second
+                //the old "hardiness" value was kind of backwards, it was used the same way as WaterUsedPerSecond, and used to just determine how much health the plant loses per second 
                 //(health used to basically represent how much water the plant has, and watering cans increased health)
                 OverwaterDamage = hardiness;
                 DrynessDamage = hardiness;
@@ -759,14 +759,14 @@ namespace Barotrauma.Items.Components
         public void OnGrowthTick(Planter planter, PlantSlot slot, float tickDuration)
         {
             if (Decayed) { return; }
-
+            
             // Deal with salinity
             if (planter.Salinity > 0)
             {
                 Health += CurrentSalinityEffect(planter) * tickDuration; // Effect on health might be positive or negative
                 planter.Salinity -= SaltAbsorption * tickDuration;
             }
-
+            
             // Negative health effects
             if (planter.NormalizedWaterLevel < TooDryThreshold)
             {
@@ -811,7 +811,7 @@ namespace Barotrauma.Items.Components
                 {
                     TickVineGrowth(planter, slot, tickDuration);
                 }
-
+                
 #if SERVER
                 if (serverUpdateTimer > ServerUpdateDelay)
                 {
@@ -857,11 +857,11 @@ namespace Barotrauma.Items.Components
             {
                 return;
             }
-
+            
             Color healthColor = Color.White;
             float healthAlpha = 1.0f - (Health / MaxHealth);
             Color statusColor = Color.White;
-
+            
             if (planter.NormalizedWaterLevel < TooDryThreshold)
             {
                 statusColor = TooDryColor;
@@ -870,7 +870,7 @@ namespace Barotrauma.Items.Components
             {
                 statusColor = OverwateredColor;
             }
-
+            
             if (planter.NormalizedFertilizerLevel < UnderfertilizedThreshold)
             {
                 statusColor = statusColor == Color.White ? UnderfertilizedColor : Color.Lerp(statusColor, UnderfertilizedColor, 0.5f);
@@ -879,10 +879,10 @@ namespace Barotrauma.Items.Components
             {
                 statusColor = statusColor == Color.White ? OverfertilizedColor : Color.Lerp(statusColor, OverfertilizedColor, 0.5f);
             }
-
+            
             // Combine status color with the opacity indicating health
             healthColor = Color.Lerp(Color.White, statusColor, healthAlpha);
-
+            
             foreach (VineTile vine in Vines)
             {
                 vine.HealthColor = healthColor;
@@ -1406,7 +1406,7 @@ namespace Barotrauma.Items.Components
                 }
             }
         }
-
+        
         public Planter? GetPlanter()
         {
             if (item.ParentInventory is ItemInventory itemInventory && itemInventory.Owner is Item parentItem)

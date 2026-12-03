@@ -1031,7 +1031,7 @@ namespace Barotrauma
         private int itemIndex;
 
         public bool FindSuitableContainer(Item containableItem, out Item suitableContainer) => FindSuitableContainer(Character, containableItem, IgnoredItems, ref itemIndex, out suitableContainer);
-
+        
         /// <summary>
         /// Returns false while running and true when done.
         /// </summary>
@@ -1082,7 +1082,7 @@ namespace Barotrauma
             }))
             {
                 if (targetContainer != null &&
-                    character.AIController is HumanAIController humanAI &&
+                    character.AIController is HumanAIController humanAI && 
                     humanAI.PathSteering.PathFinder.FindPath(character.SimPosition, Submarine.GetRelativeSimPosition(character, targetContainer), character.Submarine,
                         errorMsgStr: $"FindSuitableContainer ({character.DisplayName})",
                         nodeFilter: node => node.Waypoint.CurrentHull != null,
@@ -1184,9 +1184,9 @@ namespace Barotrauma
                                 // Immediately react to enemies when they are spotted. AIObjectiveFightIntruders and AIObjectiveFindSafety would make the bot react to the threats,
                                 // but the reaction is delayed (and doesn't necessarily target this enemy), and in many cases the reaction would come only when the enemy attacks and triggers AIObjectiveCombat.
                                 AddCombatObjective(
-                                    ShouldActOffensivelyAgainstTarget(target) ?
-                                    AIObjectiveCombat.CombatMode.Offensive :
-                                    AIObjectiveCombat.CombatMode.Defensive, target);
+                                    ShouldActOffensivelyAgainstTarget(target) ? 
+                                    AIObjectiveCombat.CombatMode.Offensive : 
+                                    AIObjectiveCombat.CombatMode.Defensive, target); 
                             }
                         }
                     }
@@ -1351,7 +1351,7 @@ namespace Barotrauma
             {
                 var draggedCharacter = otherCharacter.SelectedCharacter;
 
-                if (draggedCharacter == null ||
+                if (draggedCharacter == null || 
                     !draggedCharacter.IsDead ||
                     draggedCharacter.TeamID != Character.TeamID ||
                     // The dead character was the instigator (e.g. hostile NPC spawned by an event). Killing them was justified, no need to react
@@ -1835,8 +1835,8 @@ namespace Barotrauma
                 // switching between multiple attacking targets that are close together, resulting in the bot not attacking anyone
                 // (e.g. bunch of scurrywags in the same spot bitting the bot)
                 if (combatObjective.Enemy != null &&
-                    !combatObjective.Enemy.IsDead &&
-                    !combatObjective.Enemy.IsIncapacitated &&
+                    !combatObjective.Enemy.IsDead && 
+                    !combatObjective.Enemy.IsIncapacitated && 
                     !combatObjective.Enemy.Removed &&
                     Vector2.DistanceSquared(combatObjective.Enemy.WorldPosition, target.WorldPosition) < SimilarCombatTargetDistance * SimilarCombatTargetDistance)
                 {
@@ -2128,7 +2128,7 @@ namespace Barotrauma
                     if (otherHumanAI.ObjectiveManager.CurrentObjective is AIObjectiveIdle idleObjective)
                     {
                         idleObjective.FaceTargetAndWait(offender, 5.0f);
-                    }
+                    }                    
                     otherCharacter.Speak(TextManager.Get("dialogplantuprooted").Value, null, Rand.Range(0.5f, 1.0f), "plantuprooted".ToIdentifier(), 10.0f);
                     someoneSpoke = true;
                 }
@@ -2146,7 +2146,7 @@ namespace Barotrauma
                             return;
                         }
                     }
-                }
+                }                
             }
         }
 
@@ -2647,7 +2647,14 @@ namespace Barotrauma
                 if (visibleHulls != null)
                 {
                     // Take the visible hulls into account too, because otherwise multi-hull rooms on several floors (with platforms) will yield unexpected results.
-                    float relativeWaterVolume = visibleHulls.Sum(s => s.WaterVolume) / visibleHulls.Sum(s => s.Volume);
+                    // Accumulate in double and round each sum to float as Enumerable.Sum does.
+                    double water = 0, volume = 0;
+                    foreach (Hull visible in visibleHulls)
+                    {
+                        water += visible.WaterVolume;
+                        volume += visible.Volume;
+                    }
+                    float relativeWaterVolume = (float)water / (float)volume;
                     waterFactor = MathHelper.Lerp(1, HULL_SAFETY_THRESHOLD / 2 / 100, relativeWaterVolume);
                 }
                 else
@@ -2666,16 +2673,26 @@ namespace Barotrauma
             float fireFactor = 1;
             if (!ignoreFire)
             {
-                float fire = CalculateFire(hull) + hull.linkedTo.Sum(e => CalculateFire(e as Hull));
+                double linkedFire = 0;
+                float localFire = CalculateFire(hull);
+                foreach (var linked in hull.linkedTo)
+                {
+                    if (linked is Hull room) { linkedFire += CalculateFire(room); }
+                }
+                float fire = localFire + (float)linkedFire;
                 fireFactor = MathHelper.Lerp(1, 0, MathHelper.Clamp(fire, 0, 1));
                 
                 float CalculateFire(Hull h)
                 {
-                    if (h is not Hull) { return 0; }
-                    bool isInDamageRange = h.FireSources.Any(fs => fs.IsInDamageRange(character, fs.DamageRange));
-                    if (isInDamageRange) { return 1; }
-                    // Even the smallest fire reduces the safety by 50%
-                    return h.FireSources.Count * 0.5f + h.FireSources.Sum(fs => fs.DamageRange) / h.Size.X;
+                    double totalRange = 0;
+                    foreach (var source in h.FireSources)
+                    {
+                        float range = source.DamageRange;
+                        if (source.IsInDamageRange(character, range)) { return 1; }
+                        totalRange += range;
+                    }
+                    // Even the smallest fire reduces the safety by 50%.
+                    return h.FireSources.Count * 0.5f + (float)totalRange / h.Size.X;
                 }
             }
             float enemyFactor = 1;
@@ -2702,6 +2719,7 @@ namespace Barotrauma
                     if (IsActive(c) && !IsFriendly(character, c) && !c.IsHandcuffed)
                     {
                         enemyCount += countModifier;
+                        if (enemyCount * 0.9f >= 1.0f) { break; }
                     }
                 }
                 // The hull safety decreases 90% per enemy up to 100%,
@@ -2815,7 +2833,7 @@ namespace Barotrauma
             {
                 if (!me.IsSameSpeciesOrGroup(other)) { return false; }
             }
-
+            
             if (sameTeam) { return true; }
 
             if (me.AIController is HumanAIController humanAi)
@@ -2878,8 +2896,8 @@ namespace Barotrauma
         public void ClearHostileTeam(CharacterTeamType team) => hostileTeams.Remove(team);
 
         /// <summary>
-        /// Attempt to make the NPC consider another team hostile. Also triggers an event that notifies about this in the campaign mode.
-        /// Requires certain conditions to be met: e.g. characters in the player team or dwellers in
+        /// Attempt to make the NPC consider another team hostile. Also triggers an event that notifies about this in the campaign mode. 
+        /// Requires certain conditions to be met: e.g. characters in the player team or dwellers in 
         /// a player-owned outpost cannot consider the player team hostile.
         /// </summary>
         /// <param name="triggerPets">Should pets owned by this character become hostile to characters in the specified as well?</param>
@@ -2896,7 +2914,7 @@ namespace Barotrauma
             //don't consider the player team hostile if the outpost belongs to them
             //we don't want all the outpost dwellers to turn hostile if you let's say accidentally damage them or the outpost during an outpost combat mission
             if (team == CharacterTeamType.Team1 &&
-                Character.TeamID == CharacterTeamType.FriendlyNPC &&
+                Character.TeamID == CharacterTeamType.FriendlyNPC && 
                 Level.IsLoadedTeam1Outpost)
             {
                 return;
@@ -2906,8 +2924,8 @@ namespace Barotrauma
             {
                 foreach (var potentialPet in Character.CharacterList)
                 {
-                    if (potentialPet.IsPet &&
-                        potentialPet.AIController is EnemyAIController enemyAI &&
+                    if (potentialPet.IsPet && 
+                        potentialPet.AIController is EnemyAIController enemyAI && 
                         enemyAI.PetBehavior?.Owner == Character &&
                         enemyAI.AIParams.AttackWhenProvoked)
                     {

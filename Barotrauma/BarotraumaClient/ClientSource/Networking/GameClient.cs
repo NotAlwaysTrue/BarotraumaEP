@@ -2035,7 +2035,7 @@ namespace Barotrauma.Networking
             }
         }
 
-        public IEnumerable<CoroutineStatus> EndGame(string endMessage,
+        public IEnumerable<CoroutineStatus> EndGame(string endMessage, 
             CampaignMode.TransitionType transitionType = CampaignMode.TransitionType.None, TraitorManager.TraitorResults? traitorResults = null,
             int? forceWorldStepCount = null)
         {
@@ -2622,7 +2622,7 @@ namespace Barotrauma.Networking
                             message.BitPosition = 0;
                             if (ReadIngameWorldSegment(segment, message, sendingTime, entities)
                                 == SegmentTableReader<ServerNetSegment>.BreakSegmentReading.Yes) { break; }
-                        }
+        }
                     }
                     catch (Exception error) when (ThreadManager.IsClientSimulationThread)
                     {
@@ -3301,14 +3301,14 @@ namespace Barotrauma.Networking
             if (ThreadManager.IsClientSimulationThread)
             {
                 ThreadManager.Instance.TryPostToMainThread(AddToChat);
-            }
-            else
-            {
+                }
+                else
+                {
                 AddToChat();
             }
 
             void ShowSpeechBubble()
-            {
+                    {
                 if (message.SenderCharacter is { Removed: false, IsDead: false } sender)
                 {
                     sender.ShowSpeechBubble(message.Color, message.Text);
@@ -3319,9 +3319,9 @@ namespace Barotrauma.Networking
             void AddToChat()
             {
                 if (!ReferenceEquals(GameMain.Client, this)) { return; }
-                GameMain.NetLobbyScreen.NewChatMessage(message);
-                chatBox.AddMessage(message);
-            }
+            GameMain.NetLobbyScreen.NewChatMessage(message);
+            chatBox.AddMessage(message);
+        }
         }
 
         public override void KickPlayer(string kickedName, string reason)

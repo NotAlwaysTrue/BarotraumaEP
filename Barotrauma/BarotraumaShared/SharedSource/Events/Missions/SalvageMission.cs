@@ -597,7 +597,7 @@ namespace Barotrauma
                 }
             }
         }
-
+        
         private bool IsValidSubmarine(Submarine sub, Level.PositionType spawnPosType)
         {
             if (sub == null)
@@ -611,8 +611,8 @@ namespace Barotrauma
             return spawnPosType switch
             {
                 Level.PositionType.Ruin => sub.Info.IsRuin,
-                Level.PositionType.Wreck =>
-                    sub.Info.IsWreck &&
+                Level.PositionType.Wreck => 
+                    sub.Info.IsWreck && 
                         (wreckTags.None() || wreckTags.Any(sub.Info.GetExtraSubmarineInfo.MissionTags.Contains)),
                 Level.PositionType.BeaconStation => sub.Info.IsBeacon,
                 Level.PositionType.Outpost => sub.Info.IsOutpost,
@@ -674,7 +674,7 @@ namespace Barotrauma
                     case Target.RetrievalState.RetrievedToSub:
                         if (rootInventoryOwner is Character { TeamID: playerTeam } character)
                         {
-                            if (character.Submarine?.Info is { Type: SubmarineType.Player } &&
+                            if (character.Submarine?.Info is { Type: SubmarineType.Player } && 
                                 character.Submarine.TeamID == playerTeam)
                             {
                                 inPlayerSub = true;

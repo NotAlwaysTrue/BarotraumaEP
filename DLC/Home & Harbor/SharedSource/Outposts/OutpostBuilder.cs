@@ -112,7 +112,7 @@ internal static partial class OutpostBuilder
            ThisGap == null ? OutpostModuleInfo.GapPosition.None : OutpostGenerator.GetOpposingGapPosition(ThisGap.Position);
 
         /// <summary>
-        /// Refers to the gap in this module that should attach to the previous module. Index in the <see cref="ModulePrefab.Gaps">module prefab's list of gaps</see>.
+        /// Refers to the gap in this module that should attach to the previous module. Index in the <see cref="ModulePrefab.Gaps">module prefab's list of gaps</see>. 
         /// </summary>
         public readonly int ThisGapIndex;
 
@@ -124,7 +124,7 @@ internal static partial class OutpostBuilder
         private float hallwayLength;
 
         /// <summary>
-        /// Length of the hallway that connects this module to the previous one.
+        /// Length of the hallway that connects this module to the previous one. 
         /// Note that his can be negative: negative value means the hallway extends from the previous module to the left or down, depending on the direction of the module.
         /// </summary>
         public float HallwayLength
@@ -300,9 +300,9 @@ internal static partial class OutpostBuilder
         {
             return CantSpawnCatalogReason.MissingOutpostManagement;
         }
-        else if (character == null || character.Removed || character.IsDead)
-        {
-            return CantSpawnCatalogReason.NoCharacter;
+        else if (character == null || character.Removed || character.IsDead) 
+        { 
+            return CantSpawnCatalogReason.NoCharacter; 
         }
         else if (character.HeldItems.Any())
         {
@@ -313,7 +313,7 @@ internal static partial class OutpostBuilder
             }
 
             // Can't spawn catalog if there's no space in the inventory
-            if (!character.Inventory.IsSlotEmpty(InvSlotType.Any) &&
+            if (!character.Inventory.IsSlotEmpty(InvSlotType.Any) && 
                 // Unless the character already has the catalog, in that case we can just equip it
                 !character.Inventory.AllItems.Any(item => item.Prefab.Identifier == catalogPrefab.CatalogItemIdentifier))
             {
@@ -412,7 +412,7 @@ internal static partial class OutpostBuilder
         bool anyAdditions = !onlyEntrance && outpostData.GetPendingModulesInLatestSave().Any(p => p.IsReadyToBuild);
         newHallwaysCreated = false;
 
-        Submarine outpost = new Submarine(outpostInfo, loadEntities: (Submarine sub) =>
+        Submarine outpost = new Submarine(outpostInfo, loadEntities: (Submarine sub) => 
             LoadOutpostEntities(sub, outpostData, outpostModules, onlyEntrance));
         if (onlyEntrance)
         {
@@ -422,11 +422,11 @@ internal static partial class OutpostBuilder
             }
         }
 
-        OutpostGenerator.LinkOxygenGenerators(outpost.GetItems(alsoFromConnectedSubs: false), removeExistingLinks: true);
+        OutpostGenerator.LinkOxygenGenerators(outpost.GetItems(alsoFromConnectedSubs: false), removeExistingLinks: true);        
 
         //must lock the doors that now lead to nowhere if we removed modules or only generated the initial module
-        if (anyRemovals || anyAdditions || onlyEntrance || newHallwaysCreated)
-        {
+        if (anyRemovals || anyAdditions || onlyEntrance || newHallwaysCreated) 
+        { 
             OutpostGenerator.LockUnusedDoors(outpost.OutpostModules, removeUnusedGaps: true);
             OutpostGenerator.AlignLadders(outpost.OutpostModules);
         }
@@ -473,10 +473,10 @@ internal static partial class OutpostBuilder
     {
         if (GameMain.GameSession?.Campaign is not { } campaign) { return false; }
         if (!Level.IsLoadedOutpost ||
-            Level.Loaded?.StartLocation is not { } startLocation ||
-            PersistentOutpostData.GetPersistentOutpostData(startLocation) is not { IsPlayerOwned: true } outpostData)
-        {
-            return false;
+            Level.Loaded?.StartLocation is not { } startLocation || 
+            PersistentOutpostData.GetPersistentOutpostData(startLocation) is not { IsPlayerOwned: true } outpostData) 
+        { 
+            return false; 
         }
 
         float elapsedWorldSteps = CampaignMode.GetElapsedWorldSteps(GameMain.GameSession?.RoundDuration ?? 0, CampaignMode.TransitionType.None);
@@ -524,7 +524,7 @@ internal static partial class OutpostBuilder
 
     private static void OnRoundStarted(GameSession gameSession)
     {
-        if (gameSession?.StartLocation is not { } location ||
+        if (gameSession?.StartLocation is not { } location || 
             Level.Loaded?.StartOutpost is not { } outpost ||
             !Level.IsLoadedOutpost)
         {
@@ -630,7 +630,7 @@ internal static partial class OutpostBuilder
             item.CurrentHull.AddDecal("oilyspatter".ToIdentifier(),
                 item.WorldPosition + Rand.Vector(Rand.Range(0.0f, Math.Min(item.RectHeight, item.RectWidth) * 0.25f)),
                 scale: 1.0f,
-                isNetworkEvent: false);
+                isNetworkEvent: false);            
         }
 
         foreach (var hull in outpost.GetHulls(alsoFromConnectedSubs: true))
@@ -732,7 +732,7 @@ internal static partial class OutpostBuilder
             {
                 vent.Infest();
                 infestedVents++;
-            }
+            }         
         }
     }
 
@@ -800,9 +800,9 @@ internal static partial class OutpostBuilder
                     pendingModule.ModulePrefab.OutpostInfo,
                     previousModule,
                     thisGapPosition)
-                {
-                    Category = pendingModule.ModulePrefab.Category
-                };
+            {
+                Category = pendingModule.ModulePrefab.Category
+            };
 
             int idOffset = IdRemap.DetermineNewOffset();
             ushort remappedPreviousGapId = idRemap.GetOffsetId(pendingModule.GapId);
@@ -902,14 +902,14 @@ internal static partial class OutpostBuilder
 
 
     /// <summary>
-    /// How much modules attached directly to each other are allowed to overlap with each other (more specifically,
+    /// How much modules attached directly to each other are allowed to overlap with each other (more specifically, 
     /// how much the hulls of the first module can overlap with the bounds of the 2nd module or vice versa).
     /// Some amount of overlap is necessary, because aligning the modules' doors/hatches will always make them overlap somewhat.
     /// </summary>
     private const float OverlapToleranceBetweenAdjacentModules = 16.0f;
 
     /// <summary>
-    /// How much the hulls of outpost modules are allowed to overlap. Must be larger than 0 due to have the modules
+    /// How much the hulls of outpost modules are allowed to overlap. Must be larger than 0 due to have the modules 
     /// have been made: the hulls often extend inside floors/walls/ceilings, and placing the modules right against each other will cause some overlap between the hulls.
     /// </summary>
     private const float HullOverlapTolerance = 16.0f;
@@ -1011,7 +1011,7 @@ internal static partial class OutpostBuilder
                     //remove all wires connected to the item too
                     foreach (var connectionPanel in item.GetComponents<ConnectionPanel>())
                     {
-                        connectionPanel.GetAllWires().ToList().ForEach(wire => wire.Remove());
+                        connectionPanel.GetAllWires().ToList().ForEach(wire => wire.Remove());                        
                     }
                 }
             }
@@ -1281,7 +1281,7 @@ internal static partial class OutpostBuilder
     }
 
     /// <summary>
-    /// Does the player have all the required resources to purchase the module?
+    /// Does the player have all the required resources to purchase the module? 
     /// Note that this is an expensive method to call, because it requires checking the submarine for materials for building the module.
     /// </summary>
     public static bool HasRequiredResources(PurchasableOutpostModulePrefab module, Client? client = null)
@@ -1324,15 +1324,15 @@ internal static partial class OutpostBuilder
     {
         return Level.Loaded?.StartOutpost is Submarine outpost && CountModules(outpost, outpostData) >= MaxModulesPerOutpost;
     }
-
+    
     public static bool MaximumNumberOfModulesInCategoryReached(PurchasableOutpostModulePrefab module, PersistentOutpostData outpostData)
     {
         return Level.Loaded?.StartOutpost is Submarine outpost && CountModules(module.Category, outpost, outpostData) >= module.MaxCountPerCategory;
     }
-
+    
     public static int CountModules(Submarine outpost, PersistentOutpostData outpostData) => outpost.OutpostModules.Count + outpostData.PendingOutpostModules.Count();
-
-    public static int CountModules(Identifier category, Submarine outpost, PersistentOutpostData outpostData) =>
+    
+    public static int CountModules(Identifier category, Submarine outpost, PersistentOutpostData outpostData) => 
         outpost.OutpostModules.Count(m => m.Category == category) + outpostData.PendingOutpostModules.Count(m => m.ModulePrefab is PurchasableOutpostModulePrefab prefab && prefab.Category == category);
 
     public static bool TryTakeResources(PurchasableOutpostModulePrefab module, out IReadOnlyList<ItemPrefab> takenResources, Client? client = null)
@@ -1494,8 +1494,8 @@ internal static partial class OutpostBuilder
     public static void GetModulesToMove(
         Submarine outpost,
         PersistentOutpostData outpostData,
-        PlacedModule moduleToMove,
-        ref List<PlacedModule> modulesToMove,
+        PlacedModule moduleToMove,  
+        ref List<PlacedModule> modulesToMove, 
         ref List<PendingOutpostModule> pendingOutpostModulesToMove)
     {
         modulesToMove.Clear();

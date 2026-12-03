@@ -18,7 +18,7 @@ namespace Barotrauma.Items.Components
         private float turbineOutput;
         
         private float temperature;
-
+        
         private float meltDownTimer, meltDownDelay;
         private float fireTimer, fireDelay;
 
@@ -172,7 +172,7 @@ namespace Barotrauma.Items.Components
             }
             if (turbineOutputRateControlledBySignals)
             {
-                TargetTurbineOutput = AdjustValueWithoutOverShooting(TargetTurbineOutput, signalControlledTargetTurbineOutput.Value, deltaTime * SignalControlledAdjustmentSpeed);
+                TargetTurbineOutput = AdjustValueWithoutOverShooting(TargetTurbineOutput, signalControlledTargetTurbineOutput.Value, deltaTime * SignalControlledAdjustmentSpeed);                
             }
             else
             {

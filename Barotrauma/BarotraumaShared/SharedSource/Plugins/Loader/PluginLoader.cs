@@ -138,7 +138,7 @@ namespace Barotrauma.Plugins
 
         internal static IEnumerable<UnloadedPlugin> UnloadedPlugins => unloadedPlugins;
         private static readonly List<UnloadedPlugin> unloadedPlugins = [];
-
+        
         private static readonly Dictionary<LoadedPlugin, List<ITransientService>> TransientServices = [];
 
         /// <summary>

@@ -12,7 +12,7 @@ namespace Barotrauma
     [TypePreviouslyKnownAs("SetTraitorEventStateAction")]
     class SetEventStateAction : EventAction
     {
-        public SetEventStateAction(ScriptedEvent parentEvent, ContentXElement element) : base(parentEvent, element)
+        public SetEventStateAction(ScriptedEvent parentEvent, ContentXElement element) : base(parentEvent, element) 
         {
         }
 
@@ -38,7 +38,7 @@ namespace Barotrauma
         {
             if (isFinished || ParentEvent == null) { return; }
             ParentEvent.CurrentState = State;
-
+            
             if (GameMain.GameSession?.EventManager?.EventLog is { } eventLog)
             {
 #if CLIENT

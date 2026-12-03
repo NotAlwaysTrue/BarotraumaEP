@@ -37,25 +37,13 @@ namespace Barotrauma.Particles
             {
                 if (maxParticles == value || value < 4) { return; }
 
-                Particle[] newParticles = new Particle[value];
-                for (int i = 0; i < Math.Min(maxParticles, value); i++)
+                for (int i = value; i < particleCount; i++)
                 {
-                    newParticles[i] = particles[i];
+                    particlesInCreationOrder.Remove(particles[i].CreationOrderNode);
                 }
-
+                Array.Resize(ref particles, value);
                 particleCount = Math.Min(particleCount, value);
-                particles = newParticles;
                 maxParticles = value;
-
-                var oldParticlesInCreationOrder = particlesInCreationOrder.ToList();
-                particlesInCreationOrder.Clear();
-                foreach (var particle in oldParticlesInCreationOrder)
-                {
-                    if (particles.Contains(particle))
-                    {
-                        particlesInCreationOrder.AddLast(particle);
-                    }
-                }
             }
         }
         private Particle[] particles;
@@ -147,7 +135,7 @@ namespace Barotrauma.Particles
 
             particle.Init(prefab, position, velocity, rotation, hullGuess, drawOrder, collisionIgnoreTimer, lifeTimeMultiplier, tracerPoints: tracerPoints);
             particleCount++;
-            particlesInCreationOrder.AddFirst(particle);
+            particlesInCreationOrder.AddFirst(particle.CreationOrderNode);
 
             return particle;
         }
@@ -171,7 +159,7 @@ namespace Barotrauma.Particles
 
         private void RemoveParticle(int index)
         {
-            particlesInCreationOrder.Remove(particles[index]);
+            particlesInCreationOrder.Remove(particles[index].CreationOrderNode);
             particleCount--;
 
             (particles[particleCount], particles[index]) = (particles[index], particles[particleCount]);
@@ -294,14 +282,15 @@ namespace Barotrauma.Particles
             if (particles == null) { return; }
             for (int i = particles.Length - 1; i >= 0; i--)
             {
-                if (particles[i]?.Prefab == prefab)
+                if (particles[i]?.Prefab != prefab) { continue; }
+                if (i < particleCount)
                 {
-                    if (i < particleCount) { particleCount--; }
-
-                    particlesInCreationOrder.Remove(particles[particleCount]);   
-                    Particle swap = particles[particleCount];
+                    RemoveParticle(i);
                     particles[particleCount] = null;
-                    particles[i] = swap;
+                }
+                else
+                {
+                    particles[i] = null;
                 }
             }
         }

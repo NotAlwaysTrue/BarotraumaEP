@@ -96,7 +96,7 @@ namespace Barotrauma.Items.Components
         /// We could also make Planter not be a subclass of Pickable, but it could cause backwards compatibility issues, and the "picking" action is used for uprooting.
         /// </summary>
         protected override InvSlotType DefaultAllowedSlot => InvSlotType.None;
-
+        
         // Temporary storage for an item dropped into this planter, as it needs to be re-validated at the end of the planting process
         private Item? dragDroppedItem = null;
 
@@ -110,7 +110,7 @@ namespace Barotrauma.Items.Components
             get => water;
             set => water = Math.Clamp(value, 0, MaxWater);
         }
-
+        
         [Serialize(100f, IsPropertySaveable.No, "Maximum water the planter can hold.")]
         public float MaxWater { get; set; }
 
@@ -145,9 +145,9 @@ namespace Barotrauma.Items.Components
 
         [Serialize(0.025f, IsPropertySaveable.No, "How much salt seeps into the planter per second when it's immersed in seawater.")]
         public float SaltAbsorptionRate { get; set; }
-
+        
         public const float SeawaterSalinity = 3.5f;
-
+        
         private float salinity;
 
         [Serialize(0f, IsPropertySaveable.Yes, "Salinity percentage in the planter.")]
@@ -310,19 +310,19 @@ namespace Barotrauma.Items.Components
 
         [Serialize(100f, IsPropertySaveable.No, "How much fertilizer can the planter hold.")]
         public float FertilizerCapacity { get; set; }
-
+        
         /// <summary>
         /// Current water level as a normalized value (0-1).
         /// </summary>
         public float NormalizedWaterLevel => CurrentWater / MaxWater;
-
+        
         /// <summary>
         /// Current fertilizer level as a normalized value (0-1).
         /// </summary>
         public float NormalizedFertilizerLevel => Fertilizer / FertilizerCapacity;
 
         public Growable?[] GrowableSeeds = [];
-
+        
         private readonly List<RelatedItem> SuitableSeeds = new List<RelatedItem>();
         private ItemContainer? container;
         private float growthTickTimer;
@@ -368,10 +368,10 @@ namespace Barotrauma.Items.Components
                         break;
                 }
             }
-
+            
             InitProjSpecific(element);
         }
-
+        
         partial void InitProjSpecific(ContentXElement element);
 
         public override void OnItemLoaded()
@@ -502,7 +502,7 @@ namespace Barotrauma.Items.Components
             if (IsAnyPickInProgressOnItem) { return false; }
             return !(GetSuitableItem(user, overridingItem: potentialGrowable).IsNull());
         }
-
+        
         /// <summary>
         /// OnPicked (the picking action) is implemented as either uprooting the plant or planting a seed, depending on whether the character has a seed in hand.
         /// This method will trigger that method using the usual ItemComponent picking logic, either directly or with the picking delay.
@@ -546,7 +546,7 @@ namespace Barotrauma.Items.Components
 #endif
             return base.Pick(character);
         }
-
+        
         /// <summary>
         /// OnPicked (the picking action) is implemented as either uprooting the plant or planting a seed, depending on whether the character has a seed in hand.
         /// </summary>
@@ -561,11 +561,11 @@ namespace Barotrauma.Items.Components
             }
 
             SuitablePlantItem plantItem = GetSuitableItem(character);
-
+            
             bool wasDragDropping = dragDroppedItem != null;
             // Clear temporary storage of dragdropped item in any case at this point
             dragDroppedItem = null;
-
+            
             if (plantItem.IsNull())
             {
                 // If the dragdropped item is now unsuitable, it means something changed during planting so let's just end here
@@ -573,7 +573,7 @@ namespace Barotrauma.Items.Components
                 {
                     return false;
                 }
-
+                
                 // Otherwise, uproot as usual
                 return TryUpRoot(character);
             }
@@ -680,7 +680,7 @@ namespace Barotrauma.Items.Components
                 plantLightRecalculationTimer -= deltaTime;
             }
 
-            // Selecting (clicking) a planter opens its inspection panel
+            // Selecting (clicking) a planter opens its inspection panel 
             canBeSelected = HasBeenPlaced;
             canBePicked = !HasBeenPlaced;
 
@@ -735,7 +735,7 @@ namespace Barotrauma.Items.Components
                     fertilizerPercentSignal = fertilizerPercent.ToString();
                 }
                 item.SendSignal(fertilizerPercentSignal, "fertilizer_%");
-
+                
                 // Salinity is sent as an absolute float, so we cache the rounded x100 representation to cleanly detect changes without comparing floats
                 int salinityFixed = (int)Math.Round(Salinity * 100);
                 if (salinityFixed != prevSentSalinityFixed || salinitySignal == null)
@@ -879,7 +879,7 @@ namespace Barotrauma.Items.Components
         {
             float prevWater = CurrentWater;
             float remainingSalt = Salinity * CurrentWater;
-
+            
             CurrentWater += waterAmount * deltaTime;
             CurrentWater = Math.Clamp(CurrentWater, 0, MaxWater);
 
@@ -888,17 +888,17 @@ namespace Barotrauma.Items.Components
                 // Dilute the salinity
                 Salinity = remainingSalt / CurrentWater;
             }
-
+            
 #if CLIENT
             UpdateProgressBars(user, CurrentWater / MaxWater, GUIStyle.Blue, GUIStyle.Blue, "progressbar.watering");
 #endif
         }
-
+        
         public void AddFertilizer(float fertilizerAmount, Character? user, float deltaTime)
         {
             Fertilizer += fertilizerAmount * deltaTime;
             Fertilizer = Math.Clamp(Fertilizer, 0, FertilizerCapacity);
-
+        
 #if CLIENT
             UpdateProgressBars(user, Fertilizer / FertilizerCapacity, Color.SaddleBrown, Color.SaddleBrown, "progressbar.fertilizing");
 #endif
@@ -907,7 +907,7 @@ namespace Barotrauma.Items.Components
         public override void ReceiveSignal(Signal signal, Connection connection)
         {
             if (connection.IsPower) { return; }
-
+            
             // In MP, only servers handle signals
             if (GameMain.NetworkMember != null && GameMain.NetworkMember.IsClient) { return; }
 

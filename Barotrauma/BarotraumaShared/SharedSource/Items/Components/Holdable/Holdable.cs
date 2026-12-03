@@ -163,7 +163,7 @@ namespace Barotrauma.Items.Components
         public int MaxAttachedPerSub { get; set; }
 
         [Serialize(-1, IsPropertySaveable.No)]
-        public int MaxAttachedPerHull { get; set; }
+        public int MaxAttachedPerHull { get; set;  }
 
         [Serialize(-1, IsPropertySaveable.No)]
         public int MaxAttachedPerOutpostModule { get; set; }
@@ -207,7 +207,7 @@ namespace Barotrauma.Items.Components
         }
 
         /// <summary>
-        /// Used to represent the current horizontal flip state set by the player.
+        /// Used to represent the current horizontal flip state set by the player. 
         /// Only relevant when using <see cref="AllowInGameFlipping"/>.
         /// </summary>
         private bool currentHorizontalFlipState;
@@ -271,7 +271,7 @@ namespace Barotrauma.Items.Components
         public bool AllowAttachingInOtherTeamsSubs { get; set; }
 
         /// <summary>
-        /// Sets <see cref="ItemContainer.AlwaysContainedItemsSpawned"/> to true when using <see cref="AttachAsIdentifier"/>, to prevent
+        /// Sets <see cref="ItemContainer.AlwaysContainedItemsSpawned"/> to true when using <see cref="AttachAsIdentifier"/>, to prevent 
         /// always contained items from spawning.
         /// </summary>
         public bool DisableContainerAlwaysSpawnedItems { get; set; }
@@ -497,7 +497,7 @@ namespace Barotrauma.Items.Components
 
             canBePicked = true;
             prevRequiredItems = new Dictionary<RelatedItem.RelationType, List<RelatedItem>>(RequiredItems);
-
+            
             if (!AttachAsIdentifier.IsEmpty)
             {
                 // if this is supposed to attach as something else (= a holdable that spawns some other item when placed),
@@ -708,7 +708,7 @@ namespace Barotrauma.Items.Components
             //cannot hold and wear an item at the same time
             //(unless the slot in which it's held and worn are equal - e.g. a suit with built-in tool or weapon on one hand)
             var wearable = item.GetComponent<Wearable>();
-            if (wearable != null &&
+            if (wearable != null &&               
                 wearable.AllowedSlots.None(allowedSlots.Contains))
             {
                 wearable.Unequip(character);
@@ -928,7 +928,7 @@ namespace Barotrauma.Items.Components
                     if (targetModule != null)
                     {
                         var moduleItems = Item.ItemList.Where(it => GetEntities(targetModule).Contains(it.CurrentHull));
-                        int currentlyAttachedCount = moduleItems.Count(i =>
+                        int currentlyAttachedCount = moduleItems.Count(i => 
                             i.Prefab.Identifier == prefabIdentifier
                             && i.GetComponent<Holdable>() is not { Attached: false });
                         if (!WithinLimit(currentlyAttachedCount, MaxAttachedPerOutpostModule, user, "toomanyattachedinmodule", showMessage))
@@ -1000,7 +1000,7 @@ namespace Barotrauma.Items.Components
 
             //if the item has a connection panel and rewiring is disabled, don't allow deattaching
             var connectionPanel = item.GetComponent<ConnectionPanel>();
-            if (connectionPanel != null &&
+            if (connectionPanel != null && 
                 !connectionPanel.AlwaysAllowRewiring &&
                 (connectionPanel.Locked || connectionPanel.TemporarilyLocked || GameMain.NetworkMember?.ServerSettings is { AllowRewiring: false }))
             {
@@ -1223,7 +1223,7 @@ namespace Barotrauma.Items.Components
                 {
                     OnAttached?.Invoke();
                 }
-
+                
                 return item;
             }
         }
@@ -1260,7 +1260,7 @@ namespace Barotrauma.Items.Components
         {
             AttachTargetStructure = Structure.GetAttachTarget(itemToAttach.WorldPosition);
             // outside hulls/subs -> we need to check if the item is being attached on a structure outside the sub
-            if (itemToAttach.CurrentHull == null && itemToAttach.Submarine == null)
+            if (itemToAttach.CurrentHull == null && itemToAttach.Submarine == null) 
             {
                 if (AttachTargetStructure != null)
                 {
@@ -1666,7 +1666,7 @@ namespace Barotrauma.Items.Components
             }
             return MathHelper.Lerp(equipRotationRad, 0.0f, MathHelper.Clamp(equipRotationTimer / EquipRotationDuration, 0.0f, 1.0f));
         }
-
+                   
 
         public override void Update(float deltaTime, Camera cam)
         {
@@ -1724,8 +1724,8 @@ namespace Barotrauma.Items.Components
                     }
                     else
                     {
-                        picker.AnimController.HoldItem(deltaTime, item, scaledHandlePos, itemPos: aimPos + swingPos, aim: true, holdAngle,
-                            aimAngle + rotationOffset);
+                        picker.AnimController.HoldItem(deltaTime, item, scaledHandlePos, itemPos: aimPos + swingPos, aim: true, holdAngle, 
+                            aimAngle + rotationOffset);   
                     }
                 }
                 else

@@ -82,7 +82,7 @@ namespace Barotrauma
         /// Overriding status effects should be defined for items that can be contained, and they override a specific status effect of the parent (or an item linked to the parent).
         /// </summary>
         public readonly bool IsOverride;
-
+        
         private static readonly ImmutableHashSet<Identifier> FieldNames;
         static StatusEffect()
         {
@@ -667,7 +667,7 @@ namespace Barotrauma
         public readonly float Interval;
 
         /// <summary>
-        /// Only relevant if <see cref="Interval"/> is set.
+        /// Only relevant if <see cref="Interval"/> is set. 
         /// If true, the initial interval timer is randomized, meaning it will take 0-Interval seconds for the effect to execute for the first time.
         /// </summary>
         public readonly bool RandomizeInitialInterval;
@@ -757,7 +757,7 @@ namespace Barotrauma
         /// If enabled, one of the characters this effect is configured to spawn is selected randomly, as opposed to spawning all of them.
         /// </summary>
         private readonly bool spawnCharacterRandomly;
-
+        
         private readonly List<CharacterSpawnInfo> spawnCharacters;
 
         /// <summary>
@@ -991,7 +991,7 @@ namespace Barotrauma
         /// Also used to disable status effect overrides before the override has been applied.
         /// </summary>
         public bool Disabled { get; private set; }
-
+        
         private bool isOverrideInitialized;
         public void InitializeOverride(StatusEffect targetStatusEffect)
         {
@@ -1009,7 +1009,7 @@ namespace Barotrauma
             Disabled = false;
             isOverrideInitialized = true;
         }
-
+        
         public void ResetOverride()
         {
             if (!IsOverride)
@@ -1075,7 +1075,7 @@ namespace Barotrauma
             CanGiveMedicalSkill = element.GetAttributeBool(nameof(CanGiveMedicalSkill), true);
 
             randomCondition = element.GetAttributeVector2("randomcondition", Vector2.Zero);
-
+            
             if (IsOverride)
             {
                 // Overrides inherit targets and the type from the overridden effect.
@@ -1105,19 +1105,19 @@ namespace Barotrauma
                     string errorMessage = $"Potential error in StatusEffect ({parentDebugName}). Target not defined, the effect might not work correctly. Use target=\"This\" if you want the effect to target the entity it's defined in. Setting \"This\" as the target.";
                     DebugConsole.AddSafeError(errorMessage);
                 }
-
+            
                 if (TargetTypes.HasAnyFlag(TargetType.LinkedItemComponent | TargetType.ParentLinkedItemComponent) && TargetItemComponent.IsEmpty)
                 {
-                    DebugConsole.AddSafeError($"StatusEffect ({parentDebugName}) has target type LinkedItemComponent, but {TargetItemComponent} is not defined.");
+                    DebugConsole.AddSafeError($"StatusEffect ({parentDebugName}) has target type LinkedItemComponent, but {TargetItemComponent} is not defined.");   
                 }
-
+            
                 var targetIdentifiers = element.GetAttributeIdentifierArray(Array.Empty<Identifier>(), "targetnames", "targets", "targetidentifiers", "targettags");
                 if (targetIdentifiers.Any())
                 {
                     TargetIdentifiers = targetIdentifiers.ToImmutableHashSet();
                 }
             }
-
+            
             triggeredEventTargetTag = element.GetAttributeIdentifier("eventtargettag", triggeredEventTargetTag);
             triggeredEventEntityTag = element.GetAttributeIdentifier("evententitytag", triggeredEventEntityTag);
             triggeredEventUserTag = element.GetAttributeIdentifier("eventusertag", triggeredEventUserTag);
@@ -1386,7 +1386,7 @@ namespace Barotrauma
                         break;
                     case "addtag":
                         Identifier addTag = subElement.GetAttributeIdentifier("tag", Identifier.Empty);
-                        if (!addTag.IsEmpty)
+                        if (!addTag.IsEmpty) 
                         {
                             addTags.Add(addTag);
                         }
@@ -1639,7 +1639,7 @@ namespace Barotrauma
             {
                 thisHull = Hull.FindHull(worldPosition);
             }
-
+            
             if (HasTargetType(TargetType.NearbyCharacters))
             {
                 foreach (Character c in Character.CharacterList)
@@ -1956,17 +1956,17 @@ namespace Barotrauma
                 currentTargets.Add(target);
             }
 
-            if (currentTargets.Count == 0)
+            if (currentTargets.Count == 0) 
             {
                 //effect is configured to target something with a specific identifier,
                 //if that wasn't found, let's not execute
                 if (TargetIdentifiers != null) { return; }
                 //configured to only execute outside/inside,
                 //if no target that matches the condition is found, don't execute
-                if (OnlyInside || OnlyOutside) { return; }
+               if (OnlyInside || OnlyOutside) { return; }
 
                 //it could make sense to always return if there's no targets,
-                //but there seem to be some effects where it's expected/ok -
+                //but there seem to be some effects where it's expected/ok - 
                 //e.g. OnBroken effects where the now-broken item is no longer a valid target but we still want something to happen
             }
 
@@ -2138,7 +2138,7 @@ namespace Barotrauma
                         Character user = getUserFromParentInventory ? item.ParentInventory?.Owner as Character : null;
                         if (useItemComponent.IsEmpty && useDependedItemComponent.IsEmpty)
                         {
-                            item.Use(deltaTime, user, useTargetLimb, useTargetCharacter);
+                            item.Use(deltaTime, user, useTargetLimb, useTargetCharacter);   
                         }
                         else
                         {
@@ -2151,7 +2151,7 @@ namespace Barotrauma
                                     if (itemComponent.Name != useDependedItemComponent) { continue; }
                                     dependedItemComponentUsed = itemComponent.WasUsed;
                                     break;
-                                }
+                                }   
                             }
                             if (dependedItemComponentUsed)
                             {

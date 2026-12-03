@@ -52,7 +52,7 @@ namespace Barotrauma
         /// Items that may potentially need to be cleaned up (pickable, not attached to a wall, and not inside a valid container)
         /// </summary>
         public static IReadOnlyCollection<Item> CleanableItems => _cleanableItems;
-
+        
         private static readonly List<Item> _planterItems = new List<Item>();
 
         /// <summary>
@@ -352,7 +352,7 @@ namespace Barotrauma
         }
 
         /// <summary>
-        /// Used by swappable prosthetics to figured out if this was originally a prosthetic derived item and where in
+        /// Used by swappable prosthetics to figured out if this was originally a prosthetic derived item and where in 
         /// the prosthetic item container it belonged.
         /// </summary>
         [Serialize(-1, IsPropertySaveable.Yes, alwaysUseInstanceValues: true)]
@@ -479,9 +479,9 @@ namespace Barotrauma
             if (character != null)
             {
                 if (character.HeldItems.SelectMany(static item => item.components)
-                    .Any(comp => comp.BypassNonInteractableItem(character, this)))
-                {
-                    return true;
+                    .Any(comp => comp.BypassNonInteractableItem(character, this))) 
+                { 
+                    return true; 
                 }
             }
 
@@ -828,7 +828,7 @@ namespace Barotrauma
         }
 
         /// <summary>
-        /// Returns the <see cref="ItemComponent.OffsetOnSelectedMultiplier"/> of the item's components.
+        /// Returns the <see cref="ItemComponent.OffsetOnSelectedMultiplier"/> of the item's components. 
         /// Multiplicative, i.e. the multipliers of the components are multiplied by each other.
         /// </summary>
         public float GetOffsetOnSelectedMultiplierFromComponents()
@@ -1357,6 +1357,7 @@ namespace Barotrauma
             allPropertyObjects.Add(this);
 
             ContentXElement element = itemPrefab.ConfigElement;
+            hasConfiguredStatusEffect = itemPrefab.HasConfiguredStatusEffect;
             if (element == null) return;
 
             SerializableProperties = SerializableProperty.DeserializeProperties(this, element);
@@ -1604,7 +1605,7 @@ namespace Barotrauma
             condition *= conditionMultiplierCampaign;
 
             RecalculateConditionValues();
-
+            
             foreach (MapEntity linkedEntity in linkedTo)
             {
                 HandleHidingLinkedEntity(linkedEntity);
@@ -1618,7 +1619,7 @@ namespace Barotrauma
             Submarine.ForceVisibilityRecheck();
 #endif
 #if DEBUG
-            if (body != null && Sprite != null &&
+            if (body != null && Sprite != null && 
                 //tiny (e.g. 1x1) sprites are used on some items that aren't supposed to have a visible sprite, ignore those
                 (Sprite.size.X > 2 || Sprite.size.Y > 2) &&
                 //projectiles often have oddly shaped colliders ("hitbox" doesn't need to correspond to the visuals on a launched projectile)
@@ -1951,6 +1952,12 @@ namespace Barotrauma
             };
 
             Type type = component.GetType();
+            hasCustomItemComponent |= type.Assembly != typeof(ItemComponent).Assembly;
+            if (!hasConfiguredStatusEffect && (component.HasAnyStatusEffects ||
+                component.originalElement?.Descendants().Any(e => e.NameAsIdentifier() == "statuseffect") == true))
+            {
+                hasConfiguredStatusEffect = true;
+            }
             CacheComponent(type);
             Type baseType = type.BaseType;
             while (baseType != null)
@@ -2004,7 +2011,7 @@ namespace Barotrauma
         {
             return components.IndexOf(component);
         }
-
+        
         /// <summary>
         /// Use this only when you can't use the type of the component.
         /// </summary>
@@ -2461,9 +2468,9 @@ namespace Barotrauma
                 static bool MatchesComponent(ItemComponent comp, PropertyConditional cond) => comp.Name == cond.TargetItemComponent;
             }
         }
-
+        
         public bool HasStatusEffectsOfType(ActionType type) => hasStatusEffectsOfType[(int)type];
-
+        
         /// <summary>
         /// Returns status effects of a specific type, taking the potential overrides into account.
         /// Zero memory allocation.
@@ -2503,7 +2510,7 @@ namespace Barotrauma
             if (!isNetworkEvent && checkCondition)
             {
                 if (condition == 0.0f && !activeEffect.AllowWhenBroken && activeEffect.Type != ActionType.OnBroken) { return; }
-            }
+            } 
             if (activeEffect.Type != type) { return; }
             
             bool hasTargets = effect.TargetIdentifiers == null;
@@ -2570,7 +2577,7 @@ namespace Barotrauma
                         }
                         else
                         {
-                            targets.AddRange(linkedItem.AllPropertyObjects);
+                            targets.AddRange(linkedItem.AllPropertyObjects);   
                         }
                     }
                     else if (linkedEntity is ISerializableEntity serializableEntity && !targetsLinkedItemComponents)
@@ -2651,8 +2658,8 @@ namespace Barotrauma
                 }
             }
 #endif
-
-            activeEffect.Apply(type, deltaTime, this, targets, worldPosition);
+                        
+            activeEffect.Apply(type, deltaTime, this, targets, worldPosition);            
         }
 
 
@@ -3025,9 +3032,9 @@ namespace Barotrauma
             //recheck the containedEffectType here, as it may have been modified by e.g. some StatusEffect or an ItemComponent update
             if (!needsWaterCheck &&
                 updateableComponents.Count == 0 && 
-                (aiTarget == null || !aiTarget.NeedsUpdate) &&
-                !HasStatusEffectsOfType(ActionType.Always) &&
-                !HasStatusEffectsOfType(parentInventory == null ? ActionType.OnNotContained : ActionType.OnContained) &&
+                (aiTarget == null || !aiTarget.NeedsUpdate) && 
+                !HasStatusEffectsOfType(ActionType.Always) && 
+                !HasStatusEffectsOfType(parentInventory == null ? ActionType.OnNotContained : ActionType.OnContained) && 
                 (body == null || !body.Enabled))
             {
 #if CLIENT
@@ -3521,7 +3528,7 @@ namespace Barotrauma
         }
 
         /// <summary>
-        /// Finds a controller (e.g. periscope) connected to this item. If there's any controllers directly linked to the item, those are preferred,
+        /// Finds a controller (e.g. periscope) connected to this item. If there's any controllers directly linked to the item, those are preferred, 
         /// if not, the controller is searched for based on wiring.
         /// </summary>
         public Controller FindController(ImmutableArray<Identifier>? tags = null)
@@ -3893,7 +3900,7 @@ namespace Barotrauma
                 Spawner.AddItemToRemoveQueue(this);
             }
         }
-
+        
         public bool UseItemComponent(ItemComponent ic, float deltaTime, Character user = null, Limb targetLimb = null, Entity useTarget = null, Character userForOnUsedEvent = null)
         {
             bool isControlled = false;
@@ -3905,8 +3912,8 @@ namespace Barotrauma
             if (wasUsed)
             {
                 ic.WasUsed = true;
-#if CLIENT
-                ic.PlaySound(ActionType.OnUse, user);
+#if CLIENT 
+                ic.PlaySound(ActionType.OnUse, user); 
 #endif
                 ic.ApplyStatusEffects(ActionType.OnUse, deltaTime, user, targetLimb, useTarget: useTarget, user: user);
                 ic.OnUsed.Invoke(new ItemComponent.ItemUseInfo(this, user ?? userForOnUsedEvent));
@@ -5174,9 +5181,9 @@ namespace Barotrauma
             }
             return itemsToSwap;
         }
-
+        
         public bool IsSwappable => !IsHidden && AllowSwapping && Prefab.SwappableItem != null;
-
+        
         /// <summary>
         /// Is the replacement prevented from being installed in the type of submarine this item is in, according to the replacement's
         /// <see cref="SwappableItem.BlockedSubmarineTypes"/>?
@@ -5251,7 +5258,7 @@ namespace Barotrauma
                 (int)(rect.X - subPosition.X) + "," +
                 (int)(rect.Y - subPosition.Y) + "," +
                 width + "," + height));
-
+            
             SaveLinkedEntities(element);
 
             SerializableProperty.SerializeProperties(this, element);
@@ -5354,7 +5361,7 @@ namespace Barotrauma
                 DebugConsole.ThrowError($"Failed to store the status effect override with \"{effectId}\" defined in \"{Prefab.Identifier}\". Duplicate override?", contentPackage: element.ContentPackage);
             }
         }
-
+        
         public StatusEffect GetActiveStatusEffect(StatusEffect originalEffect)
         {
             StatusEffect activeEffect = originalEffect;
@@ -5364,9 +5371,9 @@ namespace Barotrauma
             }
             return activeEffect;
         }
-
+        
         public void ResetStatusEffectOverrides() => statusEffectOverrides?.Values.ForEach(static seOverride => seOverride.ResetOverride());
-
+        
         /// <summary>
         /// Finds a status effect override. First from a) contained items, then from b) any contained items in the linked items (if allowed).
         /// </summary>
@@ -5400,7 +5407,7 @@ namespace Barotrauma
                 return false;
             }
         }
-
+        
         private bool TryGetStatusEffectOverride(StatusEffect targetStatusEffect, out StatusEffect overrideEffect)
         {
             overrideEffect = null;
@@ -5410,7 +5417,7 @@ namespace Barotrauma
             if (statusEffectOverrides.TryGetValue(id, out StatusEffect statusEffectOverride))
             {
                 System.Diagnostics.Debug.Assert(targetStatusEffect != statusEffectOverride);
-                //DebugConsole.NewMessage($"Applying a status effect override with the identifier \"{id}\" from {Prefab.Identifier}.", Color.CadetBlue, debugOnly: true);
+                //DebugConsole.NewMessage($"Applying a status effect override with the identifier \"{id}\" from {Prefab.Identifier}.", Color.CadetBlue, debugOnly: true);   
                 overrideEffect = statusEffectOverride;
                 overrideEffect.InitializeOverride(targetStatusEffect);
                 return true;
@@ -5418,7 +5425,7 @@ namespace Barotrauma
             return false;
         }
         #endregion
-
+        
         #region Attack Overrides
         public readonly Attack AttackOverride;
 
@@ -5436,7 +5443,7 @@ namespace Barotrauma
             // }
             return attackOverride;
         }
-
+        
         private Item FindOverrideSourceItem(Func<Item, bool> predicate, bool searchLinkedItems = true)
         {
             Item item = FindContained(this, predicate);
@@ -5452,10 +5459,10 @@ namespace Barotrauma
                             return item;
                         }
                     }
-                }
+                }   
             }
             return item;
-
+            
             static Item FindContained(Item item, Func<Item, bool> predicate)
             {
                 foreach (Item containedItem in item.ContainedItems)
