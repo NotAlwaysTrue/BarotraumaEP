@@ -297,7 +297,7 @@ namespace Barotrauma
 
             limbHealths.Add(new LimbHealth());
 
-            InitProjSpecific(null, character);
+            PrepareProjSpecific(null, character);
         }
 
         public CharacterHealth(ContentXElement element, Character character, ContentXElement limbHealthElement = null)
@@ -321,7 +321,7 @@ namespace Barotrauma
                 limbHealths.Add(new LimbHealth());
             }
 
-            InitProjSpecific(element, character);
+            PrepareProjSpecific(element, character);
         }
 
         public void CheckForErrors()
@@ -349,6 +349,7 @@ namespace Barotrauma
             }
         }
 
+        partial void PrepareProjSpecific(ContentXElement element, Character character);
         partial void InitProjSpecific(ContentXElement element, Character character);
 
         public IReadOnlyCollection<Affliction> GetAllAfflictions()
