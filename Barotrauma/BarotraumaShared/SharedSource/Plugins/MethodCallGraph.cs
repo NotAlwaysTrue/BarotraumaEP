@@ -28,6 +28,7 @@ internal sealed class MethodCallGraph
 
     private readonly HashSet<MethodId> methods = new();
     private readonly HashSet<MethodId> virtualSlots = new();
+    private readonly Dictionary<MethodId, HashSet<Type>> virtualReceivers = new();
     private readonly List<MethodInfo> interfaceCalls = new();
     private readonly HashSet<Assembly> assemblies;
     private bool incomplete;
@@ -65,7 +66,13 @@ internal sealed class MethodCallGraph
         if (method is DynamicMethod) { return false; }
         if (methods.Contains(new MethodId(method))) { return true; }
         if (method is not MethodInfo info) { return false; }
-        if (info.IsVirtual && virtualSlots.Contains(new MethodId(info.GetBaseDefinition()))) { return true; }
+        if (info.IsVirtual)
+        {
+            var slot = new MethodId(info.GetBaseDefinition());
+            if (virtualSlots.Contains(slot) ||
+                (virtualReceivers.TryGetValue(slot, out var receivers) &&
+                 receivers.Any(receiver => receiver.IsAssignableFrom(info.DeclaringType)))) { return true; }
+        }
         if (info.DeclaringType is not { IsInterface: false, ContainsGenericParameters: false } type) { return false; }
 
         foreach (var called in interfaceCalls)
@@ -88,38 +95,66 @@ internal sealed class MethodCallGraph
 
     private void ReadCalls(MethodBase method, Stack<MethodBase> pending)
     {
-        if (method.GetMethodBody()?.GetILAsByteArray() is not { } il) { return; }
+        var body = method.GetMethodBody();
+        if (body?.GetILAsByteArray() is not { } il) { return; }
+        Type? thisType = !method.IsStatic && body.ExceptionHandlingClauses.Count == 0 &&
+            method.DeclaringType is { IsClass: true, IsGenericType: false } type ? type : null;
+        HashSet<int>? branchTargets = null;
+        OpCode previous = default;
         for (int offset = 0; offset < il.Length;)
         {
-            int instruction = il[offset++];
-            if (instruction == 0xfe) { instruction = 256 + il[offset++]; }
-            var opcode = opcodes[instruction];
+            int instruction = offset;
+            var opcode = ReadOpcode(il, ref offset);
             if (opcode.OperandType == OperandType.InlineMethod)
             {
                 var called = method.Module.ResolveMethod(BitConverter.ToInt32(il, offset),
                     method.DeclaringType?.GetGenericArguments(), method.IsGenericMethod ? method.GetGenericArguments() : null);
                 if (called == null) { incomplete = true; }
-                else
+                else if ((opcode == OpCodes.Callvirt || opcode == OpCodes.Ldvirtftn) &&
+                    called is MethodInfo { IsVirtual: true, IsFinal: false } virtualMethod)
                 {
-                    pending.Push(called);
-                    if ((opcode == OpCodes.Callvirt || opcode == OpCodes.Ldvirtftn) &&
-                        called is MethodInfo { IsVirtual: true, IsFinal: false } virtualMethod)
+                    // A parameterless call immediately after ldarg.0 uses this unless a branch
+                    // can enter at the call and supply a different receiver.
+                    if (thisType == null || previous != OpCodes.Ldarg_0 ||
+                        virtualMethod.DeclaringType is not { IsClass: true } declaringType ||
+                        !declaringType.IsAssignableFrom(thisType) || virtualMethod.GetParameters().Length != 0 ||
+                        (branchTargets ??= ReadBranchTargets(il)).Contains(instruction) ||
+                        !TryAddThisDispatchTargets(virtualMethod, thisType, pending))
                     {
+                        pending.Push(called);
                         AddDispatchTargets(virtualMethod, pending);
                     }
                 }
+                else { pending.Push(called); }
             }
 
-            offset += opcode.OperandType switch
-            {
-                OperandType.InlineNone => 0,
-                OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
-                OperandType.InlineVar => 2,
-                OperandType.InlineI8 or OperandType.InlineR => 8,
-                OperandType.InlineSwitch => 4 + 4 * BitConverter.ToInt32(il, offset),
-                _ => 4
-            };
+            previous = opcode;
+            offset += OperandSize(opcode, il, offset);
         }
+    }
+
+    private bool TryAddThisDispatchTargets(MethodInfo called, Type receiver, Stack<MethodBase> pending)
+    {
+        if (called.Module.Assembly != game) { return false; }
+        var definition = called.GetBaseDefinition();
+        if (definition.DeclaringType == receiver) { return false; }
+        var slot = new MethodId(definition);
+        var implementations = overrides.Value[slot];
+        // If the receiver declares an override, the ancestor body can only be reached by an
+        // explicit base call (which will be discovered when the override's body is read).
+        if (!implementations.Any(method => method.DeclaringType == receiver && !method.IsAbstract)) { return false; }
+        if (!virtualReceivers.TryGetValue(slot, out var receivers))
+        {
+            virtualReceivers.Add(slot, receivers = new HashSet<Type>());
+        }
+        if (receivers.Add(receiver))
+        {
+            foreach (var implementation in implementations)
+            {
+                if (receiver.IsAssignableFrom(implementation.DeclaringType)) { pending.Push(implementation); }
+            }
+        }
+        return true;
     }
 
     private void AddDispatchTargets(MethodInfo called, Stack<MethodBase> pending)
@@ -135,6 +170,50 @@ internal sealed class MethodCallGraph
         {
             foreach (var implementation in overrides.Value[slot]) { pending.Push(implementation); }
         }
+    }
+
+    private static OpCode ReadOpcode(byte[] il, ref int offset)
+    {
+        int instruction = il[offset++];
+        if (instruction == 0xfe) { instruction = 256 + il[offset++]; }
+        return opcodes[instruction];
+    }
+
+    private static int OperandSize(OpCode opcode, byte[] il, int offset) => opcode.OperandType switch
+    {
+        OperandType.InlineNone => 0,
+        OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+        OperandType.InlineVar => 2,
+        OperandType.InlineI8 or OperandType.InlineR => 8,
+        OperandType.InlineSwitch => 4 + 4 * BitConverter.ToInt32(il, offset),
+        _ => 4
+    };
+
+    private static HashSet<int> ReadBranchTargets(byte[] il)
+    {
+        var targets = new HashSet<int>();
+        for (int offset = 0; offset < il.Length;)
+        {
+            var opcode = ReadOpcode(il, ref offset);
+            int end = offset + OperandSize(opcode, il, offset);
+            switch (opcode.OperandType)
+            {
+                case OperandType.ShortInlineBrTarget:
+                    targets.Add(end + (sbyte)il[offset]);
+                    break;
+                case OperandType.InlineBrTarget:
+                    targets.Add(end + BitConverter.ToInt32(il, offset));
+                    break;
+                case OperandType.InlineSwitch:
+                    for (int entry = offset + 4; entry < end; entry += 4)
+                    {
+                        targets.Add(end + BitConverter.ToInt32(il, entry));
+                    }
+                    break;
+            }
+            offset = end;
+        }
+        return targets;
     }
 
     private static OpCode[] ReadOpcodes()
