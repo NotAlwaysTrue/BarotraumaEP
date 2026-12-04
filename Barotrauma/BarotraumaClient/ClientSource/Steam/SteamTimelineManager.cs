@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma.Steam;
 using System;
 using System.Collections.Generic;
@@ -241,7 +241,11 @@ namespace Barotrauma
             string eventTitle = "Error Occurred";
             string eventDescription = $"An error was logged: {errorMessage}";
             if (e != null) { eventDescription += $"\n{e.GetType().Name}"; }
-            AddTimelineEvent(eventTitle, eventDescription, SteamIcons.Bug, 3); // Higher priority for errors
+            if (CanAddTimelineEvent(eventTitle, eventDescription, SteamIcons.Bug))
+            {
+                // Error events have no submarine name to resolve.
+                SubmitTimelineEvent(eventTitle, eventDescription, SteamIcons.Bug, 3);
+            }
         }
 
         public static void OnClientDisconnect(string disconnectInfo)
@@ -310,15 +314,8 @@ namespace Barotrauma
         
         public static void AddTimelineEvent(string title, string description, string icon, uint priority = 1, Submarine? submarine = null)
         {
-            if (!SteamManager.IsInitialized) { return; }
+            if (!CanAddTimelineEvent(title, description, icon)) { return; }
 
-            // exit early if title, description or icon is empty
-            if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(description) || string.IsNullOrWhiteSpace(icon))
-            {
-                DebugConsole.ThrowError("Failed to add timeline event: title, description or icon is empty");
-                return;
-            }
-            
             if (submarine != null)
             {
                 string submarineName = submarine.Info?.DisplayName.Value ?? "Unknown Submarine";
@@ -326,6 +323,22 @@ namespace Barotrauma
                 description = description.Replace("[sub]", submarineName);
             }
 
+            SubmitTimelineEvent(title, description, icon, priority);
+        }
+
+        private static bool CanAddTimelineEvent(string title, string description, string icon)
+        {
+            if (!SteamManager.IsInitialized) { return false; }
+            if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(description) || string.IsNullOrWhiteSpace(icon))
+            {
+                DebugConsole.ThrowError("Failed to add timeline event: title, description or icon is empty");
+                return false;
+            }
+            return true;
+        }
+
+        private static void SubmitTimelineEvent(string title, string description, string icon, uint priority)
+        {
             try
             {
                 var eventHandle = Steamworks.SteamTimeline.AddInstantaneousTimelineEvent(
@@ -342,4 +355,4 @@ namespace Barotrauma
             }
         }
     }
-} 
+}
