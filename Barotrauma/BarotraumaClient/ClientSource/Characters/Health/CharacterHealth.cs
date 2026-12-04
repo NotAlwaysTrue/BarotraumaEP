@@ -6,6 +6,7 @@ using Microsoft.Xna.Framework.Graphics;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 
 namespace Barotrauma
@@ -224,33 +225,43 @@ namespace Barotrauma
         private bool hudRemoved;
         private bool healthBarVisible = true;
 
-        partial void InitProjSpecific(ContentXElement element, Character character)
+        partial void PrepareProjSpecific(ContentXElement element, Character character)
         {
             DisplayedVitality = MaxVitality;
 
             character.OnAttacked += OnAttacked;
 
-            if (ThreadManager.IsClientSimulationThread)
+            if (IsHudMainThread())
             {
-                deferredHudElement = element;
-                Volatile.Write(ref hudDeferred, true);
+                InitProjSpecific(element, character);
                 return;
             }
-            InitializeHud(element, character);
+
+            deferredHudElement = element;
+            Volatile.Write(ref hudDeferred, true);
         }
+
+        // Keep the HUD initialization entry point patchable for mods.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        partial void InitProjSpecific(ContentXElement element, Character character) => InitializeHud(element, character);
 
         private bool TryInitializeHud()
         {
-            if (ThreadManager.IsClientSimulationThread || Volatile.Read(ref hudRemoved)) { return false; }
-            if (healthWindow != null) { return true; }
-            if (!Volatile.Read(ref hudDeferred) ||
-                (ThreadManager.Current is { } threads && Thread.CurrentThread != threads.MainThread)) { return false; }
+            if (!IsHudMainThread() || Volatile.Read(ref hudRemoved) || Character.Removed) { return false; }
 
-            InitializeHud(deferredHudElement, Character);
-            deferredHudElement = null;
-            Volatile.Write(ref hudDeferred, false);
-            return true;
+            if (Volatile.Read(ref hudDeferred))
+            {
+                // HUD construction and patches can reenter this method through HUD accessors.
+                var element = deferredHudElement;
+                deferredHudElement = null;
+                Volatile.Write(ref hudDeferred, false);
+                InitProjSpecific(element, Character);
+            }
+            return healthWindow != null && !Volatile.Read(ref hudRemoved);
         }
+
+        private static bool IsHudMainThread() => !ThreadManager.IsClientSimulationThread &&
+            (ThreadManager.Current is not { } threads || Thread.CurrentThread == threads.MainThread);
 
         private void InitializeHud(ContentXElement element, Character character)
         {
@@ -2497,7 +2508,7 @@ namespace Barotrauma
         {
             Character.OnAttacked -= OnAttacked;
             Volatile.Write(ref hudRemoved, true);
-            if (ThreadManager.IsClientSimulationThread)
+            if (!IsHudMainThread())
             {
                 ThreadManager.Current?.TryPostToMainThread(RemoveHud);
                 return;
@@ -2508,6 +2519,7 @@ namespace Barotrauma
         private void RemoveHud()
         {
             deferredHudElement = null;
+            Volatile.Write(ref hudDeferred, false);
             foreach (LimbHealth limbHealth in limbHealths)
             {
                 if (limbHealth.IndicatorSprite != null)
