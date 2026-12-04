@@ -151,25 +151,20 @@ internal sealed class ParallelPatchExecutor : IDisposable
 
     private void Run()
     {
-        // The manager creates the thread on the main thread. Reserve its core only
-        // if a parallel update actually dispatches a patch.
         if (Take() is not { } first) { return; }
-        Action? release;
-        try { release = workers?.EnterDedicated(); }
+        // Set affinity on the executor itself so it does not retain its creator's mask.
+        try { workers?.BindPatchExecutor(); }
         catch (Exception error)
         {
             first.Complete(error);
             while (Take() is { } request) { request.Complete(error); }
             return;
         }
-        try
-        {
-            OnExecutor = true;
-            var clean = ExecutionContext.Capture()!;
-            first.Run(clean);
-            while (Take() is { } request) { request.Run(clean); }
-        }
-        finally { release?.Invoke(); }
+
+        OnExecutor = true;
+        var clean = ExecutionContext.Capture()!;
+        first.Run(clean);
+        while (Take() is { } request) { request.Run(clean); }
     }
 
     public void Dispose()
