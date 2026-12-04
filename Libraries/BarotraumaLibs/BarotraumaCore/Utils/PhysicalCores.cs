@@ -76,6 +76,20 @@ internal sealed record PhysicalCore(int Id, int Performance, int[] LogicalCpus)
         else if (OperatingSystem.IsLinux()) { LinuxCores.Bind(LogicalCpus, threadId); }
     }
 
+    internal static void BindWithinBudget(int[] cpus)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            // A hard affinity mask spans one processor group. Use the widest permitted group.
+            var group = cpus.GroupBy(cpu => cpu / 64).MaxBy(group => group.Count())!;
+            WindowsCores.Bind(group.ToArray(), threadId: 0);
+        }
+        else if (OperatingSystem.IsLinux())
+        {
+            LinuxCores.Bind(cpus, threadId: 0);
+        }
+    }
+
     internal Action BindTemporarily()
     {
         if (OperatingSystem.IsWindows()) { return WindowsCores.BindTemporarily(LogicalCpus); }

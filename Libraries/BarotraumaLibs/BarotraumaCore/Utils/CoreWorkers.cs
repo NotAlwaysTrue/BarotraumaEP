@@ -246,6 +246,14 @@ internal sealed class CoreWorkers : IDisposable
         TryBind(() => core.Bind());
     }
 
+    internal void BindPatchExecutor()
+    {
+        // Share the configured budget. Prefer the cores outside the client render and simulation pair.
+        var shared = lanes.Where(lane => lane.Core != renderCore && lane.Core != simulationCore).ToArray();
+        int[] cpus = (shared.Length > 0 ? shared : lanes).SelectMany(lane => lane.Core.LogicalCpus).ToArray();
+        TryBind(() => PhysicalCore.BindWithinBudget(cpus));
+    }
+
     internal Action? EnterDedicated()
     {
         DedicatedThread registration;
