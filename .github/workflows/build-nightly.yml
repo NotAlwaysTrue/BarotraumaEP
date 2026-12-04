@@ -24,28 +24,20 @@ jobs:
         run: echo "sha=$(gh api "repos/$GH_REPO/commits/Dev" --jq .sha)" >> "$GITHUB_OUTPUT"
 
   build:
-    name: Build (${{ matrix.configuration }})
+    name: Build (Unstable)
     needs: resolve
-    strategy:
-      fail-fast: false
-      matrix:
-        configuration: [Release, Debug]
     uses: ./.github/workflows/build.yml
     with:
       target: ${{ needs.resolve.outputs.sha }}
-      configuration: ${{ matrix.configuration }}
+      configuration: Unstable
 
   package:
-    name: Package (${{ matrix.configuration }})
+    name: Package (Unstable)
     needs: [resolve, build]
-    strategy:
-      fail-fast: false
-      matrix:
-        configuration: [Release, Debug]
     uses: ./.github/workflows/package.yml
     with:
       target: ${{ needs.resolve.outputs.sha }}
-      configuration: ${{ matrix.configuration }}
+      configuration: Unstable
       include-workshop: false
 
   release:
@@ -58,4 +50,4 @@ jobs:
       target: ${{ needs.resolve.outputs.sha }}
       tag: Nightly
       prerelease: true
-      description: Release and Debug builds of Dev commit ${{ needs.resolve.outputs.sha }}.
+      description: Unstable build of Dev commit ${{ needs.resolve.outputs.sha }}.
