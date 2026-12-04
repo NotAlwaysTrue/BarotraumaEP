@@ -1,3 +1,9 @@
+# Barotrauma EP
+
+A modification of original Barotrauma game, aim to improve performance.
+
+[Steam Workshop Main Page](https://steamcommunity.com/sharedfiles/filedetails/?id=3629459376)
+
 # Barotrauma
 
 Copyright © FakeFish Ltd 2017-2026
