@@ -84,26 +84,14 @@ namespace Barotrauma
             processAfflictionChangesTimer -= deltaTime;
             if (processAfflictionChangesTimer <= 0.0f)
             {
-                foreach (var character in charactersWithAfflictionChanges)
-                {
-                    if (GameMain.NetworkMember is null)
-                    {
-                        ImmutableArray<NetAffliction> afflictions = GetAllAfflictions(character.CharacterHealth);
-                        ui?.UpdateAfflictions(new NetCrewMember(character.Info, afflictions));
-                    }
-                }
-                charactersWithAfflictionChanges.Clear();
                 processAfflictionChangesTimer = ProcessAfflictionChangesInterval;
-
-                // If a pending crewmember has died since we last checked, refresh the whole UI
-                if (RemoveInvalidPendingHeals())
+                if (campaign is not null)
                 {
-                    OnUpdate?.Invoke();
+                    campaign.RunCampaignWorldUI(RefreshAfflictionsAndCrew);
                 }
                 else
                 {
-                    // Otherwise, refresh just the crew panel every tick so it gets up to date faster
-                    ui?.UpdateCrewPanel();
+                    RefreshAfflictionsAndCrew();
                 }
             }
 
@@ -117,6 +105,28 @@ namespace Barotrauma
             requestBucket.Update(deltaTime);
 
             static void CallbackOnlyTimeout(Action<CallbackOnlyRequest> callback) { callback(new CallbackOnlyRequest(RequestResult.Timeout)); }
+        }
+
+        private void RefreshAfflictionsAndCrew()
+        {
+            if (GameMain.NetworkMember is null)
+            {
+                foreach (var character in charactersWithAfflictionChanges)
+                {
+                    ImmutableArray<NetAffliction> afflictions = GetAllAfflictions(character.CharacterHealth);
+                    ui?.UpdateAfflictions(new NetCrewMember(character.Info, afflictions));
+                }
+            }
+            charactersWithAfflictionChanges.Clear();
+
+            if (RemoveInvalidPendingHeals())
+            {
+                OnUpdate?.Invoke();
+            }
+            else
+            {
+                ui?.UpdateCrewPanel();
+            }
         }
 
         public bool IsAfflictionPending(NetCrewMember character, NetAffliction affliction)
@@ -169,7 +179,15 @@ namespace Barotrauma
 
         private void OnMoneyChanged(WalletChangedEvent e)
         {
-            if (e.Wallet.IsOwnWallet) { OnUpdate?.Invoke(); }
+            if (!e.Wallet.IsOwnWallet || OnUpdate is null) { return; }
+            if (ThreadManager.IsClientSimulationThread && campaign is not null)
+            {
+                campaign.RunCampaignWorldUI(() => OnUpdate?.Invoke());
+            }
+            else
+            {
+                OnUpdate?.Invoke();
+            }
         }
 
         // if you have more than 5000 ping there are probably more important things to worry about but hey just in case

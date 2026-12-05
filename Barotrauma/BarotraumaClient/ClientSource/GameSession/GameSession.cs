@@ -178,6 +178,11 @@ namespace Barotrauma
 
         public void AddToGUIUpdateList()
         {
+            // Prepare the campaign UI on the main thread before the simulation or HUD can use it.
+            if (GameMode is MultiPlayerCampaign campaignMode)
+            {
+                campaignMode.PrepareCampaignUI();
+            }
             if (GUI.DisableHUD) { return; }
             GameMode?.AddToGUIUpdateList();
             tabMenu?.AddToGUIUpdateList();
@@ -253,6 +258,8 @@ namespace Barotrauma
 
         internal void UpdateInterface(float deltaTime)
         {
+            Campaign?.UpdateCampaignInterface(deltaTime);
+
             if (GUI.DisableHUD) { return; }
 
             if (tabMenu == null)

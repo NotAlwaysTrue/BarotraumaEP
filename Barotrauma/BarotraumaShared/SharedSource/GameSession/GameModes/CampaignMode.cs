@@ -1012,6 +1012,9 @@ namespace Barotrauma
 
         public override void End(CampaignMode.TransitionType transitionType = CampaignMode.TransitionType.None)
         {
+#if CLIENT
+            CloseLowFuelWarning();
+#endif
             List<Item> takenItems = new List<Item>();
             if (Level.Loaded?.Type == LevelData.LevelType.Outpost)
             {
@@ -1389,7 +1392,7 @@ namespace Barotrauma
             }
 
 #if CLIENT
-            ShowCampaignUI = false;
+            CloseCampaignInterface();
 #endif
             if (!npc.Removed)
             {

@@ -100,15 +100,29 @@ namespace Barotrauma
         public override void Update(float deltaTime)
         {
             if (isFinished) { return; }
-            UpdateProjSpecific();
-            isFinished = true;
+#if CLIENT
+            if (DeferWorldUIAction(Finish)) { return; }
+#endif
+            Finish();
+
+            void Finish()
+            {
+                UpdateProjSpecific();
+                isFinished = true;
+            }
         }
 
         partial void UpdateProjSpecific();
 
         public override bool IsFinished(ref string goToLabel) => isFinished;
 
-        public override void Reset(bool shouldEndConversations = true) => isFinished = false;
+        public override void Reset(bool shouldEndConversations = true)
+        {
+#if CLIENT
+            CancelPendingWorldUIAction();
+#endif
+            isFinished = false;
+        }
 
         public override string ToDebugString() => $"{ToolBox.GetDebugSymbol(isFinished)} {nameof(MessageBoxAction)}";
 

@@ -44,8 +44,8 @@ namespace Barotrauma
 #if SERVER
                     NotifyUnlock(connection);
 #else
-                    new GUIMessageBox(string.Empty, TextManager.Get("pathunlockedgeneric"),
-                        Array.Empty<LocalizedString>(), type: GUIMessageBox.Type.InGame, iconStyle: "UnlockPathIcon", relativeSize: new Vector2(0.3f, 0.15f), minSize: new Point(512, 128));
+                    GameMain.RunWorldUI(static () => new GUIMessageBox(string.Empty, TextManager.Get("pathunlockedgeneric"),
+                        Array.Empty<LocalizedString>(), type: GUIMessageBox.Type.InGame, iconStyle: "UnlockPathIcon", relativeSize: new Vector2(0.3f, 0.15f), minSize: new Point(512, 128)));
 #endif
                 }
             }

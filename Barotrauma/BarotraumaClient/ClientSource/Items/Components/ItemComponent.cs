@@ -580,7 +580,7 @@ namespace Barotrauma.Items.Components
             }
             else if (!GameMain.TryQueueGameplayCommand(Apply))
             {
-                GameMain.TryPostPluginWorldWork(Apply, static () => { }, onMainThread: false);
+                GameMain.TryPostWorldWork(Apply, static () => { }, onMainThread: false);
             }
 
             void Apply()

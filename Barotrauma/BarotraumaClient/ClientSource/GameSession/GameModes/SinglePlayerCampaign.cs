@@ -27,18 +27,7 @@ namespace Barotrauma
         {
             if (CoroutineManager.IsCoroutineRunning("LevelTransition") || CoroutineManager.IsCoroutineRunning("SubmarineTransition") || gameOver) { return; }
 
-            if (PlayerInput.SecondaryMouseButtonClicked() ||
-                PlayerInput.KeyHit(Microsoft.Xna.Framework.Input.Keys.Escape))
-            {
-                ShowCampaignUI = false;
-                if (GUIMessageBox.VisibleBox?.UserData is RoundSummary roundSummary &&
-                    roundSummary.ContinueButton != null &&
-                    roundSummary.ContinueButton.Visible)
-                {
-                    GUIMessageBox.MessageBoxes.Remove(GUIMessageBox.VisibleBox);
-                }
-            }
-
+            HandleCampaignDismissInput();
             SlideshowPlayer?.UpdateManually(deltaTime);
 
             CrewManager.ChatBox?.Update(deltaTime);
@@ -470,38 +459,21 @@ namespace Barotrauma
             };
         }
 
+        protected override bool CanUpdateCampaignInterface => base.CanUpdateCampaignInterface &&
+            !CoroutineManager.IsCoroutineRunning("SubmarineTransition") && !gameOver;
+
         protected override void UpdateGameModeSpecific(float deltaTime)
         {
-            if (CoroutineManager.IsCoroutineRunning("LevelTransition") || CoroutineManager.IsCoroutineRunning("SubmarineTransition") || gameOver) { return; }
-
-            base.UpdateGameModeSpecific(deltaTime);
-
-            SlideshowPlayer?.UpdateManually(deltaTime);
+            if (!CanUpdateCampaignInterface) { return; }
 
             Map?.Radiation?.UpdateRadiation(deltaTime);
-
-            if (PlayerInput.SecondaryMouseButtonClicked() ||
-                PlayerInput.KeyHit(Microsoft.Xna.Framework.Input.Keys.Escape))
-            {
-                ShowCampaignUI = false;
-                if (GUIMessageBox.VisibleBox?.UserData is RoundSummary roundSummary &&
-                    roundSummary.ContinueButton != null &&
-                    roundSummary.ContinueButton.Visible)
-                {
-                    GUIMessageBox.MessageBoxes.Remove(GUIMessageBox.VisibleBox);
-                }
-            }
 
             if (ShowCampaignUI || ForceMapUI)
             {
                 Character.DisableControls = true;
             }
 
-            if (!GUI.DisableHUD && !GUI.DisableUpperHUD)
-            {
-                endRoundButton.UpdateManually(deltaTime);
-                if (CoroutineManager.IsCoroutineRunning("LevelTransition") || ForceMapUI) { return; }
-            }
+            if (!GUI.DisableHUD && !GUI.DisableUpperHUD && ForceMapUI) { return; }
 
             var transitionType = GetAvailableTransition(out _, out Submarine leavingSub);
             if (transitionType == TransitionType.TeleportToLocation)
@@ -534,7 +506,7 @@ namespace Barotrauma
                 }
                 else if (transitionType == TransitionType.None && CampaignUI.SelectedTab == InteractionType.Map)
                 {
-                    ShowCampaignUI = false;
+                    CloseCampaignInterface();
                 }
                 HintManager.OnAvailableTransition(transitionType);
             }
