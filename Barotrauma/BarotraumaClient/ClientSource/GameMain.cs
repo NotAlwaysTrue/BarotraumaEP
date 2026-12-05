@@ -1241,7 +1241,7 @@ namespace Barotrauma
 #endif
                 }
 
-                CoroutineManager.UpdateMainThread(Paused, (float)Timing.Step);
+                CoroutineManager.Update(Paused, (float)Timing.Step);
 
                 SteamManager.Update((float)Timing.Step);
 
