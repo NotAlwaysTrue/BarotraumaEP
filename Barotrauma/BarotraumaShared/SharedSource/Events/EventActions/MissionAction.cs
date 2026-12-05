@@ -326,11 +326,12 @@ namespace Barotrauma
                 if (createMessageBox)
                 {
 #if CLIENT
-                    new GUIMessageBox(string.Empty, RichString.Rich(TextManager.GetWithVariable("missionunlocked", "[missionname]", unlockedMission.NameWithContentPackage)),
+                    GameMain.RunWorldUI(() => new GUIMessageBox(string.Empty,
+                        RichString.Rich(TextManager.GetWithVariable("missionunlocked", "[missionname]", unlockedMission.NameWithContentPackage)),
                         Array.Empty<LocalizedString>(), type: GUIMessageBox.Type.InGame, icon: unlockedMission.Prefab.Icon, relativeSize: new Vector2(0.3f, 0.15f), minSize: new Point(512, 128))
-                    {
-                        IconColor = unlockedMission.Prefab.IconColor
-                    };
+                        {
+                            IconColor = unlockedMission.Prefab.IconColor
+                        });
 #endif
                 }
 #if SERVER

@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using Barotrauma.IO;
 using System.Linq;
+using System.Threading;
 using System.Xml.Linq;
 
 namespace Barotrauma
@@ -38,6 +39,9 @@ namespace Barotrauma
         /// Stores received from the server that are more recent than a save we don't have yet, applied once that save has been loaded (see <see cref="ApplyPendingStores"/>).
         /// </summary>
         private (UInt16 SaveID, UInt16 LocationIndex, XElement StoresElement)? pendingStores;
+
+        private int openCampaignMapRequested;
+        private bool campaignUIInitializationQueued;
 
         public Wallet PersonalWallet => Character.Controlled?.Wallet ?? Wallet.Invalid;
         public override Wallet Wallet => GetWallet();
@@ -146,12 +150,7 @@ namespace Barotrauma
             {
                 TryEndRoundWithFuelCheck(
                     onConfirm: () => GameMain.Client.RequestStartRound(),
-                    onReturnToMapScreen: () =>
-                    {
-                        ShowCampaignUI = true;
-                        if (CampaignUI == null) { InitCampaignUI(); }
-                        CampaignUI.SelectTab(InteractionType.Map);
-                    });
+                    onReturnToMapScreen: RequestOpenCampaignMap);
                 return true;
             };
 
@@ -165,10 +164,13 @@ namespace Barotrauma
                 ToolTip = TextManager.Get("ReadyCheck.Tooltip"),
                 OnClicked = delegate
                 {
-                    if (CrewManager != null && CrewManager.ActiveReadyCheck == null)
+                    RunCampaignWorldUI(() =>
                     {
-                        ReadyCheck.CreateReadyCheck();
-                    }
+                        if (CrewManager != null && CrewManager.ActiveReadyCheck == null)
+                        {
+                            ReadyCheck.CreateReadyCheck();
+                        }
+                    });
                     return true;
                 },
                 UserData = "ReadyCheckButton"
@@ -177,8 +179,10 @@ namespace Barotrauma
 
         public void InitCampaignUI()
         {
+            if (CampaignUI != null) { return; }
+
             campaignUIContainer = new GUIFrame(new RectTransform(Vector2.One, GUI.Canvas, Anchor.Center), style: "InnerGlow", color: Color.Black);
-            CampaignUI = new CampaignUI(this, campaignUIContainer)
+            var campaignUI = new CampaignUI(this, campaignUIContainer)
             {
                 StartRound = () =>
                 {
@@ -186,10 +190,60 @@ namespace Barotrauma
                     GameMain.Client.RequestStartRound();
                 }
             };
+            Volatile.Write(ref CampaignUI, campaignUI);
+        }
+
+        internal void PrepareCampaignUI()
+        {
+            bool openMap = Interlocked.Exchange(ref openCampaignMapRequested, 0) != 0;
+            if (!CanPrepareCampaignUI()) { return; }
+
+            if (openMap)
+            {
+                RunCampaignWorldUI(OpenCampaignMap);
+            }
+            else if (CampaignUI == null && !campaignUIInitializationQueued && NeedsCampaignUI)
+            {
+                campaignUIInitializationQueued = true;
+                RunCampaignWorldUI(() =>
+                {
+                    campaignUIInitializationQueued = false;
+                    if (NeedsCampaignUI) { InitCampaignUI(); }
+                }, () => campaignUIInitializationQueued = false);
+            }
+        }
+
+        private bool NeedsCampaignUI => ShowCampaignUI || ForceMapUI || Level.IsLoadedOutpost;
+
+        private bool CanPrepareCampaignUI() =>
+            GameMain.GameSession is { IsRunning: true } session && session.GameMode == this &&
+            GameMain.Client is { IsConnected: true, GameStarted: true } && Level.Loaded != null &&
+            !CoroutineManager.IsCoroutineRunning("LevelTransition");
+
+        internal void CancelPendingCampaignMap() => Interlocked.Exchange(ref openCampaignMapRequested, 0);
+
+        internal void RequestOpenCampaignMap()
+        {
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                Interlocked.Exchange(ref openCampaignMapRequested, 1);
+            }
+            else if (CanPrepareCampaignUI())
+            {
+                RunCampaignWorldUI(OpenCampaignMap);
+            }
+        }
+
+        private void OpenCampaignMap()
+        {
+            ShowCampaignUI = true;
+            InitCampaignUI();
+            CampaignUI.SelectTab(InteractionType.Map);
         }
 
         public override void Start()
         {
+            CancelPendingCampaignMap();
             base.Start();
             CoroutineManager.StartCoroutine(CoroutineThread.Main, DoInitialCameraTransition(), "MultiplayerCampaign.DoInitialCameraTransition");
         }
@@ -383,55 +437,29 @@ namespace Barotrauma
         {
             if (CoroutineManager.IsCoroutineRunning("LevelTransition") || Level.Loaded == null) { return; }
 
-            base.UpdateGameModeSpecific(deltaTime);
-
+            var selectedTab = Volatile.Read(ref CampaignUI)?.SelectedTab;
             // The server rejects purchases when there's no merchant in range, so close the store instead of letting them just fail without feedback
-            if (ShowCampaignUI && CampaignUI?.SelectedTab == InteractionType.Store &&
+            if (ShowCampaignUI && selectedTab == InteractionType.Store &&
                 // Use a slightly shorter distance than the server, so the store closes before the server would start rejecting
                 !HasCampaignInteractionAvailable(Character.Controlled, InteractionType.Store, MaxCampaignInteractionDistance * 0.9f))
             {
-                ShowCampaignUI = false;
+                CloseCampaignInterface();
             }
 
             if (ShowCampaignUI || ForceMapUI)
             {
-                if (CampaignUI == null) { InitCampaignUI(); }
                 Character.DisableControls = true;                
             }
 
-            SlideshowPlayer?.UpdateManually(deltaTime);
+            if (!GUI.DisableHUD && !GUI.DisableUpperHUD && ForceMapUI) { return; }
 
-            if (PlayerInput.SecondaryMouseButtonClicked() ||
-                PlayerInput.KeyHit(Microsoft.Xna.Framework.Input.Keys.Escape))
-            {
-                ShowCampaignUI = false;
-                if (GUIMessageBox.VisibleBox?.UserData is RoundSummary roundSummary &&
-                    roundSummary.ContinueButton != null &&
-                    roundSummary.ContinueButton.Visible)
-                {
-                    GUIMessageBox.MessageBoxes.Remove(GUIMessageBox.VisibleBox);
-                }
-            }
-
-            if (!GUI.DisableHUD && !GUI.DisableUpperHUD)
-            {
-                endRoundButton.UpdateManually(deltaTime);
-                ReadyCheckButton?.UpdateManually(deltaTime);
-                if (CoroutineManager.IsCoroutineRunning("LevelTransition") || ForceMapUI) { return; }
-            }
-
-            if (Level.Loaded.Type == LevelData.LevelType.Outpost)
-            {
-                //note that we don't force the map to open if the sub leaves the bounds of the level, like we do in single player
-                //that'd be problematic in MP because it doesn't pause the game, and not every player has access to use the map
-                if (CampaignUI == null) { InitCampaignUI(); }
-            }
-            else
+            // Do not close the map based on submarine position while the players are at an outpost.
+            if (!Level.IsLoadedOutpost)
             {
                 var transitionType = GetAvailableTransition(out _, out _);
-                if (transitionType == TransitionType.None && CampaignUI?.SelectedTab == InteractionType.Map)
+                if (transitionType == TransitionType.None && selectedTab == InteractionType.Map)
                 {
-                    ShowCampaignUI = false;
+                    CloseCampaignInterface();
                 }
                 HintManager.OnAvailableTransition(transitionType);
             }
@@ -444,6 +472,7 @@ namespace Barotrauma
 
         public override void End(TransitionType transitionType = TransitionType.None)
         {
+            CancelPendingCampaignMap();
             base.End(transitionType);
             ForceMapUI = ShowCampaignUI = false;
             SlideshowPlayer?.Finish();

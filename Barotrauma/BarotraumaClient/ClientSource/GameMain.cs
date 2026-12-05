@@ -42,7 +42,7 @@ namespace Barotrauma
         private static int updateCount = 0;
         private GameplaySimulation gameplaySimulation;
         private Exception gameplaySimulationFailure;
-        private readonly Queue<(Action Run, Action Discard)> pluginWorldHandoffs = new();
+        private readonly Queue<(Action Run, Action Discard)> mainThreadWorldHandoffs = new();
         internal static bool HasGameplaySimulation => Instance?.gameplaySimulation != null;
         public static int CurrentUpdateRate
         {
@@ -491,7 +491,7 @@ namespace Barotrauma
         {
             IsExiting = true;
             StopGameplaySimulation();
-            while (pluginWorldHandoffs.TryDequeue(out var handoff)) { handoff.Discard(); }
+            while (mainThreadWorldHandoffs.TryDequeue(out var handoff)) { handoff.Discard(); }
             StopInitialLoading();
             TextureLoader.CancelAll();
             ThreadManager.Current?.Shutdown();
@@ -569,7 +569,19 @@ namespace Barotrauma
             return true;
         }
 
-        internal static bool TryPostPluginWorldWork(Action action, Action discard, bool onMainThread)
+        internal static void RunWorldUI(Action action)
+        {
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                TryPostWorldWork(action, static () => { }, onMainThread: true);
+            }
+            else
+            {
+                action();
+            }
+        }
+
+        internal static bool TryPostWorldWork(Action action, Action discard, bool onMainThread)
         {
             var session = GameSession;
             int? round = session?.RoundWorldRevision;
@@ -587,7 +599,7 @@ namespace Barotrauma
                 }
                 else if (onMainThread)
                 {
-                    game.pluginWorldHandoffs.Enqueue((RunInRequestedWorld, discard));
+                    game.mainThreadWorldHandoffs.Enqueue((RunInRequestedWorld, discard));
                 }
                 else
                 {
@@ -609,12 +621,12 @@ namespace Barotrauma
             }
         }
 
-        private void ProcessPluginWorldHandoffs()
+        private void ProcessMainThreadWorldHandoffs()
         {
-            if (pluginWorldHandoffs.Count == 0 || Client?.AwaitingWorldOwnership == true) { return; }
+            if (mainThreadWorldHandoffs.Count == 0 || Client?.AwaitingWorldOwnership == true) { return; }
             TryProcessGameplayHandoff(() =>
             {
-                while (pluginWorldHandoffs.TryDequeue(out var handoff)) { handoff.Run(); }
+                while (mainThreadWorldHandoffs.TryDequeue(out var handoff)) { handoff.Run(); }
             });
         }
 
@@ -856,7 +868,7 @@ namespace Barotrauma
                 StopGameplaySimulation();
                 throw new InvalidOperationException("The client simulation step failed.", failure);
             }
-            ProcessPluginWorldHandoffs();
+            ProcessMainThreadWorldHandoffs();
 
             PlayerInput.UpdateVariable();
             gameplaySimulation?.SupplyInput(PlayerInput.ReadPlatformSample());

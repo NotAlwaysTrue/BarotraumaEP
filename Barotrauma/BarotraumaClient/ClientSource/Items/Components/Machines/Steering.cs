@@ -539,6 +539,11 @@ namespace Barotrauma.Items.Components
 
             void OpenMap(CampaignMode campaign)
             {
+                if (campaign is MultiPlayerCampaign multiplayerCampaign)
+                {
+                    multiplayerCampaign.RequestOpenCampaignMap();
+                    return;
+                }
                 campaign.ShowCampaignUI = true;
                 campaign.CampaignUI.SelectTab(CampaignMode.InteractionType.Map);
             }

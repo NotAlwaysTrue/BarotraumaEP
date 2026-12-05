@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 
 namespace Barotrauma
 {
@@ -102,6 +103,34 @@ namespace Barotrauma
         }
 
         public readonly ScriptedEvent ParentEvent;
+
+#if CLIENT
+        private object pendingWorldUIAction;
+
+        protected bool DeferWorldUIAction(Action action)
+        {
+            if (!ThreadManager.IsClientSimulationThread) { return false; }
+            if (Volatile.Read(ref pendingWorldUIAction) != null) { return true; }
+
+            var request = new object();
+            Volatile.Write(ref pendingWorldUIAction, request);
+            if (!GameMain.TryPostWorldWork(() =>
+                {
+                    if (Interlocked.CompareExchange(ref pendingWorldUIAction, null, request) == request)
+                    {
+                        action();
+                    }
+                }, Discard, onMainThread: true))
+            {
+                Discard();
+            }
+            return true;
+
+            void Discard() => Interlocked.CompareExchange(ref pendingWorldUIAction, null, request);
+        }
+
+        protected void CancelPendingWorldUIAction() => Interlocked.Exchange(ref pendingWorldUIAction, null);
+#endif
 
         public virtual Mission ParentMission { get; set; }
 
