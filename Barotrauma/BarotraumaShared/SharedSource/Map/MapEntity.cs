@@ -749,6 +749,7 @@ namespace Barotrauma
 #endif
             Powered.UpdatePower(deltaTime);
             Item.UpdatePendingConditionUpdates(deltaTime);
+            Item.SampleItemGroupingPrototype();
             Item lastUpdatedItem = null;
             try
             {
