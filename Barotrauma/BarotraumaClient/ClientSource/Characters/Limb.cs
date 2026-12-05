@@ -841,8 +841,6 @@ namespace Barotrauma
                 }
             }
             
-            float herpesStrength = character.CharacterHealth.GetAfflictionStrengthByType(AfflictionPrefab.SpaceHerpesType);
-
             bool hideLimb = ShouldHideLimb(this);
             if (!hideLimb && Params.InheritHiding != LimbType.None)
             {
@@ -983,11 +981,15 @@ namespace Barotrauma
             }
             if (onlyDrawable == null)
             {
-                if (HerpesSprite != null && !wearableTypesToHide.Contains(WearableType.Herpes) && herpesStrength > 0)
+                if (HerpesSprite is { } herpesSprite && !wearableTypesToHide.Contains(WearableType.Herpes))
                 {
-                    float alpha = Math.Min(herpesStrength * 2 / 100.0f, 1.0f);
-                    DrawWearable(HerpesSprite, depthStep, spriteBatch, blankColor, alpha: alpha, spriteEffect);
-                    depthStep += step;
+                    float herpesStrength = WorldRenderPoses.GetSpaceHerpesStrength(character);
+                    if (herpesStrength > 0.0f)
+                    {
+                        float alpha = Math.Min(herpesStrength * 2 / 100.0f, 1.0f);
+                        DrawWearable(herpesSprite, depthStep, spriteBatch, blankColor, alpha: alpha, spriteEffect);
+                        depthStep += step;
+                    }
                 }
                 if (drawHuskSprite)
                 {

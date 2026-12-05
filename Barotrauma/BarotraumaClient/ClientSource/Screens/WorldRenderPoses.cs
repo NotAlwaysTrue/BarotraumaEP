@@ -23,7 +23,7 @@ internal sealed class WorldRenderPoses
     private readonly List<LightSource> lights = new();
     private readonly List<BackgroundCreature> backgroundCreatures = new();
     private readonly Dictionary<BackgroundCreature, BackgroundCreature.RenderState> backgroundCreatureStates = new();
-    private readonly Dictionary<Character, bool> visibleCharacters = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Character, CharacterRenderState> characterStates = new(ReferenceEqualityComparer.Instance);
     private readonly List<CharacterHUD.WorldInteractionIcon> interactionIcons = new();
     private readonly Dictionary<DeformableSprite, DeformableSprite.Deformation> deformations = new();
     private readonly Dictionary<Item, Item.HudState> itemHudStates = new();
@@ -50,6 +50,8 @@ internal sealed class WorldRenderPoses
 
     private readonly record struct SubmarinePose(Vector2 PreviousPosition, Vector2 Position);
 
+    private readonly record struct CharacterRenderState(bool IsVisible, float SpaceHerpesStrength);
+
     internal void Capture()
     {
         submarines.Clear();
@@ -69,7 +71,7 @@ internal sealed class WorldRenderPoses
         lightMapComponents.AddRange(ItemComponent.DrawInLightMap);
         electricalDischargers.Clear();
         electricalDischargers.AddRange(ElectricalDischarger.List);
-        visibleCharacters.Clear();
+        characterStates.Clear();
 
         foreach (Submarine submarine in Submarine.Loaded)
         {
@@ -298,19 +300,42 @@ internal sealed class WorldRenderPoses
         }
     }
 
-    internal void CaptureCharacterVisibility()
+    internal void CaptureCharacterVisuals()
     {
         foreach (Character character in characters)
         {
-            visibleCharacters[character] = character.IsVisible;
+            bool visible = character.IsVisible;
+            float spaceHerpesStrength = visible && character.Enabled
+                ? ReadSpaceHerpesStrength(character)
+                : 0.0f;
+            characterStates[character] = new CharacterRenderState(visible, spaceHerpesStrength);
         }
     }
 
     internal static bool TryCharacterVisibility(Character character, out bool visible)
     {
+        if (currentFrame != null && currentFrame.characterStates.TryGetValue(character, out var state))
+        {
+            visible = state.IsVisible;
+            return true;
+        }
         visible = default;
-        return currentFrame != null && currentFrame.visibleCharacters.TryGetValue(character, out visible);
+        return false;
     }
+
+    internal static float GetSpaceHerpesStrength(Character character)
+    {
+        if (currentFrame != null)
+        {
+            return currentFrame.characterStates.GetValueOrDefault(character).SpaceHerpesStrength;
+        }
+
+        // The live state belongs to the drawing thread only in single-threaded paths.
+        return GameMain.HasGameplaySimulation ? 0.0f : ReadSpaceHerpesStrength(character);
+    }
+
+    private static float ReadSpaceHerpesStrength(Character character) =>
+        character.CharacterHealth?.GetAfflictionStrengthByType(AfflictionPrefab.SpaceHerpesType) ?? 0.0f;
 
     private void CaptureSubmarine(Submarine submarine) =>
         submarines[submarine] = new SubmarinePose(submarine.PreviousDrawPosition, submarine.Position);
