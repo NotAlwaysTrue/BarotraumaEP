@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.IO;
 using Microsoft.Xna.Framework;
 using System;
@@ -411,12 +411,6 @@ namespace Barotrauma.Networking
         }
 
         public const int DefaultTickRate = 20;
-
-        [Serialize(0.0f, IsPropertySaveable.Yes, description: "Seconds between passive item updates on this server. Zero keeps the normal update rate."), DoNotSyncOverNetwork]
-        public float PassiveItemUpdateInterval { get; set; }
-
-        [Serialize(5000.0f, IsPropertySaveable.Yes, description: "Maximum player distance in world units for an item with active effects to update at the normal rate."), DoNotSyncOverNetwork]
-        public float PassiveItemMaxDistance { get; set; }
 
         private int tickRate = DefaultTickRate;
         [Serialize(DefaultTickRate, IsPropertySaveable.Yes)]
