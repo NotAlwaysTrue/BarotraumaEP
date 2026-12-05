@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Bug reports
+  - name: Vanilla Barotrauma bug reports
     url: https://github.com/FakeFishGames/Barotrauma/discussions/categories/bug-reports
-    about: Please post your bug reports in the Discussions section.
+    about: Report issues that also reproduce in unmodified Barotrauma to the upstream project.
