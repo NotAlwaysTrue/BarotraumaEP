@@ -75,7 +75,7 @@ namespace Barotrauma
             {
                 UpdateCharacterVisibility(frame.Poses.Characters, view, updateDrawPositions: false);
             }
-            frame.Poses.CaptureCharacterVisibility();
+            frame.Poses.CaptureCharacterVisuals();
             frame.Poses.CaptureDeformations();
             frame.Poses.CaptureLights(GameMain.LightManager.Lights);
             frame.Poses.CaptureBackgroundCreatures(Level.Loaded?.BackgroundCreatureManager);
