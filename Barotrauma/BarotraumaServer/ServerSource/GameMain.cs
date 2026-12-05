@@ -367,7 +367,7 @@ namespace Barotrauma
                     }
                     SteamManager.Update((float)Timing.Step);
                     TaskPool.Update();
-                    CoroutineManager.UpdateMainThread(paused: false, (float)Timing.Step);
+                    CoroutineManager.Update(paused: false, (float)Timing.Step);
 
                     foreach (var hook in PluginData.GetHooks<PluginOnPostUpdateDelegate>())
                     {

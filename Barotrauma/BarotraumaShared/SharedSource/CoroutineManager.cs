@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 
 namespace Barotrauma
@@ -317,6 +318,9 @@ namespace Barotrauma
         }
 #endif
 
+        // Public entry point of the main scheduler. LuaCs hooks its think event and Timer into a Harmony postfix on
+        // this method, so the dedicated server loop must call it (not UpdateMainThread) and it must not be inlined.
+        [MethodImpl(MethodImplOptions.NoInlining)]
         public static void Update(bool paused, float deltaTime) => UpdateMainThread(paused, deltaTime);
 
         internal static void UpdateMainThread(bool paused, float deltaTime)
