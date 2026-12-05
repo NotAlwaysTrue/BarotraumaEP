@@ -11,7 +11,7 @@ namespace Barotrauma
 {
     public class CampaignUI
     {
-        private CampaignMode.InteractionType selectedTab;
+        private volatile CampaignMode.InteractionType selectedTab;
 
         private GUIFrame[] tabs;
 

@@ -94,6 +94,7 @@ namespace Barotrauma.Networking
         private RoundInitStatus roundInitStatus = RoundInitStatus.NotStarted;
 
         public bool RoundStarting => roundInitStatus == RoundInitStatus.Starting || roundInitStatus == RoundInitStatus.WaitingForStartGameFinalize;
+        internal bool IsConnected => connected;
         internal bool CanRunIndependentWorld => connected && GameStarted &&
             roundInitStatus == RoundInitStatus.Started && !EntityEventManager.MidRoundSyncing;
 
@@ -1200,6 +1201,11 @@ namespace Barotrauma.Networking
         {
             worldHandoffMessages.Clear();
             GameMain.StopGameplaySimulation();
+            if (GameMain.GameSession?.Campaign is MultiPlayerCampaign campaign)
+            {
+                campaign.CancelPendingCampaignMap();
+                campaign.CloseLowFuelWarning();
+            }
             bool wasConnected = connected;
             connected = false;
             connectCancelled = true;

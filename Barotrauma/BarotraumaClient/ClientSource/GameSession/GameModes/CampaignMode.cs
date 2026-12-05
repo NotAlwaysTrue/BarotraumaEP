@@ -2,6 +2,7 @@ using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -45,8 +46,12 @@ namespace Barotrauma
             protected set;
         }
 
-        private bool showCampaignUI;
+        private volatile bool showCampaignUI;
         private bool wasChatBoxOpen;
+        private int campaignVisibilityRevision;
+        private int closeCampaignUIRequested;
+        private GUIMessageBox lowFuelWarning;
+        private float pendingCampaignUIUpdateTime;
         public bool ShowCampaignUI
         {
             get { return showCampaignUI; }
@@ -83,6 +88,7 @@ namespace Barotrauma
                 }
 
                 showCampaignUI = value;
+                Interlocked.Increment(ref campaignVisibilityRevision);
             }
         }
 
@@ -356,16 +362,23 @@ namespace Barotrauma
         partial void ShowNPCMenuInteractionProjSpecific(Character npc, Character interactor, InteractionType interactionType)
         {
             if (npc == null || interactor == null) { return; }
+            if (interactionType is InteractionType.None or InteractionType.Talk or InteractionType.Examine) { return; }
+
+            RunCampaignWorldUI(() => OpenNPCMenu(npc, interactor, interactionType));
+        }
+
+        private void OpenNPCMenu(Character npc, Character interactor, InteractionType interactionType)
+        {
+            if (npc.Removed || interactor.Removed || interactor.IsIncapacitated) { return; }
+            if (interactionType == InteractionType.Upgrade && !UpgradeManager.CanUpgradeSub())
+            {
+                UpgradeManager.CreateUpgradeErrorMessage(TextManager.Get("Dialog.CantUpgrade").Value, IsSinglePlayer, npc);
+                return;
+            }
+            if (this is MultiPlayerCampaign campaign) { campaign.InitCampaignUI(); }
 
             switch (interactionType)
             {
-                case InteractionType.None:
-                case InteractionType.Talk:
-                case InteractionType.Examine:
-                    return;
-                case InteractionType.Upgrade when !UpgradeManager.CanUpgradeSub():
-                    UpgradeManager.CreateUpgradeErrorMessage(TextManager.Get("Dialog.CantUpgrade").Value, IsSinglePlayer, npc);
-                    return;
                 case InteractionType.Crew when GameMain.NetworkMember != null:
                     CampaignUI.HRManagerUI.SendCrewState(false);
                     goto default;
@@ -401,9 +414,63 @@ namespace Barotrauma
             ReadyCheckButton?.AddToGUIUpdateList();
         }
 
-        protected void TryEndRoundWithFuelCheck(Action onConfirm, Action onReturnToMapScreen)
+        internal void RunCampaignWorldUI(Action action, Action discard = null)
         {
-            if (Submarine.MainSub == null) { return; }
+            discard ??= static () => { };
+            // These actions can build widgets and read or mutate gameplay state.
+            if (ThreadManager.IsClientSimulationThread || GameMain.HasGameplaySimulation)
+            {
+                if (!GameMain.TryPostWorldWork(Run, discard, onMainThread: true)) { discard(); }
+            }
+            else
+            {
+                Run();
+            }
+
+            void Run()
+            {
+                if (GameMain.GameSession is { IsRunning: true } session && session.Campaign == this &&
+                    Screen.Selected == GameMain.GameScreen && CanUpdateCampaignInterface &&
+                    (this is not MultiPlayerCampaign || GameMain.Client is { IsConnected: true, GameStarted: true }))
+                {
+                    action();
+                }
+                else
+                {
+                    discard();
+                }
+            }
+        }
+
+        protected void CloseCampaignInterface()
+        {
+            if (!ThreadManager.IsClientSimulationThread)
+            {
+                ShowCampaignUI = false;
+                return;
+            }
+            if (!ShowCampaignUI || Interlocked.Exchange(ref closeCampaignUIRequested, 1) != 0) { return; }
+
+            int visibilityRevision = Volatile.Read(ref campaignVisibilityRevision);
+            var selectedTab = Volatile.Read(ref CampaignUI)?.SelectedTab;
+            RunCampaignWorldUI(() =>
+            {
+                ClearRequest();
+                if (campaignVisibilityRevision == visibilityRevision && CampaignUI?.SelectedTab == selectedTab)
+                {
+                    ShowCampaignUI = false;
+                }
+            }, ClearRequest);
+
+            void ClearRequest() => Interlocked.Exchange(ref closeCampaignUIRequested, 0);
+        }
+
+        protected void TryEndRoundWithFuelCheck(Action onConfirm, Action onReturnToMapScreen) =>
+            RunCampaignWorldUI(() => CheckFuelBeforeEndingRound(onConfirm, onReturnToMapScreen));
+
+        private void CheckFuelBeforeEndingRound(Action onConfirm, Action onReturnToMapScreen)
+        {
+            if (Submarine.MainSub == null || lowFuelWarning != null && GUIMessageBox.MessageBoxes.Contains(lowFuelWarning)) { return; }
 
             Submarine.MainSub.CheckFuel();
             bool lowFuel = Submarine.MainSub.Info.LowFuel;
@@ -413,13 +480,22 @@ namespace Barotrauma
             }
             if (Level.IsLoadedFriendlyOutpost && lowFuel && CargoManager.PurchasedItems.None(i => i.Value.Any(pi => pi.ItemPrefab.Tags.Contains(Tags.ReactorFuel))))
             {
-                var extraConfirmationBox =
+                var extraConfirmationBox = lowFuelWarning =
                     new GUIMessageBox(TextManager.Get("lowfuelheader"),
                     TextManager.Get("lowfuelwarning"),
                     new LocalizedString[2] { TextManager.Get("ok"), TextManager.Get("cancel") });
                 extraConfirmationBox.UserData = "verificationprompt"; // Handles esc automatically
-                extraConfirmationBox.Buttons[0].OnClicked = (b, o) => { Confirm(); return true; };
-                extraConfirmationBox.Buttons[0].OnClicked += extraConfirmationBox.Close;
+                var session = GameMain.GameSession;
+                int revision = session.RoundWorldRevision;
+                extraConfirmationBox.Buttons[0].OnClicked = (b, o) =>
+                {
+                    extraConfirmationBox.Close();
+                    if (GameMain.GameSession == session && session.RoundWorldRevision == revision)
+                    {
+                        RunCampaignWorldUI(Confirm);
+                    }
+                    return true;
+                };
                 extraConfirmationBox.Buttons[1].OnClicked = extraConfirmationBox.Close;
             }
             else
@@ -518,17 +594,22 @@ namespace Barotrauma
             warningBox.Buttons[1].OnClicked = warningBox.Close;
         }
 
-        protected override void UpdateGameModeSpecific(float deltaTime)
+        protected virtual bool CanUpdateCampaignInterface =>
+            Level.Loaded != null && !CoroutineManager.IsCoroutineRunning("LevelTransition");
+
+        internal void UpdateCampaignInterface(float deltaTime)
         {
+            if (!CanUpdateCampaignInterface) { return; }
+
             MedicalClinic?.Update(deltaTime);
 
-            if (PlayerInput.KeyHit(Microsoft.Xna.Framework.Input.Keys.Escape))
+            if (PlayerInput.KeyHit(Keys.Escape))
             {
                 GUIMessageBox.MessageBoxes.RemoveAll(mb => mb.UserData is RoundSummary);
             }
 #if DEBUG
             if (GUI.KeyboardDispatcher.Subscriber == null &&
-                PlayerInput.KeyHit(Microsoft.Xna.Framework.Input.Keys.M) &&
+                PlayerInput.KeyHit(Keys.M) &&
                 PlayerInput.IsCtrlDown())
             {
                 if (GUIMessageBox.MessageBoxes.Any()) { GUIMessageBox.MessageBoxes.Remove(GUIMessageBox.MessageBoxes.Last()); }
@@ -538,10 +619,61 @@ namespace Barotrauma
                 GameMain.GameSession.RoundSummary.ContinueButton.OnClicked = (_, __) => { GUIMessageBox.MessageBoxes.Remove(summaryFrame); return true; };
             }
 #endif
-            if (ShowCampaignUI || ForceMapUI)
+            if ((ShowCampaignUI || ForceMapUI) && CampaignUI is { } campaignUI)
             {
-                CampaignUI?.Update(deltaTime);
+                UpdateOpenCampaignUI(campaignUI, deltaTime);
             }
+
+            SlideshowPlayer?.UpdateManually(deltaTime);
+            HandleCampaignDismissInput();
+
+            if (!GUI.DisableHUD && !GUI.DisableUpperHUD)
+            {
+                endRoundButton.UpdateManually(deltaTime);
+                ReadyCheckButton?.UpdateManually(deltaTime);
+            }
+        }
+
+        private void UpdateOpenCampaignUI(CampaignUI campaignUI, float deltaTime)
+        {
+            var tab = campaignUI.SelectedTab;
+            if (tab is not (InteractionType.Crew or InteractionType.Store or InteractionType.PurchaseSub or InteractionType.MedicalClinic))
+            {
+                campaignUI.Update(deltaTime);
+                return;
+            }
+
+            // These tabs also enumerate live crew or inventory data. Accumulate time while the handoff is pending.
+            bool updateAlreadyQueued = pendingCampaignUIUpdateTime > 0.0f;
+            pendingCampaignUIUpdateTime += deltaTime;
+            if (updateAlreadyQueued) { return; }
+
+            RunCampaignWorldUI(() =>
+            {
+                float elapsed = pendingCampaignUIUpdateTime;
+                pendingCampaignUIUpdateTime = 0.0f;
+                if ((ShowCampaignUI || ForceMapUI) && CampaignUI == campaignUI && campaignUI.SelectedTab == tab)
+                {
+                    campaignUI.Update(elapsed);
+                }
+            }, () => pendingCampaignUIUpdateTime = 0.0f);
+        }
+
+        protected void HandleCampaignDismissInput()
+        {
+            if (!PlayerInput.SecondaryMouseButtonClicked() && !PlayerInput.KeyHit(Keys.Escape)) { return; }
+
+            ShowCampaignUI = false;
+            if (GUIMessageBox.VisibleBox is { UserData: RoundSummary { ContinueButton: { Visible: true } } } summaryBox)
+            {
+                GUIMessageBox.MessageBoxes.Remove(summaryBox);
+            }
+        }
+
+        internal void CloseLowFuelWarning()
+        {
+            lowFuelWarning?.Close();
+            lowFuelWarning = null;
         }
 
     }

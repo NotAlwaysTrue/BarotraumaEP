@@ -189,11 +189,14 @@ namespace Barotrauma
 
         protected void CreateMessageBox(LocalizedString header, LocalizedString message)
         {
-            shownMessages.Add(message);
-            new GUIMessageBox(RichString.Rich(header), RichString.Rich(message), buttons: Array.Empty<LocalizedString>(), type: GUIMessageBox.Type.InGame, icon: Prefab.Icon)
+            GameMain.RunWorldUI(() =>
             {
-                IconColor = Prefab.IconColor
-            };
+                shownMessages.Add(message);
+                new GUIMessageBox(RichString.Rich(header), RichString.Rich(message), buttons: Array.Empty<LocalizedString>(), type: GUIMessageBox.Type.InGame, icon: Prefab.Icon)
+                {
+                    IconColor = Prefab.IconColor
+                };
+            });
         }
 
         public void ShowMissionStartMessageIfNeeded()
@@ -205,13 +208,13 @@ namespace Barotrauma
 
             missionMessageShown = true;
 
-            new GUIMessageBox(
+            GameMain.RunWorldUI(() => new GUIMessageBox(
                 RichString.Rich(NameWithContentPackage),
                 RichString.Rich(Description), Array.Empty<LocalizedString>(), type: GUIMessageBox.Type.InGame, icon: Prefab.Icon)
             {
                 IconColor = Prefab.IconColor,
                 UserData = "missionstartmessage"
-            };
+            });
         }
 
         public Identifier GetOverrideMusicType()

@@ -101,7 +101,7 @@ internal sealed class ImplGameThreads : IGameThreads, ITransientService
     private static bool PostWorldWork(Action run, Action discard, bool onMainThread)
     {
 #if CLIENT
-        return GameMain.TryPostPluginWorldWork(run, discard, onMainThread);
+        return GameMain.TryPostWorldWork(run, discard, onMainThread);
 #else
         var session = GameMain.GameSession;
         int? round = session?.RoundWorldRevision;

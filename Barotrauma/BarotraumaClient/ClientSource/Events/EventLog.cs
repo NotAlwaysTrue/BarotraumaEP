@@ -13,7 +13,7 @@ partial class EventLog
 
     public void SetEventLogState(Identifier eventPrefabId, ScriptedEvent.State state)
     {
-        SetEventLogStateInternal(eventPrefabId, state);
+        GameMain.RunWorldUI(() => SetEventLogStateInternal(eventPrefabId, state));
     }
 
     /// <summary>
@@ -21,10 +21,15 @@ partial class EventLog
     /// </summary>
     public void RemoveEvent(Identifier eventPrefabId)
     {
-        RemoveEventInternal(eventPrefabId);
+        GameMain.RunWorldUI(() => RemoveEventInternal(eventPrefabId));
     }
 
     public void AddEntry(Identifier eventPrefabId, Identifier entryId, string text, bool sendMessage, bool isPersistent = false)
+    {
+        GameMain.RunWorldUI(() => AddEntryAndNotify(eventPrefabId, entryId, text, sendMessage, isPersistent));
+    }
+
+    private void AddEntryAndNotify(Identifier eventPrefabId, Identifier entryId, string text, bool sendMessage, bool isPersistent)
     {
         TryAddEntryInternal(eventPrefabId, entryId, text, isPersistent);
         GameMain.GameSession?.EnableEventLogNotificationIcon(enabled: true);
