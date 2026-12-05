@@ -1,3 +1,17 @@
+## ProjectEP (BarotraumaEP)
+
+ProjectEP is an unofficial, source-available fork of [Barotrauma](https://github.com/FakeFishGames/Barotrauma) focused on client and dedicated-server performance and compatibility with the base game and community mods.
+
+**Active ProjectEP contributors:** [NotAlwaysTrue](https://github.com/NotAlwaysTrue), [4-S-H](https://github.com/4-S-H), and [LYAN0526](https://github.com/LYAN0526).
+
+- [Development branch](https://github.com/NotAlwaysTrue/BarotraumaEP/tree/Dev)
+- [Releases and Nightly builds](https://github.com/NotAlwaysTrue/BarotraumaEP/releases): Standard archives are patches for a matching Barotrauma installation, not standalone copies of the game.
+- [Issue tracker](https://github.com/NotAlwaysTrue/BarotraumaEP/issues): Search existing reports first. To report a crash, performance regression, or mod compatibility problem, use the [ProjectEP bug report template](https://github.com/NotAlwaysTrue/BarotraumaEP/issues/new?template=projectep-bug-report.md).
+
+ProjectEP is a modified version of Barotrauma. The upstream [Barotrauma EULA](EULA.txt) applies.
+
+---
+
 # Barotrauma
 
 Copyright © FakeFish Ltd 2017-2026
