@@ -29,6 +29,12 @@ case "$platform" in
   *) echo "::error::Unsupported package platform: $platform" >&2; exit 1 ;;
 esac
 
+# Both package variants serve the same HTTP panel.
+http_panel_files=(
+  HttpContent/index.html HttpContent/app.js HttpContent/management.js
+  HttpContent/performance.js HttpContent/styles.css
+)
+
 if [[ "$variant" == workshop ]]; then
   script_dir="$(dirname "${BASH_SOURCE[0]}")"
   files=(
@@ -36,8 +42,7 @@ if [[ "$variant" == workshop ]]; then
     BarotraumaCore.dll Farseer.NetStandard.dll System.Collections.Immutable.dll System.Reflection.Metadata.dll
     Publicized/BarotraumaCore.dll Publicized/DedicatedServer.dll
     Data/campaignsettings.xml Data/permissionpresets.xml
-    HttpContent/index.html HttpContent/app.js HttpContent/management.js
-    HttpContent/performance.js HttpContent/styles.css
+    "${http_panel_files[@]}"
   )
   case "$platform" in
     windows)
@@ -78,7 +83,7 @@ files=(
   Farseer.NetStandard.dll Farseer.NetStandard.pdb
   DedicatedServer.dll DedicatedServer.deps.json DedicatedServer.pdb
   System.Collections.Immutable.dll System.Reflection.Metadata.dll
-  HttpContent/index.html HttpContent/app.js HttpContent/performance.js HttpContent/styles.css
+  "${http_panel_files[@]}"
 )
 
 case "$component" in
