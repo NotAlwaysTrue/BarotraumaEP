@@ -32,7 +32,12 @@ namespace Barotrauma
 
     public partial class Character : Entity, ISpeakable, IDamageable, ISerializableEntity, IClientSerializable, IServerPositionSync
     {
-        public static readonly List<Character> CharacterList = new List<Character>();
+        // Writes replace the list, so other threads can enumerate it without a lock. Do not modify it in place.
+        public static List<Character> CharacterList = new List<Character>();
+        private static readonly object characterListWriteLock = new object();
+        internal static void AddToCharacterList(Character character) => CopyOnWriteList.Add(ref CharacterList, character, characterListWriteLock);
+        internal static bool RemoveFromCharacterList(Character character) => CopyOnWriteList.Remove(ref CharacterList, character, characterListWriteLock);
+        internal static void ClearCharacterList() => CopyOnWriteList.Clear(ref CharacterList, characterListWriteLock);
 
         public const float MaxCharacterInteractionDistance = 200f;
         public const float MaxHighlightDistance = 150.0f;
@@ -115,12 +120,12 @@ namespace Barotrauma
                 if (disabledByEvent)
                 {
                     Enabled = false;
-                    CharacterList.Remove(this);
+                    RemoveFromCharacterList(this);
                     if (AiTarget != null) { AITarget.List.Remove(AiTarget); }
                 }
                 else
                 {
-                    if (!CharacterList.Contains(this)) { CharacterList.Add(this); }
+                    if (!CharacterList.Contains(this)) { AddToCharacterList(this); }
                     if (AiTarget != null && !AITarget.List.Contains(AiTarget)) { AiTarget.AddToList(); }
                 }
                 if (Inventory != null)
@@ -1897,7 +1902,7 @@ namespace Barotrauma
             IsContainable = prefab.ConfigElement.GetAttributeBool(nameof(IsContainable), def: Mass <= 35.0f);
             DisableCreatureSaving = prefab.ConfigElement.GetAttributeBool(nameof(DisableCreatureSaving), false);
 
-            CharacterList.Add(this);
+            AddToCharacterList(this);
             if (IsRemotePlayer) { playerPositionsDirty = true; }
 
             Enabled = GameMain.NetworkMember == null;
@@ -5876,7 +5881,7 @@ namespace Barotrauma
             if (Controlled == this) { Controlled = null; }
 #endif
 
-            CharacterList.Remove(this);
+            RemoveFromCharacterList(this);
             if (IsRemotePlayer) { playerPositionsDirty = true; }
 
             foreach (var attachedProjectile in AttachedProjectiles.ToList())
