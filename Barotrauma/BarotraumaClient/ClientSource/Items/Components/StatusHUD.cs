@@ -81,7 +81,8 @@ namespace Barotrauma.Items.Components
             private set;
         }
 
-        private readonly List<Character> visibleCharacters = new List<Character>();
+        // Update (simulation thread) builds a new list and swaps the reference; the list is never modified after publishing.
+        private volatile List<Character> visibleCharacters = new List<Character>();
 
         private const float UpdateInterval = 0.5f;
         private float updateTimer;
@@ -139,7 +140,7 @@ namespace Barotrauma.Items.Components
                 return;
             }
 
-            visibleCharacters.Clear();
+            var newVisibleCharacters = new List<Character>();
             foreach (Character c in Character.CharacterList)
             {
                 if (c == equipper || !c.Enabled || c.Removed) { continue; }
@@ -152,11 +153,12 @@ namespace Barotrauma.Items.Components
                     Vector2 diff = c.WorldPosition - refEntity.WorldPosition;
                     if (Submarine.CheckVisibility(refEntity.SimPosition, refEntity.SimPosition + ConvertUnits.ToSimUnits(diff)) == null)
                     {
-                        visibleCharacters.Add(c);
+                        newVisibleCharacters.Add(c);
                     }
                 }
             }
 
+            visibleCharacters = newVisibleCharacters;
             updateTimer = UpdateInterval;
         }
         
@@ -194,7 +196,8 @@ namespace Barotrauma.Items.Components
             {
                 Character closestCharacter = null;
                 float closestDist = float.PositiveInfinity;
-                foreach (Character c in visibleCharacters)
+                var visibleSnapshot = visibleCharacters;
+                foreach (Character c in visibleSnapshot)
                 {
                     if (c == character || !c.Enabled || c.Removed) { continue; }
 
