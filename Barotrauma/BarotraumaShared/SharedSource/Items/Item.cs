@@ -33,7 +33,12 @@ namespace Barotrauma
         /// A list of every item that exists somewhere in the world. Note that there can be a huge number of items in the list, 
         /// and you probably shouldn't be enumerating it to find some that match some specific criteria (unless that's done very, very sparsely or during initialization).
         /// </summary>
-        public static readonly List<Item> ItemList = new List<Item>();
+        // Writes replace the list, so other threads can enumerate it without a lock. Do not modify it in place.
+        public static List<Item> ItemList = new List<Item>();
+        private static readonly object itemListWriteLock = new object();
+        internal static void AddToItemList(Item item) => CopyOnWriteList.Add(ref ItemList, item, itemListWriteLock);
+        internal static bool RemoveFromItemList(Item item) => CopyOnWriteList.Remove(ref ItemList, item, itemListWriteLock);
+        internal static void ClearItemList() => CopyOnWriteList.Clear(ref ItemList, itemListWriteLock);
 
         private static readonly HashSet<Item> _dangerousItems = new HashSet<Item>();
 
@@ -1562,7 +1567,7 @@ namespace Barotrauma
             }
 
             InsertToList();
-            ItemList.Add(this);
+            AddToItemList(this);
 #if CLIENT
             PublishClientEventThreads();
 #endif
@@ -5396,7 +5401,7 @@ namespace Barotrauma
 
         private void RemoveFromLists()
         {
-            ItemList.Remove(this);
+            RemoveFromItemList(this);
             _dangerousItems.Remove(this);
             _repairableItems.Remove(this);
             _planterItems.Remove(this);
