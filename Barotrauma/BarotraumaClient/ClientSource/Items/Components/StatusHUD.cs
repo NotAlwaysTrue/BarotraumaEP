@@ -238,7 +238,7 @@ namespace Barotrauma.Items.Components
             GameMain.LightManager.SolidColorEffect.CurrentTechnique.Passes[0].Apply();
             spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.Additive, transformMatrix: Screen.Selected.Cam.Transform, effect: GameMain.LightManager.SolidColorEffect);
 
-            foreach (Character c in Character.CharacterList)
+            foreach (Character c in WorldRenderPoses.RenderCharacters)
             {
                 if (c == user || !c.Enabled || c.Removed || c.Params.HideInThermalGoggles) { continue; }
                 if (!showDeadCharacters && c.IsDead) { continue; }
