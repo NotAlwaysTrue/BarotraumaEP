@@ -286,7 +286,7 @@ namespace Barotrauma
                         DebugConsole.ThrowError($"Error while removing item \"{item}\"", exception);
                     }
                 }
-                Item.ItemList.Clear();
+                Item.ClearItemList();
             }
             if (Character.CharacterList.Count > 0)
             {
@@ -308,7 +308,7 @@ namespace Barotrauma
                         DebugConsole.ThrowError($"Error while removing character \"{character}\"", exception);
                     }
                 }
-                Character.CharacterList.Clear();
+                Character.ClearCharacterList();
             }
 
             if (!string.IsNullOrEmpty(errorMsg.ToString()))
