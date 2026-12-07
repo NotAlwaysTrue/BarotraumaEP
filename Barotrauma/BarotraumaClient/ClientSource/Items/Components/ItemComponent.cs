@@ -255,6 +255,7 @@ namespace Barotrauma.Items.Components
                 {
                     if (value == useAlternativeLayout) { return; }
                     useAlternativeLayout = value;
+                    if (GuiFrame == null) { return; }
                     if (useAlternativeLayout)
                     {
                         AlternativeLayout?.ApplyTo(GuiFrame.RectTransform);
@@ -545,12 +546,13 @@ namespace Barotrauma.Items.Components
 
         public virtual void AddToGUIUpdateList(int order = 0)
         {
+            if (GuiPending) { return; }
             GuiFrame?.AddToGUIUpdateList(order: order);
         }
 
         public void UpdateHUD(Character character, float deltaTime, Camera cam)
         {
-            UpdateHUDComponentSpecific(character, deltaTime, cam);
+            if (!GuiPending) { UpdateHUDComponentSpecific(character, deltaTime, cam); }
             if (guiFrameUpdatePending && !PlayerInput.PrimaryMouseButtonHeld())
             {
                 //send a guiframe position update once the player stops dragging the frame
@@ -591,7 +593,12 @@ namespace Barotrauma.Items.Components
 
         protected void RunHUDPresentation(Action action)
         {
-            if (Thread.CurrentThread != GameMain.MainThread)
+            if (guiFrameDeferred)
+            {
+                // Must stay behind the queued frame creation, a plain main thread post could run before it.
+                QueueDeferredGui(Apply);
+            }
+            else if (Thread.CurrentThread != GameMain.MainThread)
             {
                 ThreadManager.Current?.TryPostToMainThread(Apply);
             }
@@ -639,9 +646,14 @@ namespace Barotrauma.Items.Components
                         break;
                     }
                     GuiFrameSource = subElement;
-                    if (!ThreadManager.IsClientSimulationThread || this is not ItemContainer)
+                    if (!ThreadManager.IsClientSimulationThread || (this is not ItemContainer && !CanDeferGuiFrame))
                     {
                         ReloadGuiFrame();
+                    }
+                    else if (this is not ItemContainer)
+                    {
+                        guiFrameDeferred = true;
+                        QueueDeferredGui(EnsureDeferredGuiFrame);
                     }
                     break;
                 case "hudoverlayanimated":
@@ -713,6 +725,108 @@ namespace Barotrauma.Items.Components
         }
 
         protected XElement GuiFrameSource;
+
+        /// <summary>
+        /// Set when the component was created on the simulation thread: the GUIFrame is parented to GUI.Canvas, which can only be done on the main thread.
+        /// The frame is created later on the main thread, and until then GuiFrame is null.
+        /// </summary>
+        private volatile bool guiFrameDeferred;
+
+        /// <summary>
+        /// Components whose code uses the GUI fields without null checks outside of <see cref="InitializeGUI"/> cannot have their GUI built later,
+        /// and return false to keep creating the frame immediately (which fails on the simulation thread, and is reported when the component is loaded).
+        /// </summary>
+        protected virtual bool CanDeferGuiFrame => true;
+
+        private readonly Queue<Action> deferredGui = new Queue<Action>();
+        private int deferredGuiPending;
+        private volatile bool deferredGuiFailed;
+
+        /// <summary>
+        /// True while the deferred GUI creation has not finished on the main thread, or if it failed: GuiFrame can exist while its contents are
+        /// missing, so HUD code must not touch the component's GUI fields.
+        /// </summary>
+        internal bool GuiPending => deferredGuiFailed || Volatile.Read(ref deferredGuiPending) > 0;
+
+        private void QueueDeferredGui(Action action)
+        {
+            bool alreadyPending;
+            lock (deferredGui)
+            {
+                alreadyPending = deferredGuiPending > 0;
+                deferredGui.Enqueue(action);
+                deferredGuiPending++;
+            }
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                GameMain.RunWorldUI(RunDeferredGui);
+            }
+            else if (!alreadyPending)
+            {
+                RunDeferredGui();
+            }
+            // Otherwise a main thread request joins the queue of a drain that is already scheduled, and runs after the earlier entries.
+        }
+
+        /// <summary>
+        /// Runs the queued GUI creation in the order it was requested, so that the frame always exists before the contents and
+        /// a main thread request cannot overtake an earlier request from the simulation thread.
+        /// </summary>
+        private void RunDeferredGui()
+        {
+            while (true)
+            {
+                Action action;
+                lock (deferredGui)
+                {
+                    if (!deferredGui.TryDequeue(out action)) { return; }
+                }
+                try
+                {
+                    if (!item.Removed) { action(); }
+                }
+                catch (Exception e)
+                {
+                    deferredGuiFailed = true;
+                    DebugConsole.ThrowError($"Failed to create the GUI of the component \"{GetType().Name}\" in the item \"{item.Name}\". The HUD of the component is disabled.", e);
+                }
+                finally
+                {
+                    lock (deferredGui) { deferredGuiPending--; }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Runs this component's pending deferred GUI creation right away (main thread only). Used when another component's deferred GUI code depends on this component's GUI.
+        /// </summary>
+        internal void FlushDeferredGui() => RunDeferredGui();
+
+        private void EnsureDeferredGuiFrame()
+        {
+            if (guiFrameDeferred && guiFrame == null && !guiRemoved && GuiFrameSource != null)
+            {
+                ReloadGuiFrame();
+            }
+        }
+
+        /// <summary>
+        /// Runs the code that builds the component's GUI inside GuiFrame. If the GuiFrame creation was deferred,
+        /// this is also deferred to the main thread, after the frame has been created.
+        /// </summary>
+        protected void InitializeGUI(Action createGui)
+        {
+            if (!guiFrameDeferred)
+            {
+                createGui();
+                return;
+            }
+            QueueDeferredGui(() =>
+            {
+                EnsureDeferredGuiFrame();
+                if (guiFrame != null) { createGui(); }
+            });
+        }
 
         private void RemoveComponentGuiFrame()
         {

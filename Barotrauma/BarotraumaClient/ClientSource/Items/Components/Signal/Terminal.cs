@@ -30,7 +30,11 @@ namespace Barotrauma.Items.Components
         partial void InitProjSpecific(XElement element)
         {
             float marginMultiplier = element.GetAttributeFloat("marginmultiplier", 1.0f);
+            InitializeGUI(() => CreateGUI(marginMultiplier));
+        }
 
+        private void CreateGUI(float marginMultiplier)
+        {
             layoutGroup = new GUILayoutGroup(new RectTransform(GuiFrame.Rect.Size - GUIStyle.ItemFrameMargin.Multiply(marginMultiplier), GuiFrame.RectTransform, Anchor.Center) { AbsoluteOffset = GUIStyle.ItemFrameOffset.Multiply(marginMultiplier) })
             {
                 ChildAnchor = Anchor.TopCenter,
@@ -105,6 +109,11 @@ namespace Barotrauma.Items.Components
         }
 
         partial void ShowOnDisplay(string input, bool addToHistory, Color color, bool isWelcomeMessage)
+        {
+            InitializeGUI(() => ShowOnDisplayInternal(input, addToHistory, color, isWelcomeMessage));
+        }
+
+        private void ShowOnDisplayInternal(string input, bool addToHistory, Color color, bool isWelcomeMessage)
         {
             if (addToHistory)
             {

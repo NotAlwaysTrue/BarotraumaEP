@@ -23,6 +23,7 @@ namespace Barotrauma
         /// </summary>
         private static HashSet<Identifier> HintsIgnoredThisRound { get; } = new HashSet<Identifier>();
         private static GUIMessageBox ActiveHintMessageBox { get; set; }
+        private static int hintDisplayPending;
         private static Action OnUpdate { get; set; }
         private static double TimeStoppedInteracting { get; set; }
         private static double TimeRoundStarted { get; set; }
@@ -310,6 +311,7 @@ namespace Barotrauma
                 GUIMessageBox.MessageBoxes.Remove(ActiveHintMessageBox);
                 ActiveHintMessageBox = null;
             }
+            Volatile.Write(ref hintDisplayPending, 0);
             OnUpdate = null;
             HintsIgnoredThisRound.Clear();
         }
@@ -853,6 +855,7 @@ namespace Barotrauma
             if (!HintIdentifiers.Contains(hintIdentifier)) { return false; }
             if (IgnoredHints.Instance.Contains(hintIdentifier)) { return false; }
             if (HintsIgnoredThisRound.Contains(hintIdentifier)) { return false; }
+            if (Volatile.Read(ref hintDisplayPending) != 0) { return false; }
 
             LocalizedString text;
             Identifier textTag = extendTextTag ? $"hint.{hintIdentifier}".ToIdentifier() : hintIdentifier;
@@ -875,6 +878,28 @@ namespace Barotrauma
 
             HintsIgnoredThisRound.Add(hintIdentifier);
 
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                Volatile.Write(ref hintDisplayPending, 1);
+                // The discard callback clears the flag, so a dropped handoff cannot block later hints.
+                void clearPending() => Volatile.Write(ref hintDisplayPending, 0);
+                if (!GameMain.TryPostWorldWork(() => ShowHintMessageBox(hintIdentifier, text, icon, iconColor, onDisplay, onUpdate), clearPending, onMainThread: true))
+                {
+                    clearPending();
+                }
+            }
+            else
+            {
+                ShowHintMessageBox(hintIdentifier, text, icon, iconColor, onDisplay, onUpdate);
+            }
+
+            return true;
+        }
+
+        private static void ShowHintMessageBox(Identifier hintIdentifier, LocalizedString text, Sprite icon, Color? iconColor, Action onDisplay, Action onUpdate)
+        {
+            Volatile.Write(ref hintDisplayPending, 0);
+
             ActiveHintMessageBox = new GUIMessageBox(hintIdentifier, TextManager.ParseInputTypes(text), icon);
             if (iconColor.HasValue) { ActiveHintMessageBox.IconColor = iconColor.Value; }
             OnUpdate = onUpdate;
@@ -884,8 +909,6 @@ namespace Barotrauma
             onDisplay?.Invoke();
 
             GameAnalyticsManager.AddDesignEvent($"HintManager:{GameMain.GameSession?.GameMode?.Preset?.Identifier ?? "none".ToIdentifier()}:HintDisplayed:{hintIdentifier}");
-
-            return true;
         }
 
         public static bool OnDontShowAgain(GUITickBox tickBox)
@@ -955,7 +978,7 @@ namespace Barotrauma
         {
             if (HintIdentifiers == null) { return false; }
             if (GameSettings.CurrentConfig.DisableInGameHints) { return false; }
-            if (ActiveHintMessageBox != null) { return false; }
+            if (ActiveHintMessageBox != null || Volatile.Read(ref hintDisplayPending) != 0) { return false; }
             if (requireControllingCharacter && Character.Controlled == null) { return false; }
             var gameMode = GameMain.GameSession?.GameMode;
             if (!(gameMode is CampaignMode || gameMode is MissionMode)) { return false; }

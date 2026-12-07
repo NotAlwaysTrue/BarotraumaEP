@@ -82,12 +82,16 @@ namespace Barotrauma.Items.Components
 
                 DisplayName = TextManager.Get(name).Fallback(name);
 #if CLIENT
-                CreateGUI();
-                if (Screen.Selected is not { IsEditor: true })
+                distributor.InitializeGUI(() =>
                 {
-                    //set text via the property to refresh the UI
-                    Name = name;
-                }
+                    //when the distributor's GUI was deferred, its CreateGUI has already built the groups that existed by then
+                    if (frame == null) { CreateGUI(); }
+                    if (Screen.Selected is not { IsEditor: true })
+                    {
+                        //set text via the property to refresh the UI
+                        Name = name;
+                    }
+                });
 #endif
             }
 

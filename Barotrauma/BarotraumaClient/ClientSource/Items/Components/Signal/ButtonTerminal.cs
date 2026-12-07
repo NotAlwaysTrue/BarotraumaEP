@@ -25,7 +25,7 @@ namespace Barotrauma.Items.Components
             }
             indicatorStyleRed = GUIStyle.GetComponentStyle("IndicatorLightRed");
             indicatorStyleGreen = GUIStyle.GetComponentStyle("IndicatorLightGreen");
-            CreateGUI();
+            InitializeGUI(CreateGUI);
         }
 
         protected override void CreateGUI()
@@ -98,9 +98,12 @@ namespace Barotrauma.Items.Components
 
         partial void OnItemLoadedProjSpecific()
         {
-            if (Container == null) { return; }
-            Container.AllowUIOverlap = true;
-            Container.Inventory.RectTransform = containerHolder.RectTransform;
+            InitializeGUI(() =>
+            {
+                if (Container == null) { return; }
+                Container.AllowUIOverlap = true;
+                Container.Inventory.RectTransform = containerHolder.RectTransform;
+            });
         }
 
         public void ClientEventWrite(IWriteMessage msg, NetEntityEvent.IData extraData = null)
