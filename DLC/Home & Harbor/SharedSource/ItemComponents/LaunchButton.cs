@@ -18,7 +18,7 @@ public sealed partial class LaunchButton : ItemComponent, IClientSerializable, I
 
         InitProjectSpecific(element);
 #if CLIENT
-        InitializeGUI(CreateGUI);
+        CreateGUI();
 #endif
     }
 

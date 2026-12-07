@@ -26,9 +26,6 @@ internal partial class OpenOutpostManagementUIAction(ScriptedEvent parentEvent, 
 
     public override void Reset(bool shouldEndConversations = true)
     {
-#if CLIENT
-        CancelPendingWorldUIAction();
-#endif
         isFinished = false;
     }
 
@@ -37,27 +34,18 @@ internal partial class OpenOutpostManagementUIAction(ScriptedEvent parentEvent, 
         if (isFinished) { return; }
 
 #if CLIENT
-        // Opening the UI creates GUI components, which must happen on the main thread.
-        if (DeferWorldUIAction(Finish)) { return; }
-#endif
-        Finish();
-
-        void Finish()
+        if (OutpostManagementUI.Instance != null)
         {
-#if CLIENT
-            if (OutpostManagementUI.Instance != null)
-            {
-                OutpostManagementUI.Instance.Open(OutpostManagementUI.Tab.Building);
-            }
-            else
-            {
-                DebugConsole.ThrowError($"Error in event {ParentEvent.Prefab.Identifier}: {nameof(OpenOutpostManagementUIAction)} cannot be used, OutpostManagementUI instance not available.");
-            }
+            OutpostManagementUI.Instance.Open(OutpostManagementUI.Tab.Building);
+        }
+        else
+        {
+            DebugConsole.ThrowError($"Error in event {ParentEvent.Prefab.Identifier}: {nameof(OpenOutpostManagementUIAction)} cannot be used, OutpostManagementUI instance not available.");
+        }
 #endif
 
-            OpenUIProjSpecific();
-            isFinished = true;
-        }
+        OpenUIProjSpecific();
+        isFinished = true;
     }
 
     partial void OpenUIProjSpecific();
