@@ -131,6 +131,16 @@ namespace Barotrauma
                 selected?.UpdateHUD(camera, controlled, deltaTime);
                 foreach (Item item in equipped) { item.UpdateHUD(camera, controlled, deltaTime); }
             }
+            if (Character.Controlled is { } character)
+            {
+                // The health HUD cannot run on the simulation thread.
+                character.CharacterHealth.UpdateHUD(deltaTime);
+                if (character.SelectedCharacter is { Inventory: not null } selectedCharacter && character.Params.CanInteract &&
+                    !character.IsIncapacitated && character.Stun <= 0.0f && !CharacterHUD.IsCampaignInterfaceOpen)
+                {
+                    selectedCharacter.CharacterHealth.UpdateHUD(deltaTime);
+                }
+            }
             if (GameMain.GameSession is not { } session) { return; }
             session.CrewManager?.UpdateInterface(deltaTime);
             session.UpdateInterface(deltaTime);
