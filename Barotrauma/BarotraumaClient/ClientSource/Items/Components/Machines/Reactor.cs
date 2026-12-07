@@ -81,7 +81,7 @@ namespace Barotrauma.Items.Components
 
         partial void InitProjSpecific(ContentXElement element)
         {
-            CreateGUI();
+            InitializeGUI(CreateGUI);
             fissionRateMeter = new Sprite(element.GetChildElement("fissionratemeter")?.GetChildElement("sprite"));
             turbineOutputMeter = new Sprite(element.GetChildElement("turbineoutputmeter")?.GetChildElement("sprite"));
             meterPointer = new Sprite(element.GetChildElement("meterpointer")?.GetChildElement("sprite"));
@@ -519,9 +519,12 @@ namespace Barotrauma.Items.Components
         public override void OnItemLoaded()
         {
             base.OnItemLoaded();
-            TurbineOutputScrollBar.BarScroll = TargetTurbineOutput / 100.0f;
-            FissionRateScrollBar.BarScroll = TargetFissionRate / 100.0f;
-            InitInventoryUI();
+            InitializeGUI(() =>
+            {
+                TurbineOutputScrollBar.BarScroll = TargetTurbineOutput / 100.0f;
+                FissionRateScrollBar.BarScroll = TargetFissionRate / 100.0f;
+                InitInventoryUI();
+            });
         }
 
         private void DrawTempMeter(SpriteBatch spriteBatch, GUICustomComponent container)
@@ -584,7 +587,7 @@ namespace Barotrauma.Items.Components
                 graphTimer = 0.0f;
             }
 
-            if (AutoTemp)
+            if (AutoTemp && FissionRateScrollBar != null && TurbineOutputScrollBar != null)
             {
                 FissionRateScrollBar.BarScroll = FissionRate / 100.0f;
                 TurbineOutputScrollBar.BarScroll = TurbineOutput / 100.0f;
