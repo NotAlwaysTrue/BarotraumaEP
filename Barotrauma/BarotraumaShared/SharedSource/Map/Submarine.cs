@@ -2365,7 +2365,7 @@ namespace Barotrauma
                             DebugConsole.ThrowError("Error while removing \"" + item.Name + "\"!", e);
                         }
                     }
-                    Item.ItemList.Clear();
+                    Item.ClearItemList();
                 }
 
                 Ragdoll.RemoveAll();

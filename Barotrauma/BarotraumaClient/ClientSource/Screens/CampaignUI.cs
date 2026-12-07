@@ -601,6 +601,7 @@ namespace Barotrauma
             {
                 OnClicked = (GUIButton btn, object obj) =>
                 {
+                    Campaign.RunCampaignWorldUI(() =>
                     CampaignMode.TryLeaveOutpostWithSubmarineSafetyCheck(onConfirm: () =>
                     {
                         if (missionList.Content.FindChild(c => c is GUITickBox tickBox && tickBox.Selected, recursive: true) == null &&
@@ -619,7 +620,7 @@ namespace Barotrauma
                         {
                             StartRound?.Invoke();
                         }
-                    });
+                    }));
                     return true;
                 },
                 Enabled = true,

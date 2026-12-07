@@ -31,10 +31,13 @@ namespace Barotrauma.Items.Components
 
         partial void InitProjSpecific()
         {
-            if (GuiFrame == null) { return; }
-            originalMaxSize = GuiFrame.RectTransform.MaxSize;
-            originalRelativeSize = GuiFrame.RectTransform.RelativeSize;
-            CreateGUI();
+            InitializeGUI(() =>
+            {
+                if (GuiFrame == null) { return; }
+                originalMaxSize = GuiFrame.RectTransform.MaxSize;
+                originalRelativeSize = GuiFrame.RectTransform.RelativeSize;
+                CreateGUI();
+            });
         }
 
         protected override void CreateGUI()
