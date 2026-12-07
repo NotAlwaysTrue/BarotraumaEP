@@ -24,6 +24,11 @@ namespace Barotrauma.Items.Components
 
         partial void InitProjSpecific()
         {
+            InitializeGUI(CreateGUI);
+        }
+
+        protected override void CreateGUI()
+        {
             if (GuiFrame == null) { return; }
 
             var paddedFrame = new GUIFrame(new RectTransform(new Vector2(0.75f, 0.75f), GuiFrame.RectTransform, Anchor.Center)
@@ -116,10 +121,13 @@ namespace Barotrauma.Items.Components
         public override void OnItemLoaded()
         {
             base.OnItemLoaded();
-            if (rechargeSpeedSlider != null)
+            InitializeGUI(() =>
             {
-                rechargeSpeedSlider.BarScroll = rechargeSpeed / MaxRechargeSpeed;
-            }
+                if (rechargeSpeedSlider != null)
+                {
+                    rechargeSpeedSlider.BarScroll = rechargeSpeed / MaxRechargeSpeed;
+                }
+            });
         }
         
         public override void UpdateHUDComponentSpecific(Character character, float deltaTime, Camera cam)

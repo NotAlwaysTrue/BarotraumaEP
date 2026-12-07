@@ -23,7 +23,20 @@ namespace Barotrauma.Items.Components
 
         partial void InitProjSpecific()
         {
-            CreateGUI();
+            InitializeGUI(() =>
+            {
+                CreateGUI();
+                //if the GUI was created later (on the main thread, after the labels, signals and states were loaded in the constructor), apply them now
+                UpdateLabelsProjSpecific();
+                UpdateSignalsProjSpecific();
+                for (int i = 0; i < customInterfaceElementList.Count && i < uiElements.Count; i++)
+                {
+                    if (uiElements[i] is GUITickBox tickBox && tickBox.Selected != customInterfaceElementList[i].State)
+                    {
+                        tickBox.Selected = customInterfaceElementList[i].State;
+                    }
+                }
+            });
         }
 
         protected override void CreateGUI()
@@ -348,6 +361,8 @@ namespace Barotrauma.Items.Components
 
         partial void UpdateLabelsProjSpecific()
         {
+            //the GUI has not been created yet: the labels are applied once it has (see InitProjSpecific)
+            if (labels == null || uiElementContainer == null) { return; }
             for (int i = 0; i < labels.Length && i < uiElements.Count; i++)
             {
                 if (uiElements[i] is GUIButton button)

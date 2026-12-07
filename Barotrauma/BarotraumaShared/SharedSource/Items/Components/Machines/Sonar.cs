@@ -441,8 +441,8 @@ namespace Barotrauma.Items.Components
                 }
                 UseMineralScanner = mineralScanner;
 #if CLIENT
-                zoomSlider.BarScroll = zoomT;
-                directionalModeSwitch.Selected = useDirectionalPing;
+                if (zoomSlider != null) { zoomSlider.BarScroll = zoomT; }
+                if (directionalModeSwitch != null) { directionalModeSwitch.Selected = useDirectionalPing; }
                 if (mineralScannerSwitch != null)
                 {
                     mineralScannerSwitch.Selected = UseMineralScanner;

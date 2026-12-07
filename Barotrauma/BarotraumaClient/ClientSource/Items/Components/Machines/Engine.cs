@@ -51,6 +51,21 @@ namespace Barotrauma.Items.Components
                 }
             }
 
+            foreach (var subElement in element.Elements())
+            {
+                switch (subElement.Name.ToString().ToLowerInvariant())
+                {
+                    case "propellersprite":
+                        propellerSprite = new SpriteSheet(subElement);
+                        AnimSpeed = subElement.GetAttributeFloat("animspeed", 1.0f);
+                        break;
+                }
+            }
+            InitializeGUI(CreateGUI);
+        }
+
+        protected override void CreateGUI()
+        {
             var paddedFrame = new GUIFrame(new RectTransform(new Vector2(0.85f, 0.65f), GuiFrame.RectTransform, Anchor.Center)
             {
                 RelativeOffset = new Vector2(0, 0.04f)
@@ -118,16 +133,6 @@ namespace Barotrauma.Items.Components
                 textColor: GUIStyle.TextColorNormal, font: GUIStyle.SubHeadingFont, textAlignment: Alignment.CenterRight);
             GUITextBlock.AutoScaleAndNormalize(backwardsLabel, forwardsLabel);
 
-            foreach (var subElement in element.Elements())
-            {
-                switch (subElement.Name.ToString().ToLowerInvariant())
-                {
-                    case "propellersprite":
-                        propellerSprite = new SpriteSheet(subElement);
-                        AnimSpeed = subElement.GetAttributeFloat("animspeed", 1.0f);
-                        break;
-                }
-            }
         }
 
         public override void UpdateHUDComponentSpecific(Character character, float deltaTime, Camera cam)
