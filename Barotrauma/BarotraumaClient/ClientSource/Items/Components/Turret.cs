@@ -24,7 +24,7 @@ namespace Barotrauma.Items.Components
             get 
             {
                 int height = 0;
-                if (ShowChargeIndicator) { height += powerIndicator.Rect.Height; }
+                if (ShowChargeIndicator && powerIndicator != null) { height += powerIndicator.Rect.Height; }
                 if (ShowProjectileIndicator) { height += (int)(Inventory.SlotSpriteSmall.size.Y * Inventory.UIScale) + 5; }
                 return height;
             }
@@ -183,15 +183,20 @@ namespace Barotrauma.Items.Components
                 }
             }
             
-            powerIndicator = new GUIProgressBar(new RectTransform(new Vector2(0.18f, 0.03f), GUI.Canvas, Anchor.BottomCenter)
+            //parented to GUI.Canvas, which is only allowed on the main thread: null until created if the turret was created on the simulation thread
+            GameMain.RunWorldUI(() =>
             {
-                MinSize = new Point(100, 20),
-                RelativeOffset = new Vector2(0.0f, 0.01f)
-            },
-            barSize: 0.0f, style: "DeviceProgressBar")
-            {
-                CanBeFocused = false
-            };
+                if (item.Removed) { return; }
+                powerIndicator = new GUIProgressBar(new RectTransform(new Vector2(0.18f, 0.03f), GUI.Canvas, Anchor.BottomCenter)
+                {
+                    MinSize = new Point(100, 20),
+                    RelativeOffset = new Vector2(0.0f, 0.01f)
+                },
+                barSize: 0.0f, style: "DeviceProgressBar")
+                {
+                    CanBeFocused = false
+                };
+            });
         }
 
         public override void Move(Vector2 amount, bool ignoreContacts = false)

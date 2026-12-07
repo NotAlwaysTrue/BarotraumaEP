@@ -479,17 +479,77 @@ internal class OutpostManagementUI : IDisposable
 
     #endregion
 
+    private readonly record struct UpdateSnapshot(Location? StartLocation, PersistentOutpostData? OutpostData, Submarine? Outpost);
+
+    private static readonly object pendingLock = new();
+    private static UpdateSnapshot pendingSnapshot;
+    private static float pendingDeltaTime;
+    private static bool updatePosted;
+
     public static void UpdateUI(GameMode _, float deltaTime)
     {
+        // The game state is read here, on the thread that owns it. Everything that touches the GUI
+        // (creating, disposing and updating the UI) runs on the main thread.
+        UpdateSnapshot snapshot = default;
         if (HasOwnedOutpost && Level.Loaded?.StartLocation is { } startLocation)
         {
             PersistentOutpostData? outpostData = Level.Loaded.Type is LevelData.LevelType.Outpost
                                                     ? PersistentOutpostData.GetPersistentOutpostData(startLocation)
                                                     : null;
+            snapshot = new UpdateSnapshot(startLocation, outpostData, Level.Loaded.StartOutpost);
+        }
+
+        if (!ThreadManager.IsClientSimulationThread)
+        {
+            ApplyUpdate(snapshot, deltaTime);
+            return;
+        }
+
+        lock (pendingLock)
+        {
+            pendingSnapshot = snapshot;
+            pendingDeltaTime += deltaTime;
+            if (updatePosted) { return; }
+            updatePosted = true;
+        }
+
+        // The UI reads the live world (items, resource generators, outpost data), so it runs at the world handoff
+        // point where the simulation is paused. A discarded handoff (world changed, exiting) never runs
+        // ApplyPendingUpdate, so the flag is cleared here to let the next update post again.
+        GameThreads.RunWithWorldOnMainThreadAsync(ApplyPendingUpdate).ContinueWith(task =>
+        {
+            if (task.IsCompletedSuccessfully) { return; }
+            lock (pendingLock) { updatePosted = false; }
+            if (task.Exception is { } exception)
+            {
+                DebugConsole.ThrowError("Failed to update the outpost management UI.", exception.GetBaseException());
+            }
+        }, TaskScheduler.Default);
+    }
+
+    private static void ApplyPendingUpdate()
+    {
+        UpdateSnapshot snapshot;
+        float deltaTime;
+        lock (pendingLock)
+        {
+            snapshot = pendingSnapshot;
+            deltaTime = pendingDeltaTime;
+            pendingDeltaTime = 0.0f;
+            updatePosted = false;
+        }
+        ApplyUpdate(snapshot, deltaTime);
+    }
+
+    private static void ApplyUpdate(UpdateSnapshot snapshot, float deltaTime)
+    {
+        if (snapshot.StartLocation is { } startLocation)
+        {
+            PersistentOutpostData? outpostData = snapshot.OutpostData;
             if (Instance == null || Instance.outpostData != outpostData || Instance.IsPlayerOwned != outpostData is { IsPlayerOwned: true } || Instance.outpost is { Removed: true })
             {
                 Instance?.Dispose();
-                Instance = new OutpostManagementUI(startLocation, outpostData, Level.Loaded.StartOutpost);
+                Instance = new OutpostManagementUI(startLocation, outpostData, snapshot.Outpost);
             }
             Instance.Update(deltaTime);
             Instance.OutpostResourcesUI?.UpdateUI(deltaTime);
@@ -503,8 +563,22 @@ internal class OutpostManagementUI : IDisposable
 
     public static void RoundEnded(GameSession gameSession)
     {
-        Instance?.Dispose();
-        Instance = null;
+        void DisposeInstance()
+        {
+            lock (pendingLock) { pendingSnapshot = default; }
+            Instance?.Dispose();
+            Instance = null;
+        }
+
+        if (ThreadManager.IsClientSimulationThread)
+        {
+            lock (pendingLock) { pendingSnapshot = default; }
+            ThreadManager.Current?.TryPostToMainThread(DisposeInstance);
+        }
+        else
+        {
+            DisposeInstance();
+        }
     }
 
     private float resourceGeneratorCheckTimer;

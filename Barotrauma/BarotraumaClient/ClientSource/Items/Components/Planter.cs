@@ -57,7 +57,7 @@ namespace Barotrauma.Items.Components
 
         partial void InitProjSpecific(ContentXElement element)
         {
-            CreateGUI();
+            InitializeGUI(CreateGUI);
         }
 
         protected override void CreateGUI()

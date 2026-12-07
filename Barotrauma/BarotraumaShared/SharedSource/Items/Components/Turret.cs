@@ -2289,10 +2289,11 @@ namespace Barotrauma.Items.Components
             crosshairPointerSprite?.Remove(); crosshairPointerSprite = null;
             moveSoundChannel?.Dispose(); moveSoundChannel = null;
             WeaponIndicatorSprite?.Remove(); WeaponIndicatorSprite = null;
-            if (powerIndicator != null)
+            var indicator = powerIndicator;
+            powerIndicator = null;
+            if (indicator != null)
             {
-                powerIndicator.RectTransform.Parent = null;
-                powerIndicator = null;
+                GameMain.RunWorldUI(() => indicator.RectTransform.Parent = null);
             }
 #endif
             projectiles.Clear();

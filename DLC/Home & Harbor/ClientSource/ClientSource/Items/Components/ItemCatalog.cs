@@ -303,7 +303,7 @@ namespace HomeAndHarbor
         /// </summary>
         private bool forceRefreshAllCatalogItems;
 
-        partial void InitProjectSpecific(ContentXElement element) => CreateGUI();
+        partial void InitProjectSpecific(ContentXElement element) => InitializeGUI(CreateGUI);
 
         protected override void CreateGUI()
         {

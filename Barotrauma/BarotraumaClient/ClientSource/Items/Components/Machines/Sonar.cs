@@ -238,7 +238,7 @@ namespace Barotrauma.Items.Components
                         break;
                 }
             }
-            CreateGUI();
+            InitializeGUI(CreateGUI);
         }
 
         protected override void OnResolutionChanged()
@@ -447,14 +447,25 @@ namespace Barotrauma.Items.Components
         public override void OnItemLoaded()
         {
             base.OnItemLoaded();
-            zoomSlider.BarScroll = MathUtils.InverseLerp(MinZoom, MaxZoom, zoom);
-            if (HasMineralScanner && mineralScannerSwitch == null)
+            InitializeGUI(() =>
             {
-                AddMineralScannerSwitchToGUI();
-                GUITextBlock.AutoScaleAndNormalize(textBlocksToScaleAndNormalize);
-            }
-            //make the sonarView customcomponent render the steering view so it gets drawn in front of the sonar
-            item.GetComponent<Steering>()?.AttachToSonarHUD(sonarView);
+                zoomSlider.BarScroll = MathUtils.InverseLerp(MinZoom, MaxZoom, zoom);
+                //the mode etc. were loaded while the GUI didn't exist yet (UpdateGUIElements does nothing on the simulation thread)
+                UpdateGUIElements();
+                if (HasMineralScanner && mineralScannerSwitch == null)
+                {
+                    AddMineralScannerSwitchToGUI();
+                    GUITextBlock.AutoScaleAndNormalize(textBlocksToScaleAndNormalize);
+                }
+                //make the sonarView customcomponent render the steering view so it gets drawn in front of the sonar
+                var steering = item.GetComponent<Steering>();
+                if (steering != null)
+                {
+                    //the steering GUI is created in the steering component's own deferred queue, which may not have run yet
+                    steering.FlushDeferredGui();
+                    steering.AttachToSonarHUD(sonarView);
+                }
+            });
         }
 
         private void AddMineralScannerSwitchToGUI()
@@ -511,6 +522,9 @@ namespace Barotrauma.Items.Components
         {
             if (item.GetComponent<Steering>() is { } steering && controlContainer is { } container)
             {
+                //the steering GUI may still be waiting in its own deferred queue
+                steering.FlushDeferredGui();
+                if (steering.ControlContainer == null) { return; }
                 int containerBottom = container.Rect.Y + container.Rect.Height,
                     steeringTop = steering.ControlContainer.Rect.Top;
 

@@ -60,6 +60,12 @@ namespace HomeAndHarbor
 
         partial void InitProjSpecific(ContentXElement element)
         {
+            InitializeGUI(CreateGUI);
+            LoadSprites(element);
+        }
+
+        protected override void CreateGUI()
+        {
             var verticalContent = new GUILayoutGroup(new RectTransform(new Vector2(0.85f, 0.71f), GuiFrame.RectTransform, Anchor.Center)
             {
                 RelativeOffset = new Vector2(0, 0.04f),
@@ -125,7 +131,10 @@ namespace HomeAndHarbor
                     CanBeFocused = false
                 };
             }
+        }
 
+        private void LoadSprites(ContentXElement element)
+        {
             foreach (var subElement in element.Elements())
             {
                 var elementName = subElement.NameAsIdentifier();

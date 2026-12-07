@@ -46,7 +46,7 @@ namespace Barotrauma.Items.Components
         {
             UI = new CircuitBoxUI(this);
             IsActive = true;
-            CreateGUI();
+            InitializeGUI(CreateGUI);
 
             foreach (var subElement in element.Elements())
             {

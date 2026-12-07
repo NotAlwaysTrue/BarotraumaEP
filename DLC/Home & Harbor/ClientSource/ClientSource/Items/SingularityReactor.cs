@@ -83,6 +83,9 @@ partial class SingularityReactor : ReactorBase
 
     public override bool RecreateGUIOnResolutionChange => true;
 
+    // The shared update code writes to the scroll bars every frame without null checks.
+    protected override bool CanDeferGuiFrame => false;
+
     protected override GUIScrollBar PowerGenerationRateScrollBar => FeedingRateScrollBar;
 
     protected override GUIScrollBar OutputControlRateScrollBar => ContainmentRateScrollBar;
