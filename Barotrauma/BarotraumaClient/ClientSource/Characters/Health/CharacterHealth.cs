@@ -151,6 +151,12 @@ namespace Barotrauma
             set
             {
                 if (openHealthWindow == value) { return; }
+                // Toggling builds the HUD and changes the controlled character, so it runs on the main thread while the simulation is paused.
+                if (ThreadManager.IsClientSimulationThread || GameMain.HasGameplaySimulation)
+                {
+                    GameMain.TryPostWorldWork(() => OpenHealthWindow = value, static () => { }, onMainThread: true);
+                    return;
+                }
                 if (value != null)
                 {
                     if (!value.UseHealthWindow || value.Character.DisableHealthWindow || !value.TryInitializeHud()) { return; }
