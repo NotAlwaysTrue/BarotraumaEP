@@ -207,7 +207,10 @@ namespace Barotrauma.Items.Components
             Temperature += MathHelper.Clamp(Math.Sign(temperatureDiff) * 10.0f * deltaTime, -Math.Abs(temperatureDiff), Math.Abs(temperatureDiff));
             temperatureBoost = AdjustValueWithoutOverShooting(temperatureBoost, 0.0f, deltaTime);
 #if CLIENT
-            temperatureBoostUpButton.Enabled = temperatureBoostDownButton.Enabled = AllowTemperatureBoost;
+            if (temperatureBoostUpButton != null && temperatureBoostDownButton != null)
+            {
+                temperatureBoostUpButton.Enabled = temperatureBoostDownButton.Enabled = AllowTemperatureBoost;
+            }
 #endif
 
             TurbineOutput = MathHelper.Lerp(turbineOutput, TargetTurbineOutput, deltaTime);

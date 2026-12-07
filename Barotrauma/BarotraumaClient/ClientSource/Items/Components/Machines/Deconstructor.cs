@@ -39,7 +39,7 @@ namespace Barotrauma.Items.Components
 
         partial void InitProjSpecific(XElement _)
         {
-            CreateGUI();
+            InitializeGUI(CreateGUI);
         }
 
         public override bool RecreateGUIOnResolutionChange => true;
@@ -385,12 +385,17 @@ namespace Barotrauma.Items.Components
 
         partial void OnItemLoadedProjSpecific()
         {
-            inputContainer.AllowUIOverlap = true;
-            inputContainer.Inventory.RectTransform = inputInventoryHolder.RectTransform;
-            outputContainer.AllowUIOverlap = true;
-            outputContainer.Inventory.RectTransform = outputInventoryHolder.RectTransform;
+            InitializeGUI(() =>
+            {
+                inputContainer.AllowUIOverlap = true;
+                inputContainer.Inventory.RectTransform = inputInventoryHolder.RectTransform;
+                outputContainer.AllowUIOverlap = true;
+                outputContainer.Inventory.RectTransform = outputInventoryHolder.RectTransform;
 
-            inputContainer.Inventory.Locked = IsActive;
+                inputContainer.Inventory.Locked = IsActive;
+                //items inserted before the GUI existed (deferred creation) need a refresh of the output display
+                OnItemSlotsChanged(inputContainer);
+            });
         }
 
         private void DrawOverLay(SpriteBatch spriteBatch, GUICustomComponent overlayComponent)

@@ -145,7 +145,12 @@ namespace Barotrauma.Items.Components
                         break;
                 }
             }
-            CreateGUI();
+            InitializeGUI(() =>
+            {
+                CreateGUI();
+                //AutoPilot etc. were loaded while the GUI didn't exist yet (UpdateGUIElements does nothing on the simulation thread)
+                UpdateGUIElements();
+            });
         }
 
         protected override void CreateGUI()

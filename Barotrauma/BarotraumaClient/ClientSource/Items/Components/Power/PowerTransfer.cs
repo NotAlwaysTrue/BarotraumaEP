@@ -20,9 +20,12 @@ namespace Barotrauma.Items.Components
 
         partial void InitProjectSpecific(XElement element)
         {
-            if (GuiFrame == null) { return; }
-            CreateGUI();
-            prevLanguage = GameSettings.CurrentConfig.Language;
+            InitializeGUI(() =>
+            {
+                if (GuiFrame == null) { return; }
+                CreateGUI();
+                prevLanguage = GameSettings.CurrentConfig.Language;
+            });
         }
 
         protected override void CreateGUI()
