@@ -653,7 +653,12 @@ namespace Barotrauma.Items.Components
                     else if (this is not ItemContainer)
                     {
                         guiFrameDeferred = true;
-                        QueueDeferredGui(EnsureDeferredGuiFrame);
+                        QueueDeferredGui(() =>
+                        {
+                            EnsureDeferredGuiFrame();
+                            // Plugin components (e.g. the DLC, built separately) build their GUI in the constructor, when GuiFrame was still null.
+                            if (guiFrame != null && !usesInitializeGUI && GetType().Assembly != typeof(ItemComponent).Assembly) { CreateGUI(); }
+                        });
                     }
                     break;
                 case "hudoverlayanimated":
@@ -738,6 +743,8 @@ namespace Barotrauma.Items.Components
         /// </summary>
         protected virtual bool CanDeferGuiFrame => true;
 
+        private bool usesInitializeGUI;
+
         private readonly Queue<Action> deferredGui = new Queue<Action>();
         private int deferredGuiPending;
         private volatile bool deferredGuiFailed;
@@ -816,6 +823,7 @@ namespace Barotrauma.Items.Components
         /// </summary>
         protected void InitializeGUI(Action createGui)
         {
+            usesInitializeGUI = true;
             if (!guiFrameDeferred)
             {
                 createGui();

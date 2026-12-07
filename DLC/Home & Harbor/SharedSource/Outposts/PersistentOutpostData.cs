@@ -733,23 +733,9 @@ internal partial class PersistentOutpostData : ISerializableEntity
 #if CLIENT
     private void CreateOutpostOwnershipPopup()
     {
-        // Ownership is already written, only the popup needs the main thread.
-        bool isPlayerOwned = IsPlayerOwned;
-        if (ThreadManager.IsClientSimulationThread)
-        {
-            CrossThread.TryPostExecutionOnMainThread(() => CreatePopup(isPlayerOwned));
-        }
-        else
-        {
-            CreatePopup(isPlayerOwned);
-        }
-
-        void CreatePopup(bool owned)
-        {
-            new GUIMessageBox(
-                TextManager.Get(owned ? "outpostclaimedpopup.title" : "outpostlostpopup.title"),
-                TextManager.GetWithVariable(owned ? "outpostclaimedpopup.text" : "outpostlostpopup.text", "[outpostname]", Location.DisplayName));
-        }
+        new GUIMessageBox(
+            TextManager.Get(IsPlayerOwned ? "outpostclaimedpopup.title" : "outpostlostpopup.title"),
+            TextManager.GetWithVariable(IsPlayerOwned ? "outpostclaimedpopup.text" : "outpostlostpopup.text", "[outpostname]", Location.DisplayName));
     }
 #endif
 

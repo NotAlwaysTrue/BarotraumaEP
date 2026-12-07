@@ -12,7 +12,6 @@ namespace HomeAndHarbor
         public static readonly IDebugConsole DebugConsole = PluginServiceProvider.GetService<IDebugConsole>();
         public static readonly IItemComponentRegistrar ItemComponentRegistrar = PluginServiceProvider.GetService<IItemComponentRegistrar>();
         public static readonly IGameNetwork GameNetwork = PluginServiceProvider.GetService<IGameNetwork>();
-        public static readonly IGameThreads GameThreads = PluginServiceProvider.GetService<IGameThreads>();
         public static readonly IGameScreen PGameScreen = PluginServiceProvider.GetService<IGameScreen>();
         public static readonly IAIObjectiveRegistrar AIObjectiveRegistrar = PluginServiceProvider.GetService<IAIObjectiveRegistrar>();
         public static readonly IContentPackageRetrievalService ContentPackageRetrieval = PluginServiceProvider.GetService<IContentPackageRetrievalService>();
