@@ -627,7 +627,9 @@ namespace Barotrauma.Items.Components
         {
             if (GameMain.Client == null)
             {
-                item.SendSignal(new Signal("1", sender: Character.Controlled), "toggle_docking");
+                Character sender = Character.Controlled;
+                // Docking and undocking add and remove joints, hulls and gaps, so the signal is sent on the simulation thread.
+                RunHUDCommand(() => item.SendSignal(new Signal("1", sender: sender), "toggle_docking"));
             }
             else
             {
