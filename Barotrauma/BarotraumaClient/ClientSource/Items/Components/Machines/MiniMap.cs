@@ -496,7 +496,8 @@ namespace Barotrauma.Items.Components
         {
             base.AddToGUIUpdateList(order);
             hullInfoFrame?.AddToGUIUpdateList(order: order + 1);
-            if (currentMode == MiniMapMode.ItemFinder && searchBar.Selected)
+            // The GUI of a minimap created on the simulation thread is built later on the main thread
+            if (currentMode == MiniMapMode.ItemFinder && searchBar is { Selected: true })
             {
                 searchAutoComplete?.AddToGUIUpdateList(order: order + 1);
             }
