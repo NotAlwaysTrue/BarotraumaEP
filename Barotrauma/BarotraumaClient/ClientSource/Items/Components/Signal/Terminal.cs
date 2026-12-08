@@ -170,7 +170,8 @@ namespace Barotrauma.Items.Components
         public override void AddToGUIUpdateList(int order = 0)
         {
             base.AddToGUIUpdateList(order: order);
-            if (shouldSelectInputBox && !Readonly)
+            // The GUI of a terminal created on the simulation thread is built later on the main thread, select the input box once it exists
+            if (shouldSelectInputBox && !Readonly && inputBox != null)
             {
                 inputBox.Select();
                 shouldSelectInputBox = false;
