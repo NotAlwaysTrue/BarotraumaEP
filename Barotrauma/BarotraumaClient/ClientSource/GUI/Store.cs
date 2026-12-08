@@ -2239,6 +2239,12 @@ namespace Barotrauma
 
             void ConfirmPurchase(bool deliverImmediately)
             {
+                // Immediate delivery creates the items, so it runs on the main thread while the simulation is paused.
+                if (deliverImmediately && GameMain.HasGameplaySimulation)
+                {
+                    GameMain.TryPostWorldWork(() => ConfirmPurchase(deliverImmediately), static () => { }, onMainThread: true);
+                    return;
+                }
                 itemsToPurchase.ForEach(it => it.DeliverImmediately = deliverImmediately);
                 CargoManager.PurchaseItems(ActiveStore.Identifier, itemsToPurchase, removeFromCrate: true);
                 GameMain.Client?.SendCampaignState();
