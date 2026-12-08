@@ -12,6 +12,7 @@ public sealed class ThreadManager : IDisposable
     [ThreadStatic] private static bool executingRuntimeParallelWork;
     [ThreadStatic] private static WorkScope? runningSimulationScope;
     public static bool IsClientSimulationThread => runningSimulationScope != null;
+    public const string SimulationInvokeError = "Client simulation cannot synchronously invoke the main thread. Use TryPostToMainThread instead.";
     private static readonly object initializationGate = new();
     private static ThreadManager? current;
     public static ThreadManager? Current => Volatile.Read(ref current);
@@ -205,7 +206,7 @@ public sealed class ThreadManager : IDisposable
 
         if (runningSimulationScope != null)
         {
-            throw new InvalidOperationException("Client simulation cannot synchronously invoke the main thread. Use TryPostToMainThread instead.");
+            throw new InvalidOperationException(SimulationInvokeError);
         }
 
         // The main thread waits for every iteration before it can process its queue again.
