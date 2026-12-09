@@ -818,7 +818,7 @@ namespace Barotrauma
         public void SetCharacterSpeaking(Character character)
         {
             if (character == null || character.IsBot) { return; }
-            if (GameMode.RouteGuiCallbacks && ThreadManager.IsClientSimulationThread)
+            if (ThreadManager.IsClientSimulationThread)
             {
                 GameMain.PostInterfaceNotification(() => ShowSpeakingIcon(character));
                 return;

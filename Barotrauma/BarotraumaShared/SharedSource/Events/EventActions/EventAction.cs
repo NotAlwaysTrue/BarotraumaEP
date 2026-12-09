@@ -178,7 +178,7 @@ namespace Barotrauma
         internal void UpdateOnOwningThread(float deltaTime)
         {
 #if CLIENT
-            if (GameMode.RouteGuiCallbacks && ThreadManager.IsClientSimulationThread && GetType().Assembly != typeof(EventAction).Assembly)
+            if (ThreadManager.IsClientSimulationThread && GetType().Assembly != typeof(EventAction).Assembly)
             {
                 var method = updateMethods.GetValue(GetType(), static type => type.GetMethod(nameof(Update), [typeof(float)]));
                 if (GameMode.CallsGui(method) && DeferWorldUIAction(() => Update(deltaTime))) { return; }

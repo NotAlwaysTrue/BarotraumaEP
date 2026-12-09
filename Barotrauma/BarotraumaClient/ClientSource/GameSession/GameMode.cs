@@ -11,9 +11,6 @@ namespace Barotrauma
 {
     partial class GameMode
     {
-        internal static readonly bool RouteGuiCallbacks =
-            Environment.GetEnvironmentVariable("BAROTRAUMA_GUI_ROUTING") == "1";
-
         private sealed class CallbackRoute
         {
             private sealed record Decision(HarmonyPatchTransactions Source, long Revision, bool UsesGui);
@@ -51,11 +48,10 @@ namespace Barotrauma
         }
 
         internal static bool CallsGui(MethodInfo entry) =>
-            RouteGuiCallbacks && callbackRoutes.GetValue(entry, static _ => new CallbackRoute()).UsesGui(entry);
+            callbackRoutes.GetValue(entry, static _ => new CallbackRoute()).UsesGui(entry);
 
         internal static bool UpdateHookUsesGui(PluginGameModeUpdateDelegate hook)
         {
-            if (!RouteGuiCallbacks) { return false; }
             foreach (var target in updateTargets.GetValue(hook, static entry => entry.GetInvocationList()))
             {
                 if (CallsGui(target.Method)) { return true; }

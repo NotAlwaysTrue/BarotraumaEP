@@ -14,13 +14,11 @@ namespace Microsoft.Xna.Framework.Graphics
 {
     public partial class GraphicsDevice : IDisposable
     {
-        private static readonly bool validateSubmissionThread =
-            Environment.GetEnvironmentVariable("BAROTRAUMA_GUI_ROUTING") == "1";
         private readonly int submissionThread = Environment.CurrentManagedThreadId;
 
         internal void CheckSubmissionThread([System.Runtime.CompilerServices.CallerMemberName] string name = "")
         {
-            if (validateSubmissionThread && Environment.CurrentManagedThreadId != submissionThread)
+            if (Environment.CurrentManagedThreadId != submissionThread)
             {
                 throw new InvalidOperationException($"Graphics submission {name} requires thread {submissionThread}, called on {Environment.CurrentManagedThreadId}.");
             }

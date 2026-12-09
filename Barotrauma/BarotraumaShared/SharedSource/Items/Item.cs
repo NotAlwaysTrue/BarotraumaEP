@@ -1324,12 +1324,12 @@ namespace Barotrauma
         public bool CanBeUnheld => GetComponents<Holdable>().None(static holdable => !holdable.CanBeUnheld);
 #if CLIENT
         private static GameplaySimulation ConstructionOwner(ItemPrefab prefab) =>
-            GameMode.RouteGuiCallbacks && GameplaySimulation.CurrentStep is { } simulation && prefab.RequiresMainThreadConstruction()
+            GameplaySimulation.CurrentStep is { } simulation && prefab.RequiresMainThreadConstruction()
                 ? simulation : null;
 
         private static ItemPrefab ValidateConstructionThread(ItemPrefab prefab)
         {
-            if (GameMode.RouteGuiCallbacks && ThreadManager.Current is { } threads &&
+            if (ThreadManager.Current is { } threads &&
                 System.Threading.Thread.CurrentThread != threads.MainThread && prefab.RequiresMainThreadConstruction())
             {
                 GuiThreadOwnership.Check($"construct item {prefab.Identifier}");

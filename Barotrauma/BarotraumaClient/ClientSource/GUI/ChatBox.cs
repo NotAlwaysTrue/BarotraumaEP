@@ -416,7 +416,7 @@ namespace Barotrauma
             bool highlightOrder = message is OrderChatMessage order && Character.Controlled is { } controlled &&
                 order.TargetCharacter == controlled;
             string text = message.TranslatedText;
-            if (GameMode.RouteGuiCallbacks && ThreadManager.IsClientSimulationThread)
+            if (ThreadManager.IsClientSimulationThread)
             {
                 GameMain.PostInterfaceNotification(() => DisplayMessage(message, text, senderColor, highlightOrder));
                 return;

@@ -160,7 +160,7 @@ namespace Barotrauma.Items.Components
 
         private void RefreshElementStates()
         {
-            if (GameMode.RouteGuiCallbacks && GameplaySimulation.CurrentStep is { } simulation)
+            if (GameplaySimulation.CurrentStep is { } simulation)
             {
                 refreshElementStates ??= UpdateUIElementStates;
                 if (refreshElementStates.Method.Module != typeof(ReactorBase).Module && GameMode.CallsGui(refreshElementStates.Method))
@@ -592,7 +592,7 @@ namespace Barotrauma.Items.Components
 
         private void RefreshRateControls()
         {
-            if (!GameMode.RouteGuiCallbacks || !ThreadManager.IsClientSimulationThread)
+            if (!ThreadManager.IsClientSimulationThread)
             {
                 SetScrollBarsToMatchRates();
                 return;
@@ -605,7 +605,7 @@ namespace Barotrauma.Items.Components
 
         private void UpdateReactorGraphs(float deltaTime)
         {
-            if (GameMode.RouteGuiCallbacks && ThreadManager.IsClientSimulationThread)
+            if (ThreadManager.IsClientSimulationThread)
             {
                 updateGraphs ??= UpdateGraphs;
                 if (updateGraphs.Method.Module.Assembly != typeof(ReactorBase).Assembly && GameMode.CallsGui(updateGraphs.Method))
