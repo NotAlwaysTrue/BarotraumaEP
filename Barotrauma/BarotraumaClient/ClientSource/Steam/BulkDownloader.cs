@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,7 +16,7 @@ namespace Barotrauma.Steam
             GUIMessageBox.MessageBoxes.ForEachMod(b =>
             {
                 if (b is GUIMessageBox m) { m.Close(); }
-                else { GUIMessageBox.MessageBoxes.Remove(b); }
+                else { GUIMessageBox.RemoveMessageBox(b); }
             });
         }
         

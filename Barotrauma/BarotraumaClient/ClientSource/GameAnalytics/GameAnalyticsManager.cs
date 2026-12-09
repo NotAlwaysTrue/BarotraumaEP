@@ -55,7 +55,7 @@ namespace Barotrauma
                 var yesBtn = new GUIButton(new RectTransform(new Vector2(0.3f, 1.0f), buttonContainer.RectTransform), TextManager.Get("Yes"));
                 yesBtn.OnClicked += (btn, userdata) =>
                 {
-                    GUIMessageBox.MessageBoxes.Remove(background);
+                    GUIMessageBox.RemoveMessageBox(background);
                     var loadingBox = GUIMessageBox.CreateLoadingBox(TextManager.Get("PleaseWait"));
                     SetConsentInternal(Consent.Yes, onAnswerSent: loadingBox.Close);
                     return true;
@@ -77,7 +77,7 @@ namespace Barotrauma
                 var noBtn = new GUIButton(new RectTransform(new Vector2(0.3f, 1.0f), buttonContainer.RectTransform), TextManager.Get("No"));
                 noBtn.OnClicked += (btn, userdata) =>
                 {
-                    GUIMessageBox.MessageBoxes.Remove(background);
+                    GUIMessageBox.RemoveMessageBox(background);
                     var loadingBox = GUIMessageBox.CreateLoadingBox(TextManager.Get("PleaseWait"));
                     SetConsent(Consent.No, onAnswerSent: loadingBox.Close);
                     return true;
@@ -106,7 +106,7 @@ namespace Barotrauma
                 frame.RectTransform.MinSize = new Point(frame.RectTransform.MinSize.X, (int)(contentHeight / content.RectTransform.RelativeSize.Y));
                 frame.RectTransform.MaxSize = new Point(frame.RectTransform.MaxSize.X, (int)(contentHeight / content.RectTransform.RelativeSize.Y));
 
-                GUIMessageBox.MessageBoxes.Add(background);
+                GUIMessageBox.AddMessageBox(background);
             }
             else
             {

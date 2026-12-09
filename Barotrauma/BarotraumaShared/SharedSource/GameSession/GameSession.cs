@@ -1374,15 +1374,15 @@ namespace Barotrauma
                     transitionType != CampaignMode.TransitionType.End)
                 {
                     GUI.ClearMessages();
-                    GUIMessageBox.MessageBoxes.RemoveAll(mb => mb.UserData is RoundSummary);
+                    GUIMessageBox.RemoveMessageBoxes(mb => mb.UserData is RoundSummary);
                     GUIFrame summaryFrame = RoundSummary.CreateSummaryFrame(this, endMessage, transitionType, traitorResults);
-                    GUIMessageBox.MessageBoxes.Add(summaryFrame);
-                    RoundSummary.ContinueButton.OnClicked = (_, __) => { GUIMessageBox.MessageBoxes.Remove(summaryFrame); return true; };
+                    GUIMessageBox.AddMessageBox(summaryFrame);
+                    RoundSummary.ContinueButton.OnClicked = (_, __) => { GUIMessageBox.RemoveMessageBox(summaryFrame); return true; };
                 }
 
                 if (GameMain.NetLobbyScreen != null) { GameMain.NetLobbyScreen.OnRoundEnded(); }
                 TabMenu.OnRoundEnded();
-                GUIMessageBox.MessageBoxes.RemoveAll(mb => mb.UserData as string == "ConversationAction" || ReadyCheck.IsReadyCheck(mb));
+                GUIMessageBox.RemoveMessageBoxes(mb => mb.UserData as string == "ConversationAction" || ReadyCheck.IsReadyCheck(mb));
                 ObjectiveManager.ResetUI();
                 CharacterHUD.ClearBossProgressBars();
 #endif

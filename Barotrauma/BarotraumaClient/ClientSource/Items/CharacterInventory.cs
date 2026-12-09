@@ -988,7 +988,7 @@ namespace Barotrauma
                     }
                     else
                     {
-                        if (GUIMessageBox.MessageBoxes.Any(mb => mb.UserData as string == "equipconfirmation")) { return; }
+                        if (MessageBoxInput.HasEquipConfirmation) { return; }
                         var equipConfirmation = new GUIMessageBox(string.Empty, TextManager.Get(item.Prefab.EquipConfirmationText),
                             new LocalizedString[] { TextManager.Get("yes"), TextManager.Get("no") })
                         {

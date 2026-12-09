@@ -14,6 +14,8 @@ internal sealed class GameplaySimulation : IDisposable
     private const int AwaitingExclusive = 4;
     [ThreadStatic] private static GameplaySimulation currentStep;
     internal static GameplaySimulation CurrentStep => currentStep;
+    internal static MessageBoxInput.InputState CurrentMessageBoxInput => currentStep?.messageBoxInput ?? default;
+    private MessageBoxInput.InputState messageBoxInput;
     private Action pendingExclusive;
     private ClientSimulationTick suspendedTick;
     private bool pauseAfterStep;
@@ -53,6 +55,7 @@ internal sealed class GameplaySimulation : IDisposable
             while (state == AwaitingExclusive) { Monitor.Wait(stepGate); }
             pendingExclusive = null;
             if (abandonStep) { throw new WorldReplacedException(); }
+            messageBoxInput = MessageBoxInput.ReadLatest();
         }
     }
 
@@ -148,6 +151,7 @@ internal sealed class GameplaySimulation : IDisposable
         currentStep = this;
         try
         {
+            messageBoxInput = MessageBoxInput.ReadLatest();
             if (tick.Number == 1) { PlayerInput.InitializeSimulationInput(initialInput); }
             tickStart = System.Diagnostics.Stopwatch.GetTimestamp();
             suspendedTick = tick;
@@ -230,11 +234,19 @@ internal sealed class GameplaySimulation : IDisposable
                 if (state != AwaitingExclusive) { break; }
             }
             var world = GameMain.WorldStamp.Capture();
-            try { if (flushCommands) { ProcessExclusiveWork(); } }
+            try
+            {
+                if (flushCommands)
+                {
+                    ProcessExclusiveWork();
+                    MessageBoxInput.Publish();
+                }
+            }
             catch (Exception error) { failure = error; }
             finally { ResumeExclusiveStep(abandon: !flushCommands || failure != null || !world.IsCurrent); }
         }
         scope.Dispose();
+        MessageBoxInput.Clear();
         while (inputEvents.TryDequeue(out InputEvent next))
         {
             if (next.Discard != null) { next.Discard(); }

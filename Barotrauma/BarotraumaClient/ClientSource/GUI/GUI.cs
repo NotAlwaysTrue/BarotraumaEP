@@ -2666,9 +2666,9 @@ namespace Barotrauma
                         {
                             if (GameMain.GameSession.RoundSummary?.Frame != null)
                             {
-                                GUIMessageBox.MessageBoxes.Remove(GameMain.GameSession.RoundSummary.Frame);
+                                GUIMessageBox.RemoveMessageBox(GameMain.GameSession.RoundSummary.Frame);
                             }
-                            GUIMessageBox.MessageBoxes.RemoveAll(mb => mb.UserData as string == "ConversationAction");
+                            GUIMessageBox.RemoveMessageBoxes(mb => mb.UserData as string == "ConversationAction");
                             GameMain.GameSession.LoadPreviousSave();
                         });
 

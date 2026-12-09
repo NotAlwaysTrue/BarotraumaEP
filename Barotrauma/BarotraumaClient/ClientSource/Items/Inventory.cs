@@ -998,7 +998,7 @@ namespace Barotrauma
             if (CrewManager.IsCommandInterfaceOpen) { return false; }
             if (CharacterHUD.HideHUD) { return false; }
             if (Character.Controlled == null) { return false; }
-            if (GUIMessageBox.MessageBoxes.Any(mb => mb.CanBeFocused && mb.MouseRect.Contains(PlayerInput.MousePosition))) { return false; }
+            if (MessageBoxInput.BlocksPointer(PlayerInput.MousePosition)) { return false; }
 
             foreach (SlotReference highlightedSubInventorySlot in highlightedSubInventorySlots)
             {

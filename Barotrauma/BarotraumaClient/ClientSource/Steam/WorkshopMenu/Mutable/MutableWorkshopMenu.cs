@@ -772,8 +772,7 @@ namespace Barotrauma.Steam
                     TextManager.Get("cancel")
                 ]);
 
-            GUIMessageBox.MessageBoxes.Remove(messageBox);
-            GUIMessageBox.MessageBoxes.Insert(0, messageBox);
+            GUIMessageBox.MoveMessageBoxToFront(messageBox);
 
             messageBox.Buttons[0].OnClicked = (btn, userdata) =>
             {
