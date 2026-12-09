@@ -131,6 +131,16 @@ namespace Barotrauma
                 selected?.UpdateHUD(camera, controlled, deltaTime);
                 foreach (Item item in equipped) { item.UpdateHUD(camera, controlled, deltaTime); }
             }
+            if (Character.Controlled is { } character)
+            {
+                // The health HUD cannot run on the simulation thread.
+                character.CharacterHealth.UpdateHUD(deltaTime);
+                if (character.SelectedCharacter is { Inventory: not null } selectedCharacter && character.Params.CanInteract &&
+                    !character.IsIncapacitated && character.Stun <= 0.0f && !CharacterHUD.IsCampaignInterfaceOpen)
+                {
+                    selectedCharacter.CharacterHealth.UpdateHUD(deltaTime);
+                }
+            }
             if (GameMain.GameSession is not { } session) { return; }
             session.CrewManager?.UpdateInterface(deltaTime);
             session.UpdateInterface(deltaTime);
@@ -326,11 +336,17 @@ namespace Barotrauma
             Stopwatch sw = new Stopwatch();
             sw.Start();
 
+            bool skippedPass = false;
             var previousMapState = mapDrawState;
             mapDrawState = (presentation, alpha);
             try
             {
                 DrawMap(graphics, spriteBatch, deltaTime);
+            }
+            catch (Exception e) when (CanSkipDrawPass())
+            {
+                SkipDrawPass("world", e, graphics, spriteBatch);
+                skippedPass = true;
             }
             finally
             {
@@ -342,32 +358,72 @@ namespace Barotrauma
             sw.Restart();
 
             spriteBatch.Begin(SpriteSortMode.Deferred, null, GUI.SamplerState, null, GameMain.ScissorTestEnable);
-
-            Character controlled = WorldRenderPoses.RenderControlledCharacter;
-            if (controlled != null && cam != null) { controlled.DrawHUD(spriteBatch, cam); }
-
-            if (GameMain.GameSession != null) { GameMain.GameSession.Draw(spriteBatch); }
-
-            if (controlled == null && !GUI.DisableHUD)
+            try
             {
-                DrawPositionIndicators(spriteBatch, characters, cam);
-            }
+                Character controlled = WorldRenderPoses.RenderControlledCharacter;
+                if (controlled != null && cam != null) { controlled.DrawHUD(spriteBatch, cam); }
 
-            if (!GUI.DisableHUD)
-            {
-                foreach (Character c in characters)
+                if (GameMain.GameSession != null) { GameMain.GameSession.Draw(spriteBatch); }
+
+                if (controlled == null && !GUI.DisableHUD)
                 {
-                    c.DrawGUIMessages(spriteBatch, cam);
+                    DrawPositionIndicators(spriteBatch, characters, cam);
                 }
+
+                if (!GUI.DisableHUD)
+                {
+                    foreach (Character c in characters)
+                    {
+                        c.DrawGUIMessages(spriteBatch, cam);
+                    }
+                }
+
+                GUI.Draw(cam, spriteBatch);
+
+                spriteBatch.End();
             }
-
-            GUI.Draw(cam, spriteBatch);
-
-            spriteBatch.End();
+            catch (Exception e) when (CanSkipDrawPass())
+            {
+                SkipDrawPass("HUD", e, graphics, spriteBatch);
+                skippedPass = true;
+            }
+            if (!skippedPass) { consecutiveSkippedDrawFrames = 0; }
 
             sw.Stop();
             GameMain.PerformanceCounter.AddElapsedTicks("Draw:HUD", sw.ElapsedTicks);
             sw.Restart();
+        }
+
+        // Drop a draw pass that throws while the simulation runs (usually a read racing a world update).
+        private const int MaxConsecutiveSkippedDrawFrames = 60;
+        private static int consecutiveSkippedDrawFrames;
+        private static int skippedDrawPassesSinceLog;
+        private static long nextDrawSkipLogTicks;
+        public static int SkippedDrawPasses { get; private set; }
+
+        private static bool CanSkipDrawPass()
+        {
+#if DEBUG
+            return false;
+#else
+            // A pass that keeps failing is likely a real bug, so let it crash.
+            return GameMain.HasGameplaySimulation && consecutiveSkippedDrawFrames < MaxConsecutiveSkippedDrawFrames;
+#endif
+        }
+
+        private static void SkipDrawPass(string pass, Exception e, GraphicsDevice graphics, SpriteBatch spriteBatch)
+        {
+            spriteBatch.Abandon();
+            graphics.SetRenderTarget(null);
+            graphics.ScissorRectangle = graphics.Viewport.Bounds;
+            consecutiveSkippedDrawFrames++;
+            SkippedDrawPasses++;
+            skippedDrawPassesSinceLog++;
+            long now = Environment.TickCount64;
+            if (now < nextDrawSkipLogTicks) { return; }
+            nextDrawSkipLogTicks = now + 10000;
+            DebugConsole.NewMessage($"Skipped {skippedDrawPassesSinceLog} draw pass(es) because of an exception in the {pass} pass while the simulation thread was running (total {SkippedDrawPasses}): {e.Message}\n{e.StackTrace.CleanupStackTrace()}", Color.Red);
+            skippedDrawPassesSinceLog = 0;
         }
 
         private static void UpdateCharacterVisibility(IReadOnlyList<Character> characters, Rectangle view, bool updateDrawPositions)

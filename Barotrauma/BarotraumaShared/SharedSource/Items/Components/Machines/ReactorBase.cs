@@ -573,6 +573,8 @@ namespace Barotrauma.Items.Components
 #if CLIENT
         protected virtual void SetScrollBarsToMatchRates()
         {
+            //the GUI of a reactor created on the simulation thread is built later on the main thread
+            if (PowerGenerationRateScrollBar == null || OutputControlRateScrollBar == null) { return; }
             PowerGenerationRateScrollBar.BarScroll = PowerGenerationRate / 100.0f;
             OutputControlRateScrollBar.BarScroll = OutputControlRate / 100.0f;
         }

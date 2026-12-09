@@ -194,6 +194,14 @@ namespace Microsoft.Xna.Framework.Graphics
             _batcher.DrawBatch(_sortMode, _spritePass);
         }
 
+        // Drops the queued sprites without drawing them, so a caller can recover after an exception interrupted a batch.
+        public void Abandon()
+        {
+            if (!_beginCalled) { return; }
+            _beginCalled = false;
+            _batcher.Discard();
+        }
+
         /// <summary>
         /// Swaps the current effect.
         /// </summary>

@@ -67,6 +67,14 @@ namespace Microsoft.Xna.Framework.Graphics
             EnsureArrayCapacity(InitialBatchSize);
         }
 
+        // Clears texture references so discarded items do not keep textures alive.
+        public void Discard()
+        {
+            for (int i = 0; i < _batchItemCount; i++)
+                _batchItemList[i].Texture = null;
+            _batchItemCount = 0;
+        }
+
         /// <summary>
         /// Reuse a previously allocated SpriteBatchItem from the item pool.
         /// if there is none available grow the pool and initialize new items.

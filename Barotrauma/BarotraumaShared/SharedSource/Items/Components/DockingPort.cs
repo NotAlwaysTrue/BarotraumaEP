@@ -1354,27 +1354,30 @@ namespace Barotrauma.Items.Components
 #if CLIENT
                         if (!outpostAutoDockingPromptShown)
                         {
-                            autodockingVerification = new GUIMessageBox(string.Empty,
-                                 TextManager.Get(newDockedState ? "autodockverification" : "autoundockverification"),
-                                 new LocalizedString[] { TextManager.Get("Yes"), TextManager.Get("No") });
-                            autodockingVerification.Buttons[0].OnClicked += (btn, userdata) =>
+                            GameMain.RunWorldUI(() =>
                             {
-                                autodockingVerification?.Close();
-                                autodockingVerification = null;
-                                if (item.Removed || GameMain.Client == null) { return false; }
-                                allowOutpostAutoDocking = AllowOutpostAutoDocking.Yes;
-                                item.CreateClientEvent(this);
-                                return true;
-                            };
-                            autodockingVerification.Buttons[1].OnClicked += (btn, userdata) =>
-                            {
-                                autodockingVerification?.Close();
-                                autodockingVerification = null;
-                                if (item.Removed || GameMain.Client == null) { return false; }
-                                allowOutpostAutoDocking = AllowOutpostAutoDocking.No;
-                                item.CreateClientEvent(this);
-                                return true;
-                            };
+                                autodockingVerification = new GUIMessageBox(string.Empty,
+                                     TextManager.Get(newDockedState ? "autodockverification" : "autoundockverification"),
+                                     new LocalizedString[] { TextManager.Get("Yes"), TextManager.Get("No") });
+                                autodockingVerification.Buttons[0].OnClicked += (btn, userdata) =>
+                                {
+                                    autodockingVerification?.Close();
+                                    autodockingVerification = null;
+                                    if (item.Removed || GameMain.Client == null) { return false; }
+                                    allowOutpostAutoDocking = AllowOutpostAutoDocking.Yes;
+                                    item.CreateClientEvent(this);
+                                    return true;
+                                };
+                                autodockingVerification.Buttons[1].OnClicked += (btn, userdata) =>
+                                {
+                                    autodockingVerification?.Close();
+                                    autodockingVerification = null;
+                                    if (item.Removed || GameMain.Client == null) { return false; }
+                                    allowOutpostAutoDocking = AllowOutpostAutoDocking.No;
+                                    item.CreateClientEvent(this);
+                                    return true;
+                                };
+                            });
                         }
 #endif
                         outpostAutoDockingPromptShown = true;
