@@ -2865,7 +2865,8 @@ namespace Barotrauma
             if (ActiveAttack.Ranged && ActiveAttack.RequiredAngleToShoot > 0)
             {
                 // Only require the first reference limb to point towards the target.
-                var referenceLimb = GetLimbsToAimWith(ActiveAttack).First();
+                // AimWithLimbs indices that are out of range are skipped, so the list can be empty. Fall back to the attack limb then.
+                var referenceLimb = GetLimbsToAimWith(ActiveAttack).FirstOrDefault() ?? AttackLimb;
                 Vector2 toTarget = attackWorldPos - referenceLimb.WorldPosition;
                 float offset = referenceLimb.Params.GetSpriteOrientation() - MathHelper.PiOver2;
                 Vector2 forward = VectorExtensions.Forward(referenceLimb.body.TransformedRotation - offset * referenceLimb.Dir);
