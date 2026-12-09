@@ -11,6 +11,7 @@ using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
@@ -471,6 +472,7 @@ namespace Barotrauma
 
             GraphicsQuad.Init(GraphicsDevice);
 
+            GUI.Init();
             loadingScreenOpen = true;
             TitleScreen = new LoadingScreen(GraphicsDevice)
             {
@@ -581,12 +583,51 @@ namespace Barotrauma
             }
         }
 
+        internal readonly record struct WorldStamp(GameSession Session, int? Round, Level Level, GameClient Client)
+        {
+            internal static WorldStamp Capture() => new(GameSession, GameSession?.RoundWorldRevision,
+                Barotrauma.Level.Loaded, GameMain.Client);
+            internal bool IsCurrent => !IsExiting && this == Capture();
+        }
+
+        private readonly ConcurrentQueue<(WorldStamp World, long Posted, Action Run)> interfaceWork = new();
+
+        internal (int Count, long OldestTicks) PendingInterfaceNotifications() =>
+            interfaceWork.TryPeek(out var head) ? (interfaceWork.Count, Stopwatch.GetTimestamp() - head.Posted) : default;
+
+        internal static void PostInterfaceNotification(Action show)
+        {
+            if (!ThreadManager.IsClientSimulationThread && Thread.CurrentThread == MainThread &&
+                !HasGameplaySimulation && Instance?.interfaceWork.IsEmpty != false)
+            {
+                show();
+                return;
+            }
+            if (IsExiting || Instance == null)
+            {
+                DebugConsole.AddWarning("Could not enqueue an interface notification during shutdown.");
+                return;
+            }
+            Instance.interfaceWork.Enqueue((WorldStamp.Capture(), Stopwatch.GetTimestamp(), show));
+        }
+
+        private void ProcessInterfaceNotifications()
+        {
+            long start = Stopwatch.GetTimestamp();
+            while (interfaceWork.TryDequeue(out var work))
+            {
+                if (work.World.IsCurrent)
+                {
+                    PerformanceCounter.AddElapsedTicks("GUI:NotificationWait", Stopwatch.GetTimestamp() - work.Posted);
+                    work.Run();
+                }
+                if (Stopwatch.GetTimestamp() - start >= Stopwatch.Frequency / 500) { break; }
+            }
+        }
+
         internal static bool TryPostWorldWork(Action action, Action discard, bool onMainThread)
         {
-            var session = GameSession;
-            int? round = session?.RoundWorldRevision;
-            var level = Level.Loaded;
-            var client = Client;
+            var world = WorldStamp.Capture();
             return ThreadManager.Current?.TryPostToMainThread(() =>
             {
                 if (IsExiting || Instance is not { } game)
@@ -609,14 +650,43 @@ namespace Barotrauma
 
             void RunInRequestedWorld()
             {
-                if (IsExiting || session != GameSession || round != session?.RoundWorldRevision ||
-                    level != Level.Loaded || client != Client)
+                if (!world.IsCurrent)
                 {
                     discard();
                 }
                 else
                 {
                     action();
+                }
+            }
+        }
+
+        private void ProcessMidStepHandoff()
+        {
+            if (gameplaySimulation is not { NeedsExclusiveAccess: true } simulation) { return; }
+            var session = GameSession;
+            var revision = session?.RoundWorldRevision;
+            var level = Level.Loaded;
+            var client = Client;
+            gameplaySimulation = null;
+            bool completed = false;
+            try
+            {
+                simulation.ProcessExclusiveWork();
+                completed = true;
+            }
+            finally
+            {
+                if (completed && !IsExiting && GameSession == session && session?.RoundWorldRevision == revision &&
+                    level == Level.Loaded && client == Client && Screen.Selected == GameScreen)
+                {
+                    gameplaySimulation = simulation;
+                    simulation.ResumeExclusiveStep();
+                }
+                else
+                {
+                    simulation.Stop(flushCommands: false);
+                    updateCount += simulation.TakeCompletedSteps();
                 }
             }
         }
@@ -679,7 +749,6 @@ namespace Barotrauma
                 pendingSplashScreens.Enqueue(new LoadingScreen.PendingSplashScreen("Content/SplashScreens/Splash_Daedalic.webm", baseVolume * 0.1f));
             }
 
-            GUI.Init();
 
             LegacySteamUgcTransition.Prepare();
             var contentPackageLoadRoutine = ContentPackageManager.Init();
@@ -707,6 +776,22 @@ namespace Barotrauma
 
             TextManager.VerifyLanguageAvailable();
 
+            if (GameMode.RouteGuiCallbacks)
+            {
+                if (!ThreadManager.Instance.TryPostToMainThread(() =>
+                    {
+                        if (!IsExiting && !stopping.IsCancellationRequested) { FinishLoadingInterface(); }
+                    }) && !stopping.IsCancellationRequested)
+                {
+                    throw new InvalidOperationException("Could not schedule client interface initialization.");
+                }
+                return;
+            }
+            FinishLoadingInterface();
+        }
+
+        private void FinishLoadingInterface()
+        {
             SocialOverlay.Init();
             DebugConsole.Init();
 
@@ -798,7 +883,7 @@ namespace Barotrauma
             TitleScreen.LoadState = 100.0f;
             HasLoaded = true;
 
-            log("LOADING COROUTINE FINISHED");
+            if (GameSettings.CurrentConfig.VerboseLogging) { DebugConsole.NewMessage("LOADING COROUTINE FINISHED", Color.Lime); }
 
             contentLoaded = true;
             while (postContentLoadActions.TryDequeue(out Action action))
@@ -868,7 +953,9 @@ namespace Barotrauma
                 StopGameplaySimulation();
                 throw new InvalidOperationException("The client simulation step failed.", failure);
             }
+            ProcessMidStepHandoff();
             ProcessMainThreadWorldHandoffs();
+            ProcessInterfaceNotifications();
 
             PlayerInput.UpdateVariable();
             gameplaySimulation?.SupplyInput(PlayerInput.ReadPlatformSample());

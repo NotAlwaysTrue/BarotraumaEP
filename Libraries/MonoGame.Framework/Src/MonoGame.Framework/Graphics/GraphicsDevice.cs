@@ -14,6 +14,18 @@ namespace Microsoft.Xna.Framework.Graphics
 {
     public partial class GraphicsDevice : IDisposable
     {
+        private static readonly bool validateSubmissionThread =
+            Environment.GetEnvironmentVariable("BAROTRAUMA_GUI_ROUTING") == "1";
+        private readonly int submissionThread = Environment.CurrentManagedThreadId;
+
+        internal void CheckSubmissionThread([System.Runtime.CompilerServices.CallerMemberName] string name = "")
+        {
+            if (validateSubmissionThread && Environment.CurrentManagedThreadId != submissionThread)
+            {
+                throw new InvalidOperationException($"Graphics submission {name} requires thread {submissionThread}, called on {Environment.CurrentManagedThreadId}.");
+            }
+        }
+
         private Viewport _viewport;
 
         private bool _isDisposed;
@@ -347,6 +359,7 @@ namespace Microsoft.Xna.Framework.Graphics
 
             set
             {
+                CheckSubmissionThread();
                 if (value == null)
                     throw new ArgumentNullException("value");
 
@@ -401,6 +414,7 @@ namespace Microsoft.Xna.Framework.Graphics
 			get { return _blendState; }
 			set
             {
+                CheckSubmissionThread();
                 if (value == null)
                     throw new ArgumentNullException("value");
 
@@ -439,6 +453,7 @@ namespace Microsoft.Xna.Framework.Graphics
             get { return _depthStencilState; }
             set
             {
+                CheckSubmissionThread();
                 if (value == null)
                     throw new ArgumentNullException("value");
 
@@ -489,6 +504,7 @@ namespace Microsoft.Xna.Framework.Graphics
 
         public void Clear(Color color)
         {
+            CheckSubmissionThread();
             var options = ClearOptions.Target;
             options |= ClearOptions.DepthBuffer;
             options |= ClearOptions.Stencil;
@@ -502,6 +518,7 @@ namespace Microsoft.Xna.Framework.Graphics
 
         public void Clear(ClearOptions options, Color color, float depth, int stencil)
         {
+            CheckSubmissionThread();
             PlatformClear(options, color.ToVector4(), depth, stencil);
 
             unchecked
@@ -512,6 +529,7 @@ namespace Microsoft.Xna.Framework.Graphics
 
 		public void Clear(ClearOptions options, Vector4 color, float depth, int stencil)
 		{
+            CheckSubmissionThread();
             PlatformClear(options, color, depth, stencil);
 
             unchecked
@@ -592,6 +610,7 @@ namespace Microsoft.Xna.Framework.Graphics
 
         public void Present()
         {
+            CheckSubmissionThread();
             // We cannot present with a RT set on the device.
             if (_currentRenderTargetCount != 0)
                 throw new InvalidOperationException("Cannot call Present when a render target is active.");
@@ -611,6 +630,7 @@ namespace Microsoft.Xna.Framework.Graphics
 
         public void Reset()
         {
+            CheckSubmissionThread();
             PlatformReset();
 
             EventHelpers.Raise(this, DeviceResetting, EventArgs.Empty);
@@ -693,6 +713,7 @@ namespace Microsoft.Xna.Framework.Graphics
 
             set
             {
+                CheckSubmissionThread();
                 _viewport = value;
                 PlatformSetViewport(ref value);
             }
@@ -713,6 +734,7 @@ namespace Microsoft.Xna.Framework.Graphics
 
             set
             {
+                CheckSubmissionThread();
                 if (_scissorRectangle == value)
                     return;
 
@@ -731,6 +753,7 @@ namespace Microsoft.Xna.Framework.Graphics
 
 		public void SetRenderTarget(RenderTarget2D renderTarget)
 		{
+            CheckSubmissionThread();
 			if (renderTarget == null)
 		    {
                 SetRenderTargets(null);
@@ -744,6 +767,7 @@ namespace Microsoft.Xna.Framework.Graphics
 
         public void SetRenderTarget(RenderTargetCube renderTarget, CubeMapFace cubeMapFace)
         {
+            CheckSubmissionThread();
             if (renderTarget == null)
             {
                 SetRenderTargets(null);
@@ -757,6 +781,7 @@ namespace Microsoft.Xna.Framework.Graphics
 
 		public void SetRenderTargets(params RenderTargetBinding[] renderTargets)
 		{
+            CheckSubmissionThread();
             // Avoid having to check for null and zero length.
             var renderTargetCount = 0;
             if (renderTargets != null)
@@ -971,6 +996,7 @@ namespace Microsoft.Xna.Framework.Graphics
         [Obsolete("Use DrawIndexedPrimitives(PrimitiveType primitiveType, int baseVertex, int startIndex, int primitiveCount) instead. In future versions this method can be removed.")]
         public void DrawIndexedPrimitives(PrimitiveType primitiveType, int baseVertex, int minVertexIndex, int numVertices, int startIndex, int primitiveCount)
         {
+            CheckSubmissionThread();
             DrawIndexedPrimitives(primitiveType, baseVertex, startIndex, primitiveCount);
         }
 
@@ -983,6 +1009,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <param name="primitiveCount">The number of primitives to render from the index buffer.</param>
         public void DrawIndexedPrimitives(PrimitiveType primitiveType, int baseVertex, int startIndex, int primitiveCount)
         {
+            CheckSubmissionThread();
             if (_vertexShader == null)
                 throw new InvalidOperationException("Vertex shader must be set before calling DrawIndexedPrimitives.");
 
@@ -1016,6 +1043,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// from an instance of <typeparamref name="T"/> and cached for subsequent calls.</remarks>
         public void DrawUserPrimitives<T>(PrimitiveType primitiveType, T[] vertexData, int vertexOffset, int primitiveCount) where T : struct, IVertexType
         {
+            CheckSubmissionThread();
             DrawUserPrimitives(primitiveType, vertexData, vertexOffset, primitiveCount, VertexDeclarationCache<T>.VertexDeclaration);
         }
 
@@ -1030,6 +1058,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <param name="vertexDeclaration">The layout of the vertices.</param>
         public void DrawUserPrimitives<T>(PrimitiveType primitiveType, T[] vertexData, int vertexOffset, int primitiveCount, VertexDeclaration vertexDeclaration) where T : struct
         {
+            CheckSubmissionThread();
             if (vertexData == null)
                 throw new ArgumentNullException("vertexData");
 
@@ -1067,6 +1096,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <param name="primitiveCount">The number of primitives to draw.</param>
         public void DrawPrimitives(PrimitiveType primitiveType, int vertexStart, int primitiveCount)
         {
+            CheckSubmissionThread();
             if (_vertexShader == null)
                 throw new InvalidOperationException("Vertex shader must be set before calling DrawPrimitives.");
 
@@ -1105,6 +1135,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// in the array of vertices.</remarks>
         public void DrawUserIndexedPrimitives<T>(PrimitiveType primitiveType, T[] vertexData, int vertexOffset, int numVertices, short[] indexData, int indexOffset, int primitiveCount) where T : struct, IVertexType
         {
+            CheckSubmissionThread();
             DrawUserIndexedPrimitives<T>(primitiveType, vertexData, vertexOffset, numVertices, indexData, indexOffset, primitiveCount, VertexDeclarationCache<T>.VertexDeclaration);
         }
 
@@ -1125,6 +1156,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// in the array of vertices.</remarks>
         public void DrawUserIndexedPrimitives<T>(PrimitiveType primitiveType, T[] vertexData, int vertexOffset, int numVertices, short[] indexData, int indexOffset, int primitiveCount, VertexDeclaration vertexDeclaration) where T : struct
         {
+            CheckSubmissionThread();
             // These parameter checks are a duplicate of the checks in the int[] overload of DrawUserIndexedPrimitives.
             // Inlined here for efficiency.
 
@@ -1185,6 +1217,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// in the array of vertices.</remarks>
         public void DrawUserIndexedPrimitives<T>(PrimitiveType primitiveType, T[] vertexData, int vertexOffset, int numVertices, int[] indexData, int indexOffset, int primitiveCount) where T : struct, IVertexType
         {
+            CheckSubmissionThread();
             DrawUserIndexedPrimitives<T>(primitiveType, vertexData, vertexOffset, numVertices, indexData, indexOffset, primitiveCount, VertexDeclarationCache<T>.VertexDeclaration);
         }
 
@@ -1205,6 +1238,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// in the array of vertices.</remarks>
         public void DrawUserIndexedPrimitives<T>(PrimitiveType primitiveType, T[] vertexData, int vertexOffset, int numVertices, int[] indexData, int indexOffset, int primitiveCount, VertexDeclaration vertexDeclaration) where T : struct
         {
+            CheckSubmissionThread();
             // These parameter checks are a duplicate of the checks in the short[] overload of DrawUserIndexedPrimitives.
             // Inlined here for efficiency.
 
@@ -1262,6 +1296,7 @@ namespace Microsoft.Xna.Framework.Graphics
         public void DrawInstancedPrimitives(PrimitiveType primitiveType, int baseVertex, int minVertexIndex,
                                             int numVertices, int startIndex, int primitiveCount, int instanceCount)
         {
+            CheckSubmissionThread();
             DrawInstancedPrimitives(primitiveType, baseVertex, startIndex, primitiveCount, instanceCount);
         }
 
@@ -1276,6 +1311,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <remarks>Draw geometry with data from multiple bound vertex streams at different frequencies.</remarks>
         public void DrawInstancedPrimitives(PrimitiveType primitiveType, int baseVertex, int startIndex, int primitiveCount, int instanceCount)
         {
+            CheckSubmissionThread();
             if (_vertexShader == null)
                 throw new InvalidOperationException("Vertex shader must be set before calling DrawInstancedPrimitives.");
 

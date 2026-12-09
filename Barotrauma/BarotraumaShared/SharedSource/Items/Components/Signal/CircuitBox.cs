@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -812,7 +812,7 @@ namespace Barotrauma.Items.Components
                 return;
             }
 
-            Item forceSpawnedItem = new Item(prefab, Vector2.Zero, null);
+            Item forceSpawnedItem = Item.Create(prefab, Vector2.Zero, null);
             container.Inventory.TryPutItem(forceSpawnedItem, null);
             onSpawned(forceSpawnedItem);
             AssignWifiComponentTeam(forceSpawnedItem, user);

@@ -314,7 +314,12 @@ namespace Barotrauma.Plugins
         }
 
         private static void ReconstructPluginDataList()
-            => PluginData.LoadedPluginData = [.. loadedPlugins.Select(static lp => lp.Data)];
+        {
+            PluginData.LoadedPluginData = [.. loadedPlugins.Select(static lp => lp.Data)];
+#if CLIENT
+            ItemPrefab.InvalidateComponentRoutes();
+#endif
+        }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static PluginLoadResult TryLoadPlugin(PluginInfoFile pluginInfoFile)

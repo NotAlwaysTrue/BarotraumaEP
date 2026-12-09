@@ -167,6 +167,7 @@ namespace Barotrauma
 
         public void Dispose()
         {
+            GuiThreadOwnership.Check();
             mainTexture?.Dispose();
             mainTexture = null;
             hueTexture?.Dispose();

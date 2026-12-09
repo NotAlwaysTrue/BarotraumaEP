@@ -44,6 +44,7 @@ namespace Barotrauma
             get { return parent; }
             set
             {
+                GuiThreadOwnership.Check();
                 if (parent == value || value == this) { return; }
                 // Remove the child from the old parent
                 RemoveFromHierarchy(displayErrors: false);
@@ -72,6 +73,7 @@ namespace Barotrauma
             get { return relativeSize; }
             set
             {
+                GuiThreadOwnership.Check();
                 if (relativeSize.NearlyEquals(value)) { return; }
                 relativeSize = value;
                 RecalculateAll(resize: true, scale: false, withChildren: true);
@@ -88,6 +90,7 @@ namespace Barotrauma
             get { return minSize ?? Point.Zero; }
             set
             {
+                GuiThreadOwnership.Check();
                 if (minSize == value) { return; }
                 minSize = value;
                 RecalculateAll(true, false, true);
@@ -106,6 +109,7 @@ namespace Barotrauma
             get { return maxSize ?? MaxPoint; }
             set
             {
+                GuiThreadOwnership.Check();
                 if (maxSize == value) { return; }
                 maxSize = value;
                 RecalculateAll(true, false, true);
@@ -121,6 +125,7 @@ namespace Barotrauma
             get { return nonScaledSize; }
             set
             {
+                GuiThreadOwnership.Check();
                 if (nonScaledSize == value) { return; }
                 nonScaledSize = value.Clamp(MinSize, MaxSize);
                 RecalculateRelativeSize();
@@ -152,6 +157,7 @@ namespace Barotrauma
             get { return localScale; }
             set
             {
+                GuiThreadOwnership.Check();
                 if (localScale.NearlyEquals(value)) { return; }
                 localScale = value;
                 RecalculateAll(resize: false, scale: true, withChildren: true);
@@ -173,6 +179,7 @@ namespace Barotrauma
             get { return relativeOffset; }
             set
             {
+                GuiThreadOwnership.Check();
                 if (relativeOffset.NearlyEquals(value)) { return; }
                 relativeOffset = value;
                 recalculateRect = true;
@@ -189,6 +196,7 @@ namespace Barotrauma
             get { return absoluteOffset; }
             set
             {
+                GuiThreadOwnership.Check();
                 if (absoluteOffset == value) { return; }
                 absoluteOffset = value;
                 recalculateRect = true;
@@ -203,6 +211,7 @@ namespace Barotrauma
             get { return screenSpaceOffset; }
             set
             {
+                GuiThreadOwnership.Check();
                 if (screenSpaceOffset == value) { return; }
                 screenSpaceOffset = value;
                 recalculateRect = true;
@@ -275,6 +284,7 @@ namespace Barotrauma
             get { return pivot; }
             set
             {
+                GuiThreadOwnership.Check();
                 if (pivot == value) { return; }
                 pivot = value;
                 RecalculatePivotOffset();
@@ -292,6 +302,7 @@ namespace Barotrauma
             get { return anchor; }
             set
             {
+                GuiThreadOwnership.Check();
                 if (anchor == value) { return; }
                 anchor = value;
                 RecalculateAnchorPoint();
@@ -304,6 +315,7 @@ namespace Barotrauma
             get { return _scaleBasis; }
             set
             {
+                GuiThreadOwnership.Check();
                 _scaleBasis = value;
                 RecalculateAbsoluteSize();
                 RecalculateAnchorPoint();
@@ -345,6 +357,7 @@ namespace Barotrauma
 
         public void ResetSizeChanged()
         {
+            GuiThreadOwnership.Check();
             SizeChanged = null;
         }
         #endregion
@@ -425,6 +438,7 @@ namespace Barotrauma
 
         private void Init(RectTransform parent = null, Anchor anchor = Anchor.TopLeft, Pivot? pivot = null)
         {
+            GuiThreadOwnership.Check();
             this.parent = parent;
             if (parent != null)
             {
@@ -529,6 +543,7 @@ namespace Barotrauma
 
         private bool RemoveFromHierarchy(bool displayErrors = true)
         {
+            GuiThreadOwnership.Check();
             if (Parent == null)
             {
                 if (displayErrors)
@@ -591,6 +606,7 @@ namespace Barotrauma
 
         public void Resize(Point absoluteSize, bool resizeChildren = true)
         {
+            GuiThreadOwnership.Check();
             nonScaledSize = absoluteSize.Clamp(MinSize, MaxSize);
             RecalculateRelativeSize();
             RecalculateAll(resize: false, scale: false, withChildren: false);
@@ -599,6 +615,7 @@ namespace Barotrauma
 
         public void Resize(Vector2 relativeSize, bool resizeChildren = true)
         {
+            GuiThreadOwnership.Check();
             this.relativeSize = relativeSize;
             RecalculateAll(resize: true, scale: false, withChildren: false);
             RecalculateChildren(resizeChildren, false);
@@ -620,6 +637,7 @@ namespace Barotrauma
         /// </summary>
         public void RecalculateScale(bool withChildren)
         {
+            GuiThreadOwnership.Check();
             RecalculateScale();
             if (withChildren)
             {
@@ -692,11 +710,13 @@ namespace Barotrauma
 
         public void ClearChildren()
         {
+            GuiThreadOwnership.Check();
             children.ForEachMod(c => c.Parent = null);
         }
 
         public void SortChildren(Comparison<RectTransform> comparison)
         {
+            GuiThreadOwnership.Check();
             children.Sort(comparison);
             RecalculateAll(false, false, true);
             Parent.ChildrenChanged?.Invoke(this);
@@ -704,6 +724,7 @@ namespace Barotrauma
 
         public void ReverseChildren()
         {
+            GuiThreadOwnership.Check();
             children.Reverse();
             RecalculateAll(false, false, true);
             Parent.ChildrenChanged?.Invoke(this);
@@ -726,6 +747,7 @@ namespace Barotrauma
 
         public bool RepositionChildInHierarchy(int index)
         {
+            GuiThreadOwnership.Check();
             if (!RemoveFromHierarchy(displayErrors: true)) { return false; }
             bool inserted = false;
             ModifyChildList(Parent, children =>
@@ -1020,6 +1042,7 @@ namespace Barotrauma
         /// </summary>
         public static void ResetGlobalScale()
         {
+            GuiThreadOwnership.Check();
             globalScale = Vector2.One;
         }
         #endregion

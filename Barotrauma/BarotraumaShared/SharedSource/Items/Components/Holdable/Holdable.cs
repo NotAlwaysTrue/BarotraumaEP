@@ -1107,7 +1107,7 @@ namespace Barotrauma.Items.Components
 
                 ItemPrefab toAttach = ItemPrefab.Find(null, AttachAsIdentifier);
 
-                Item spawnedItem = new Item(toAttach, Item.Position, Item.Submarine, callOnItemLoaded: false);
+                Item spawnedItem = Item.Create(toAttach, Item.Position, Item.Submarine, callOnItemLoaded: false);
 
                 if (DisableContainerAlwaysSpawnedItems)
                 {

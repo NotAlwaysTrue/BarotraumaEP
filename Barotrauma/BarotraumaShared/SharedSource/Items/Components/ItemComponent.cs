@@ -354,6 +354,11 @@ namespace Barotrauma.Items.Components
             SerializableProperties = SerializableProperty.GetProperties(this);
             RequiredItems = new Dictionary<RelatedItem.RelationType, List<RelatedItem>>();
 #if CLIENT
+            if (GameMode.RouteGuiCallbacks && GetType().Assembly != typeof(ItemComponent).Assembly)
+            {
+                routedUpdate = Update;
+                routedBrokenUpdate = UpdateBroken;
+            }
             hasSoundsOfType = new bool[Enum.GetValues(typeof(ActionType)).Length];
             sounds = new Dictionary<ActionType, List<ItemSound>>();
 #endif
@@ -1145,6 +1150,12 @@ namespace Barotrauma.Items.Components
         /// </summary>
         public virtual void OnInventoryChanged() { }
 
+        internal static Type ResolveComponentType(Identifier name) =>
+            ReflectionUtils.GetDerivedNonAbstract<ItemComponent>()
+                .Union(PluginData.LoadedPluginData.SelectMany(static data => data.ItemComponents))
+                .Append(typeof(ItemComponent))
+                .FirstOrDefault(type => type.Name == name);
+
         public static ItemComponent Load(ContentXElement element, Item item, bool errorMessages = true)
         {
             Type type;
@@ -1152,10 +1163,7 @@ namespace Barotrauma.Items.Components
             try
             {
                 // Get the type of a specified class.
-                type = ReflectionUtils.GetDerivedNonAbstract<ItemComponent>()
-                                      .Union(PluginData.LoadedPluginData.SelectMany(static lpd => lpd.ItemComponents))
-                                      .Append(typeof(ItemComponent))
-                                      .FirstOrDefault(t => t.Name == typeName);
+                type = ResolveComponentType(typeName);
                 if (type == null)
                 {
                     if (errorMessages)

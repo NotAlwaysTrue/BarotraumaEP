@@ -83,7 +83,11 @@ namespace Barotrauma
             UpdateGameModeSpecific(deltaTime);
             foreach (var hook in PluginData.GetHooks<PluginGameModeUpdateDelegate>())
             {
+#if CLIENT
+                InvokeUpdateHook(hook, deltaTime);
+#else
                 hook(this, deltaTime);
+#endif
             }
         }
 

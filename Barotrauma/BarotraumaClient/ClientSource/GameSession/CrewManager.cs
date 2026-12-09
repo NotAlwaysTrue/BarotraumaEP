@@ -818,7 +818,16 @@ namespace Barotrauma
         public void SetCharacterSpeaking(Character character)
         {
             if (character == null || character.IsBot) { return; }
+            if (GameMode.RouteGuiCallbacks && ThreadManager.IsClientSimulationThread)
+            {
+                GameMain.PostInterfaceNotification(() => ShowSpeakingIcon(character));
+                return;
+            }
+            ShowSpeakingIcon(character);
+        }
 
+        private void ShowSpeakingIcon(Character character)
+        {
             if (GetSoundIconParent(character)?.FindChild(c => c.UserData is Pair<string, float> pair && pair.First == "soundicon") is GUIComponent soundIcon)
             {
                 soundIcon.Color = Color.White;

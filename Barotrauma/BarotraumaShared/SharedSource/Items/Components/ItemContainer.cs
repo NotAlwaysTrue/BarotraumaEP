@@ -1293,7 +1293,7 @@ namespace Barotrauma.Items.Components
                     {
                         if (spawnDirectly)
                         {
-                            var spawnedItem = new Item(prefab, Vector2.Zero, null);
+                            var spawnedItem = Item.Create(prefab, Vector2.Zero, null);
                             Inventory.TryPutItem(spawnedItem, null, spawnedItem.AllowedSlots, createNetworkEvent: false);
                         }
                         else

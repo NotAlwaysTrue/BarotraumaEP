@@ -1322,6 +1322,34 @@ namespace Barotrauma
         public OnItemReplacedDelegate OnItemReplaced;
 
         public bool CanBeUnheld => GetComponents<Holdable>().None(static holdable => !holdable.CanBeUnheld);
+#if CLIENT
+        private static GameplaySimulation ConstructionOwner(ItemPrefab prefab) =>
+            GameMode.RouteGuiCallbacks && GameplaySimulation.CurrentStep is { } simulation && prefab.RequiresMainThreadConstruction()
+                ? simulation : null;
+
+        private static ItemPrefab ValidateConstructionThread(ItemPrefab prefab)
+        {
+            if (GameMode.RouteGuiCallbacks && ThreadManager.Current is { } threads &&
+                System.Threading.Thread.CurrentThread != threads.MainThread && prefab.RequiresMainThreadConstruction())
+            {
+                GuiThreadOwnership.Check($"construct item {prefab.Identifier}");
+            }
+            return prefab;
+        }
+#endif
+
+        internal static Item Create(ItemPrefab itemPrefab, Vector2 position, Submarine submarine,
+            ushort id = Entity.NullEntityID, bool callOnItemLoaded = true)
+        {
+#if CLIENT
+            if (ConstructionOwner(itemPrefab) is { } simulation)
+            {
+                return simulation.RunExclusive(() => new Item(itemPrefab, position, submarine, id, callOnItemLoaded));
+            }
+#endif
+            return new Item(itemPrefab, position, submarine, id, callOnItemLoaded);
+        }
+
         public bool IsStuckInHandSlot => !CanBeUnheld && parentInventory?.Owner is Character character && character.HeldItems.Contains(this);
 
         public Item(ItemPrefab itemPrefab, Vector2 position, Submarine submarine, ushort id = Entity.NullEntityID, bool callOnItemLoaded = true)
@@ -1340,7 +1368,11 @@ namespace Barotrauma
         /// </summary>
         /// <param name="callOnItemLoaded">Should the OnItemLoaded methods of the ItemComponents be called. Use false if the item needs additional initialization before it can be considered fully loaded (e.g. when loading an item from a sub file or cloning an item).</param>
         public Item(Rectangle newRect, ItemPrefab itemPrefab, Submarine submarine, bool callOnItemLoaded = true, ushort id = Entity.NullEntityID)
+            #if CLIENT
+            : base(ValidateConstructionThread(itemPrefab), submarine, id)
+#else
             : base(itemPrefab, submarine, id)
+#endif
         {
             spriteColor = base.Prefab.SpriteColor;
 
@@ -1816,6 +1848,14 @@ namespace Barotrauma
             => Prefab.IsContainerPreferred(this, container, out isPreferencesDefined, out isSecondary, requireConditionRestriction);
 
         public override MapEntity Clone()
+        {
+#if CLIENT
+            if (ConstructionOwner(Prefab) is { } simulation) { return simulation.RunExclusive(CloneContents); }
+#endif
+            return CloneContents();
+        }
+
+        private MapEntity CloneContents()
         {
             Item clone = new Item(rect, Prefab, Submarine, callOnItemLoaded: false)
             {
@@ -2960,12 +3000,15 @@ namespace Barotrauma
                 {
                     if (!ic.UpdateWhenBroken && condition <= 0.0f)
                     {
+#if CLIENT
+                        if (ic.RunMixedUpdate(deltaTime, cam, broken: true)) { continue; }
+#endif
                         ic.UpdateBroken(deltaTime, cam);
                     }
                     else
                     {
-                        ic.Update(deltaTime, cam);
 #if CLIENT
+                        if (!ic.RunMixedUpdate(deltaTime, cam, broken: false)) { ic.Update(deltaTime, cam); }
                         if (ic.IsActive)
                         {
                             if (ic.IsActiveTimer > 0.02f)
@@ -2974,6 +3017,8 @@ namespace Barotrauma
                             }
                             ic.IsActiveTimer += deltaTime;
                         }
+#else
+                        ic.Update(deltaTime, cam);
 #endif
                     }
                 }
@@ -4665,7 +4710,19 @@ namespace Barotrauma
 
             ItemPrefab prefab = ItemPrefab.Find(name, identifier);
             if (prefab == null) { return null; }
+#if CLIENT
+            if (ConstructionOwner(prefab) is { } simulation)
+            {
+                return simulation.RunExclusive(() => LoadResolved(element, submarine, idRemap, deferPropertyEvents,
+                    prefab, oldPrefab, appliedSwap, pendingSwap));
+            }
+#endif
+            return LoadResolved(element, submarine, idRemap, deferPropertyEvents, prefab, oldPrefab, appliedSwap, pendingSwap);
+        }
 
+        private static Item LoadResolved(ContentXElement element, Submarine submarine, IdRemap idRemap, bool deferPropertyEvents,
+            ItemPrefab prefab, ItemPrefab oldPrefab, ItemPrefab appliedSwap, Identifier pendingSwap)
+        {
             Rectangle rect = element.GetAttributeRect("rect", Rectangle.Empty);
             Vector2 centerPos = new Vector2(rect.X + rect.Width / 2, rect.Y - rect.Height / 2);
             if (appliedSwap != null)
@@ -5004,6 +5061,18 @@ namespace Barotrauma
         /// Should the new item spawn with the items configured using the replacement's SwappableItem SpawnWithId. Also applies to the swapped linked items.
         /// </param>
         private void Replace(ItemPrefab replacement, Option<ushort> newId, bool createEntityEvent, bool spawnContainedItems = false)
+        {
+#if CLIENT
+            if (ConstructionOwner(replacement) is { } simulation)
+            {
+                simulation.RunExclusive(() => ReplaceItem(replacement, newId, createEntityEvent, spawnContainedItems));
+                return;
+            }
+#endif
+            ReplaceItem(replacement, newId, createEntityEvent, spawnContainedItems);
+        }
+
+        private void ReplaceItem(ItemPrefab replacement, Option<ushort> newId, bool createEntityEvent, bool spawnContainedItems)
         {
             Vector2 centerPos = Position;
 

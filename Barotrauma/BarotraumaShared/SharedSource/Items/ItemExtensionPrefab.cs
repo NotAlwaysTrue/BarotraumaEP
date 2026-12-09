@@ -6,7 +6,13 @@ namespace Barotrauma
 {
     public class ItemExtensionPrefab : Prefab
     {
-        public static readonly PrefabCollection<ItemExtensionPrefab> Prefabs = [];
+        public static readonly PrefabCollection<ItemExtensionPrefab> Prefabs =
+#if CLIENT
+            new((_, _) => ItemPrefab.InvalidateComponentRoutes(), _ => ItemPrefab.InvalidateComponentRoutes(),
+                ItemPrefab.InvalidateComponentRoutes, _ => ItemPrefab.InvalidateComponentRoutes(), _ => ItemPrefab.InvalidateComponentRoutes());
+#else
+            [];
+#endif
 
         public readonly ImmutableArray<ContentXElement> AdditionalComponents = [];
 

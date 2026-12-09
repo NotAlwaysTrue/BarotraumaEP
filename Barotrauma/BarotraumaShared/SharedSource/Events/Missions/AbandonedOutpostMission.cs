@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -165,7 +165,7 @@ namespace Barotrauma
                             MathHelper.Clamp(wp.WorldPosition.X + Rand.Range(-200, 201), wp.CurrentHull.WorldRect.X + 50, wp.CurrentHull.WorldRect.Right - 50),
                             wp.CurrentHull.WorldRect.Y - wp.CurrentHull.Rect.Height + 16.0f);
                     }
-                    var item = new Item(itemPrefab, spawnPos, null);
+                    var item = Item.Create(itemPrefab, spawnPos, null);
                     items.Add(item);
 #if SERVER
                     spawnedItems.Add(item);

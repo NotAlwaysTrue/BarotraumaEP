@@ -1293,16 +1293,20 @@ namespace Barotrauma
         }
 
         private readonly List<Affliction> allAfflictions = new List<Affliction>();
-        private IEnumerable<Affliction> GetAllAfflictions(bool mergeSameAfflictions, Func<Affliction, bool> predicate = null)
+        private IEnumerable<Affliction> GetAllAfflictions(bool mergeSameAfflictions, Func<Affliction, bool> predicate = null) =>
+            CollectAfflictions(afflictions.Keys, allAfflictions, mergeSameAfflictions, predicate);
+
+        private static IEnumerable<Affliction> CollectAfflictions(Dictionary<Affliction, LimbHealth>.KeyCollection source,
+            List<Affliction> allAfflictions, bool mergeSameAfflictions, Func<Affliction, bool> predicate)
         {
             allAfflictions.Clear();
             if (!mergeSameAfflictions)
             {
-                allAfflictions.AddRange(predicate  == null ? afflictions.Keys : afflictions.Keys.Where(predicate));
+                allAfflictions.AddRange(predicate == null ? source : source.Where(predicate));
             }
             else
             {
-                foreach (Affliction affliction in afflictions.Keys)
+                foreach (Affliction affliction in source)
                 {
                     if (predicate != null && !predicate(affliction)) { continue; }
                     var existingAffliction = allAfflictions.Find(a => a.Prefab == affliction.Prefab);

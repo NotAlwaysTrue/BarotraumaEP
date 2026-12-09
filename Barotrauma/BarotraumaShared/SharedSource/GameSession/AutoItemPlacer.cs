@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using System;
 using System.Collections.Generic;
@@ -108,7 +108,7 @@ namespace Barotrauma
                 if (startItem.MultiPlayerOnly && GameMain.GameSession?.GameMode is { IsSinglePlayer: true }) { continue; }
                 for (int i = 0; i < startItem.Amount; i++)
                 {
-                    var item = new Item(itemPrefab, initialSpawnPos.Position, sub, callOnItemLoaded: false);
+                    var item = Item.Create(itemPrefab, initialSpawnPos.Position, sub, callOnItemLoaded: false);
                     // Is this necessary?
                     foreach (WifiComponent wifiComponent in item.GetComponents<WifiComponent>())
                     {
@@ -335,15 +335,13 @@ namespace Barotrauma
                 var existingItem = validContainer.Key.Inventory.AllItems.FirstOrDefault(it => it.Prefab == itemPrefab);
                 int quality = existingItem?.Quality ?? Quality.GetSpawnedItemQuality(validContainer.Key.Item.Submarine, Level.Loaded, Rand.RandSync.ServerAndClient);
                 if (!validContainer.Key.Inventory.CanProbablyBePut(itemPrefab, quality: quality)) { break; }
-                var item = new Item(itemPrefab, validContainer.Key.Item.Position, validContainer.Key.Item.Submarine, callOnItemLoaded: false)
-                {
-                    SpawnedInNonPlayerOutpostOrSubmarine = validContainer.Key.Item.SpawnedInNonPlayerOutpostOrSubmarine,
-                    AllowStealing = validContainer.Key.Item.AllowStealing || validContainer.Key.Item.Prefab.AllowStealingContainedItems,
-                    Quality = quality,
-                    OriginalModuleIndex = validContainer.Key.Item.OriginalModuleIndex,
-                    OriginalContainerIndex = 
-                        Item.ItemList.Where(it => it.Submarine == validContainer.Key.Item.Submarine && it.OriginalModuleIndex == validContainer.Key.Item.OriginalModuleIndex).ToList().IndexOf(validContainer.Key.Item)
-                };
+                var item = Item.Create(itemPrefab, validContainer.Key.Item.Position, validContainer.Key.Item.Submarine, callOnItemLoaded: false);
+                item.SpawnedInNonPlayerOutpostOrSubmarine = validContainer.Key.Item.SpawnedInNonPlayerOutpostOrSubmarine;
+                item.AllowStealing = validContainer.Key.Item.AllowStealing || validContainer.Key.Item.Prefab.AllowStealingContainedItems;
+                item.Quality = quality;
+                item.OriginalModuleIndex = validContainer.Key.Item.OriginalModuleIndex;
+                item.OriginalContainerIndex = Item.ItemList.Where(it => it.Submarine == validContainer.Key.Item.Submarine &&
+                    it.OriginalModuleIndex == validContainer.Key.Item.OriginalModuleIndex).ToList().IndexOf(validContainer.Key.Item);
                 foreach (WifiComponent wifiComponent in item.GetComponents<WifiComponent>())
                 {
                     wifiComponent.TeamID = validContainer.Key.Item.Submarine.TeamID;
@@ -597,7 +595,7 @@ namespace Barotrauma
             {
                 if (container?.Item is null) { return null; }
 
-                Item item = new Item(itemPrefab, container.Item.Position, container.Item.Submarine);
+                Item item = Item.Create(itemPrefab, container.Item.Position, container.Item.Submarine);
                 container.Inventory.TryPutItem(item, user: null);
                 CargoManager.ItemSpawned(item);
 #if SERVER

@@ -278,6 +278,7 @@ namespace Barotrauma
         /// </summary>
         public static void Draw(Camera cam, SpriteBatch spriteBatch)
         {
+            GuiThreadOwnership.Check();
             lock (mutex)
             {
                 usedIndicatorAngles.Clear();
@@ -767,6 +768,7 @@ namespace Barotrauma
         /// </summary>
         public static void AddToUpdateList(GUIComponent component)
         {
+            GuiThreadOwnership.Check();
             lock (mutex)
             {
                 if (component == null)
@@ -796,6 +798,7 @@ namespace Barotrauma
         /// </summary>
         public static void RemoveFromUpdateList(GUIComponent component, bool alsoChildren = true)
         {
+            GuiThreadOwnership.Check();
             lock (mutex)
             {
                 if (updateListSet.Contains(component))
@@ -823,6 +826,7 @@ namespace Barotrauma
 
         public static void ClearUpdateList()
         {
+            GuiThreadOwnership.Check();
             lock (mutex)
             {
                 //only deselect if the subscriber was already selected when the previous update list was built:
@@ -2801,6 +2805,7 @@ namespace Barotrauma
         /// Displays a message at the center of the screen, automatically preventing overlapping with other centered messages. TODO: Allow to show messages at the middle of the screen (instead of the top center).
         /// </summary>
         /// 
+        [DispatchesPresentationValues]
         public static void AddMessage(LocalizedString message, Color color, float? lifeTime = null, bool playSound = true, GUIFont font = null)
         {
             AddMessage(message.Value, color, lifeTime, playSound, font);
@@ -2811,7 +2816,18 @@ namespace Barotrauma
             AddMessage(message.Value, color, pos, velocity, lifeTime, playSound, soundType, subId);
         }
 
+        [DispatchesPresentationValues]
         public static void AddMessage(string message, Color color, float? lifeTime = null, bool playSound = true, GUIFont font = null)
+        {
+            if (GameMode.RouteGuiCallbacks && ThreadManager.IsClientSimulationThread)
+            {
+                GameMain.PostInterfaceNotification(() => DisplayMessage(message, color, lifeTime, playSound, font));
+                return;
+            }
+            DisplayMessage(message, color, lifeTime, playSound, font);
+        }
+
+        private static void DisplayMessage(string message, Color color, float? lifeTime, bool playSound, GUIFont font)
         {
             var guiMessage = new GUIMessage(message, color, lifeTime ?? MathHelper.Clamp(message.Length / 5.0f, 3.0f, 10.0f), font ?? GUIStyle.LargeFont);
             lock (mutex)

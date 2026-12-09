@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Barotrauma.Items.Components;
 using System.Collections.Generic;
 using System.Linq;
@@ -175,7 +175,7 @@ namespace Barotrauma
                 return;
             }
 
-            Item item = new Item(itemPrefab, character.Position, null);
+            Item item = Item.Create(itemPrefab, character.Position, null);
 
 #if SERVER
             if (GameMain.Server != null && Entity.Spawner != null)

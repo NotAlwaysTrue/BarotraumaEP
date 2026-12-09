@@ -457,36 +457,57 @@ namespace Barotrauma
         {
             while (spawnOrRemoveQueue.Count > 0)
             {
-                var spawnOrRemove = spawnOrRemoveQueue.Dequeue();
-                if (spawnOrRemove.TryGet(out EntityRemoveInfo entityRemoveInfo))
+                ProcessNext(createNetworkEvents);
+            }
+        }
+
+#if CLIENT
+        internal bool ProcessSpawnPhase(bool onMainThread)
+        {
+            var world = onMainThread ? GameMain.WorldStamp.Capture() : default;
+            while (spawnOrRemoveQueue.TryPeek(out var entry))
+            {
+                if (onMainThread && !world.IsCurrent) { return false; }
+                bool requiresGui = entry.TryGet(out IEntitySpawnInfo info) && info is ItemSpawnInfo item &&
+                    item.Prefab.RequiresMainThreadConstruction();
+                if (requiresGui != onMainThread) { return false; }
+                ProcessNext(createNetworkEvents: true);
+            }
+            return true;
+        }
+#endif
+
+        private void ProcessNext(bool createNetworkEvents)
+        {
+            var spawnOrRemove = spawnOrRemoveQueue.Dequeue();
+            if (spawnOrRemove.TryGet(out EntityRemoveInfo entityRemoveInfo))
+            {
+                if (entityRemoveInfo.Entity is Item item)
                 {
-                    if (entityRemoveInfo.Entity is Item item)
-                    {
-                        item.SendPendingNetworkUpdates();
-                    }
-                    if (createNetworkEvents)
-                    {
-                        //if the ID has already been freed (item removed manually?),
-                        //we should not, and cannot, create an event about removing it.
-                        if (!entityRemoveInfo.Entity.IdFreed)
-                        {
-                            CreateNetworkEventProjSpecific(new RemoveEntity(entityRemoveInfo.Entity));
-                        }
-                    }
-                    entityRemoveInfo.Entity.Remove();
-                    entityRemoveInfo.OnRemoved?.Invoke(entityRemoveInfo.Entity);
+                    item.SendPendingNetworkUpdates();
                 }
-                else if (spawnOrRemove.TryGet(out IEntitySpawnInfo spawnInfo))
+                if (createNetworkEvents)
                 {
-                    var spawnedEntity = spawnInfo.Spawn();
-                    if (spawnedEntity == null) { continue; }
-                    if (createNetworkEvents)
+                    //if the ID has already been freed (item removed manually?),
+                    //we should not, and cannot, create an event about removing it.
+                    if (!entityRemoveInfo.Entity.IdFreed)
                     {
-                        CreateNetworkEventProjSpecific(new SpawnEntity(spawnedEntity));
+                        CreateNetworkEventProjSpecific(new RemoveEntity(entityRemoveInfo.Entity));
                     }
-                    spawnInfo.OnSpawned(spawnedEntity);
-                    GameMain.GameSession?.EventManager?.EntitySpawned(spawnedEntity);
                 }
+                entityRemoveInfo.Entity.Remove();
+                entityRemoveInfo.OnRemoved?.Invoke(entityRemoveInfo.Entity);
+            }
+            else if (spawnOrRemove.TryGet(out IEntitySpawnInfo spawnInfo))
+            {
+                var spawnedEntity = spawnInfo.Spawn();
+                if (spawnedEntity == null) { return; }
+                if (createNetworkEvents)
+                {
+                    CreateNetworkEventProjSpecific(new SpawnEntity(spawnedEntity));
+                }
+                spawnInfo.OnSpawned(spawnedEntity);
+                GameMain.GameSession?.EventManager?.EntitySpawned(spawnedEntity);
             }
         }
 

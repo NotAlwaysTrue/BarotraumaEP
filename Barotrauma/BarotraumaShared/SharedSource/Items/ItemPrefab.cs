@@ -696,6 +696,35 @@ namespace Barotrauma
             }
         }
 
+#if CLIENT
+        private static long componentRevision;
+        private sealed record ConstructionRoute(long Revision, ContentXElement Element, bool OnMainThread);
+        private ConstructionRoute constructionRoute;
+
+        internal static void InvalidateComponentRoutes() => System.Threading.Interlocked.Increment(ref componentRevision);
+
+        internal bool RequiresMainThreadConstruction()
+        {
+            if (PluginData.LoadedPluginData.IsEmpty) { return false; }
+            long revision = System.Threading.Volatile.Read(ref componentRevision);
+            var element = ConfigElement;
+            var route = System.Threading.Volatile.Read(ref constructionRoute);
+            if (route == null || route.Revision != revision || !ReferenceEquals(route.Element, element))
+            {
+                route = new ConstructionRoute(revision, element, element.Elements().Any(ContainsExternalComponent) ||
+                    GetPluginComponentElements().Any(ContainsExternalComponent));
+                System.Threading.Volatile.Write(ref constructionRoute, route);
+            }
+            return route.OnMainThread;
+
+            // ItemComponent constructs child components recursively, including
+            // children of components appended by an extension or a registrar.
+            static bool ContainsExternalComponent(ContentXElement component) =>
+                ItemComponent.ResolveComponentType(component.NameAsIdentifier()) is { } type &&
+                (type.Assembly != typeof(ItemComponent).Assembly || component.Elements().Any(ContainsExternalComponent));
+        }
+#endif
+
         public ImmutableArray<DeconstructItem> DeconstructItems { get; private set; }
 
         public ImmutableDictionary<uint, FabricationRecipe> FabricationRecipes { get; private set; }

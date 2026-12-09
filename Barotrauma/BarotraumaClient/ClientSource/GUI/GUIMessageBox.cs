@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -97,6 +97,11 @@ namespace Barotrauma
         public GUIMessageBox(LocalizedString headerText, LocalizedString text, Vector2? relativeSize = null, Point? minSize = null, Type type = Type.Default)
             : this(headerText, text, new LocalizedString[] { "OK" }, relativeSize, minSize, type: type)
         {
+            InitOkButton();
+        }
+
+        private void InitOkButton()
+        {
             this.Buttons[0].OnClicked = Close;
             OnEnterPressed = () =>
             {
@@ -108,6 +113,15 @@ namespace Barotrauma
             Vector2? relativeSize = null, Point? minSize = null, Alignment textAlignment = Alignment.TopLeft, Type type = Type.Default, string tag = "",
             Sprite icon = null, string iconStyle = "", Sprite backgroundIcon = null, Func<bool> autoCloseCondition = null, bool hideCloseButton = false)
             : base(new RectTransform(GUI.Canvas.RelativeSize, GUI.Canvas, Anchor.Center), style: GUIStyle.GetComponentStyle("GUIMessageBox." + type) != null ? "GUIMessageBox." + type : "GUIMessageBox")
+        {
+            this.type = type;
+            this.autoCloseCondition = autoCloseCondition;
+            Tag = tag.ToIdentifier();
+            Init(headerText, text, buttons, relativeSize, minSize, textAlignment, type, icon, iconStyle, backgroundIcon, hideCloseButton);
+        }
+
+        private void Init(RichString headerText, RichString text, LocalizedString[] buttons, Vector2? relativeSize, Point? minSize, Alignment textAlignment, Type type,
+            Sprite icon, string iconStyle, Sprite backgroundIcon, bool hideCloseButton)
         {
             int width = (int)(DefaultWidth * type switch
             {
@@ -157,8 +171,6 @@ namespace Barotrauma
                 CanBeFocused = false;
             }
             GUIStyle.Apply(InnerFrame, "", this);
-            this.type = type;
-            Tag = tag.ToIdentifier();
 
             #warning TODO: These should be broken into separate methods at least
             if (type == Type.Default || type == Type.Vote || type == Type.Warning)
@@ -452,8 +464,6 @@ namespace Barotrauma
                 }
             }
 
-            this.autoCloseCondition = autoCloseCondition;
-
             MessageBoxes.Add(this);
         }
 
@@ -461,6 +471,11 @@ namespace Barotrauma
         /// Use to create a message box of Hint type
         /// </summary>
         public GUIMessageBox(Identifier hintIdentifier, LocalizedString text, Sprite icon) : this("", text, Array.Empty<LocalizedString>(), textAlignment: Alignment.CenterLeft, type: Type.Hint, icon: icon)
+        {
+            InitHint(hintIdentifier);
+        }
+
+        private void InitHint(Identifier hintIdentifier)
         {
             if (InnerFrame.FindChild("dontshowagain", recursive: true) is GUITickBox dontShowAgainTickBox)
             {
@@ -672,6 +687,7 @@ namespace Barotrauma
 
         public void Close()
         {
+            GuiThreadOwnership.Check();
             if (IsAnimated)
             {
                 closing = true;
