@@ -37,6 +37,7 @@ namespace Barotrauma
             internal WorldEffects Effects;
             internal Vector2? ListenerTarget;
             internal readonly CharacterHealth.WindowView[] HealthWindows = new CharacterHealth.WindowView[4];
+            internal CharacterHealth.WindowIntent HealthWindowIntent;
             internal Character SelectedHealthTarget;
 
             internal float InterpolationAlpha()
@@ -62,7 +63,7 @@ namespace Barotrauma
 
         private PresentationFrame ReadPresentation()
         {
-            if (GameMode.RouteGuiCallbacks && GameMain.HasGameplaySimulation && interfaceFrame != null)
+            if (GameMain.HasGameplaySimulation && interfaceFrame != null)
             {
                 return interfaceFrame;
             }
@@ -85,21 +86,20 @@ namespace Barotrauma
             Rectangle view = cam.GetSimulationView();
             frame.Camera = cam.CaptureRenderState();
             Character controlled = Character.Controlled;
-            if (GameMode.RouteGuiCallbacks)
+            frame.HealthWindowIntent = CharacterHealth.PendingWindow;
+            var selected = controlled?.SelectedCharacter;
+            frame.SelectedHealthTarget = selected?.Inventory != null && controlled.Params.CanInteract &&
+                !controlled.IsIncapacitated && controlled.Stun <= 0.0f ? selected : null;
+            if (ThreadManager.IsClientSimulationThread)
             {
-                var selected = controlled?.SelectedCharacter;
-                frame.SelectedHealthTarget = selected?.Inventory != null && controlled.Params.CanInteract &&
-                    !controlled.IsIncapacitated && controlled.Stun <= 0.0f ? selected : null;
-                if (ThreadManager.IsClientSimulationThread)
-                {
-                    controlled?.CharacterHealth.UpdateScreenEffects((float)Timing.Step);
-                    frame.SelectedHealthTarget?.CharacterHealth.UpdateScreenEffects((float)Timing.Step);
-                }
-                frame.HealthWindows[0] = CharacterHealth.WindowView.Capture(controlled, controlled);
-                frame.HealthWindows[1] = CharacterHealth.WindowView.Capture(selected, controlled);
-                frame.HealthWindows[2] = CharacterHealth.WindowView.Capture(controlled?.FocusedCharacter, controlled);
-                frame.HealthWindows[3] = CharacterHealth.WindowView.Capture(CharacterHealth.RequestedWindow?.Character, controlled);
+                controlled?.CharacterHealth.UpdateScreenEffects((float)Timing.Step);
+                frame.SelectedHealthTarget?.CharacterHealth.UpdateScreenEffects((float)Timing.Step);
             }
+            frame.HealthWindows[0] = CharacterHealth.WindowView.Capture(controlled, controlled);
+            frame.HealthWindows[1] = CharacterHealth.WindowView.Capture(selected, controlled);
+            frame.HealthWindows[2] = CharacterHealth.WindowView.Capture(controlled?.FocusedCharacter, controlled);
+            var requested = frame.HealthWindowIntent is { } intent && intent.World.IsCurrent ? intent.Target : CharacterHealth.OpenHealthWindow;
+            frame.HealthWindows[3] = CharacterHealth.WindowView.Capture(requested?.Character, controlled);
             frame.Effects = CaptureWorldEffects();
             frame.ListenerTarget = (controlled?.ViewTarget ?? controlled)?.WorldPosition;
             Submarine.CullEntitiesInView(view);
@@ -165,9 +165,9 @@ namespace Barotrauma
                 selected?.UpdateHUD(camera, controlled, deltaTime);
                 foreach (Item item in equipped) { item.UpdateHUD(camera, controlled, deltaTime); }
             }
-            if (GameMode.RouteGuiCallbacks && presentation != null)
+            if (presentation != null)
             {
-                CharacterHealth.ApplyWindowIntent(presentation.HealthWindows, controlled);
+                CharacterHealth.ApplyWindowIntent(presentation.HealthWindows, controlled, presentation.HealthWindowIntent);
                 controlled?.CharacterHealth.UpdateHUD(deltaTime);
                 if (!CharacterHUD.IsCampaignInterfaceOpen)
                 {
@@ -314,7 +314,7 @@ namespace Barotrauma
             if (GameMain.HasGameplaySimulation && !WorldRenderPoses.HasFrame)
             {
                 var frame = Volatile.Read(ref presentationFrames).ReadLatest();
-                if (GameMode.RouteGuiCallbacks) { interfaceFrame = frame; }
+                interfaceFrame = frame;
                 using var poses = new WorldRenderPoses.DrawScope(frame?.Poses, frame?.InterpolationAlpha() ?? 1.0f);
                 AddGameplayToGUIUpdateList();
                 return;

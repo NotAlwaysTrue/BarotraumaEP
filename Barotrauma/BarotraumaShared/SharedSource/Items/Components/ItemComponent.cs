@@ -354,7 +354,7 @@ namespace Barotrauma.Items.Components
             SerializableProperties = SerializableProperty.GetProperties(this);
             RequiredItems = new Dictionary<RelatedItem.RelationType, List<RelatedItem>>();
 #if CLIENT
-            if (GameMode.RouteGuiCallbacks && GetType().Assembly != typeof(ItemComponent).Assembly)
+            if (GetType().Assembly != typeof(ItemComponent).Assembly)
             {
                 routedUpdate = Update;
                 routedBrokenUpdate = UpdateBroken;

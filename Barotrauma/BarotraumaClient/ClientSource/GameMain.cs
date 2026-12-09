@@ -776,18 +776,13 @@ namespace Barotrauma
 
             TextManager.VerifyLanguageAvailable();
 
-            if (GameMode.RouteGuiCallbacks)
-            {
-                if (!ThreadManager.Instance.TryPostToMainThread(() =>
-                    {
-                        if (!IsExiting && !stopping.IsCancellationRequested) { FinishLoadingInterface(); }
-                    }) && !stopping.IsCancellationRequested)
+            if (!ThreadManager.Instance.TryPostToMainThread(() =>
                 {
-                    throw new InvalidOperationException("Could not schedule client interface initialization.");
-                }
-                return;
+                    if (!IsExiting && !stopping.IsCancellationRequested) { FinishLoadingInterface(); }
+                }) && !stopping.IsCancellationRequested)
+            {
+                throw new InvalidOperationException("Could not schedule client interface initialization.");
             }
-            FinishLoadingInterface();
         }
 
         private void FinishLoadingInterface()

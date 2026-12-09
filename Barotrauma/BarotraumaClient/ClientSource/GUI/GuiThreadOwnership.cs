@@ -19,7 +19,7 @@ internal static class GuiThreadOwnership
 
     internal static void Check([CallerMemberName] string operation = "")
     {
-        if (!GameMode.RouteGuiCallbacks || ThreadManager.Current is not { } threads ||
+        if (ThreadManager.Current is not { } threads ||
             Thread.CurrentThread == threads.MainThread) { return; }
         var stack = new StackTrace(1);
         MethodBase caller = null;

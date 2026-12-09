@@ -777,7 +777,7 @@ namespace Barotrauma
 #endif
 #if CLIENT
             if (GameplaySimulation.CurrentStep is { } step && GameMain.NetworkMember is not { IsClient: true } &&
-                Spawner is { } spawner && GameMode.RouteGuiCallbacks)
+                Spawner is { } spawner)
             {
                 step.ProcessSimulationSpawns(spawner);
                 return;

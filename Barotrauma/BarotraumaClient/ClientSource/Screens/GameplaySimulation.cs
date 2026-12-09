@@ -176,10 +176,7 @@ internal sealed class GameplaySimulation : IDisposable
         CoroutineManager.UpdateSimulationThread((float)Timing.Step);
         screen.RefreshGameplayProjection();
         screen.CapturePresentation(suspendedTick);
-        if (GameMode.RouteGuiCallbacks)
-        {
-            GameMain.PerformanceCounter?.AddElapsedTicks("Simulation:CompleteStep", System.Diagnostics.Stopwatch.GetTimestamp() - tickStart);
-        }
+        GameMain.PerformanceCounter?.AddElapsedTicks("Simulation:CompleteStep", System.Diagnostics.Stopwatch.GetTimestamp() - tickStart);
         Interlocked.Increment(ref completedSteps);
     }
 

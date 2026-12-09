@@ -2819,7 +2819,7 @@ namespace Barotrauma
         [DispatchesPresentationValues]
         public static void AddMessage(string message, Color color, float? lifeTime = null, bool playSound = true, GUIFont font = null)
         {
-            if (GameMode.RouteGuiCallbacks && ThreadManager.IsClientSimulationThread)
+            if (ThreadManager.IsClientSimulationThread)
             {
                 GameMain.PostInterfaceNotification(() => DisplayMessage(message, color, lifeTime, playSound, font));
                 return;

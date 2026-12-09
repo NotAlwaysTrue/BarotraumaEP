@@ -141,10 +141,11 @@ namespace Barotrauma
 
         public bool ProsthesisOverlayEnabled => prosthesesTickBox is { Selected: true };
 
-        private sealed record WindowIntent(GameMain.WorldStamp World, CharacterHealth Target);
+        internal sealed record WindowIntent(GameMain.WorldStamp World, CharacterHealth Target);
         private static WindowIntent pendingWindow;
+        internal static WindowIntent PendingWindow => Volatile.Read(ref pendingWindow);
         internal static CharacterHealth RequestedWindow =>
-            Volatile.Read(ref pendingWindow) is { } request && request.World.IsCurrent ? request.Target : openHealthWindow;
+            PendingWindow is { } request && request.World.IsCurrent ? request.Target : openHealthWindow;
 
         internal readonly record struct AfflictionValue(Affliction Identity, AfflictionPrefab Prefab, int Limb,
             float Strength, float Damage, float DamageTimer, double SuccessTime, double FailureTime, Character Source);
@@ -242,7 +243,7 @@ namespace Barotrauma
             displayedHealth = values;
         }
 
-        private bool HasHealthView => GameMode.RouteGuiCallbacks && GameMain.HasGameplaySimulation && displayedHealth != null;
+        private bool HasHealthView => GameMain.HasGameplaySimulation && displayedHealth != null;
         private Dictionary<Affliction, LimbHealth> HudAfflictions => HasHealthView ? hudAfflictions : afflictions;
         private float HudDamage(LimbHealth limb) => HasHealthView ? displayedHealth.LimbDamage[limbHealths.IndexOf(limb)] : GetTotalDamage(limb);
 
@@ -275,7 +276,7 @@ namespace Barotrauma
             }
         }
 
-        internal static void ApplyWindowIntent(WindowView[] views, Character viewer)
+        internal static void ApplyWindowIntent(WindowView[] views, Character viewer, WindowIntent capturedIntent)
         {
             foreach (var viewData in views)
             {
@@ -295,6 +296,9 @@ namespace Barotrauma
             WindowView view = default;
             if (intent.Target != null)
             {
+                // A focused patient can already be in a frame that predates selection.
+                // Wait for the simulation to publish the selection made by this request.
+                if (intent.Target.Character != viewer && !ReferenceEquals(capturedIntent, intent)) { return; }
                 foreach (var candidate in views)
                 {
                     if (candidate.Health == intent.Target) { view = candidate; break; }
@@ -353,22 +357,13 @@ namespace Barotrauma
             }
             set
             {
-                if (GameMode.RouteGuiCallbacks)
-                {
-                    if (ThreadManager.IsClientSimulationThread || GameMain.HasGameplaySimulation)
-                    {
-                        Interlocked.Exchange(ref pendingWindow, new WindowIntent(GameMain.WorldStamp.Capture(), value));
-                        return;
-                    }
-                    Interlocked.Exchange(ref pendingWindow, null);
-                }
-                if (openHealthWindow == value) { return; }
-                // Toggling builds the HUD and changes the controlled character, so it runs on the main thread while the simulation is paused.
                 if (ThreadManager.IsClientSimulationThread || GameMain.HasGameplaySimulation)
                 {
-                    GameMain.TryPostWorldWork(() => OpenHealthWindow = value, static () => { }, onMainThread: true);
+                    Interlocked.Exchange(ref pendingWindow, new WindowIntent(GameMain.WorldStamp.Capture(), value));
                     return;
                 }
+                Interlocked.Exchange(ref pendingWindow, null);
+                if (openHealthWindow == value) { return; }
                 if (value != null)
                 {
                     if (!value.UseHealthWindow || value.Character.DisableHealthWindow || !value.TryInitializeHud()) { return; }
@@ -616,7 +611,7 @@ namespace Barotrauma
                 UserData = UIHighlightAction.ElementId.CPRButton,
                 OnClicked = (button, userData) =>
                 {
-                    if (GameMode.RouteGuiCallbacks && GameMain.HasGameplaySimulation)
+                    if (GameMain.HasGameplaySimulation)
                     {
                         var command = new CprCommand(GameMain.WorldStamp.Capture(), WorldRenderPoses.RenderControlledCharacter, Character);
                         return GameMain.TryQueueGameplayCommand(command.Apply);
@@ -1188,7 +1183,7 @@ namespace Barotrauma
                     Math.Max(healthShadowSize - deltaTime, healthBar.BarSize);
             }
 
-            if (!GameMode.RouteGuiCallbacks || !GameMain.HasGameplaySimulation) { UpdateScreenEffects(deltaTime); }
+            if (!GameMain.HasGameplaySimulation) { UpdateScreenEffects(deltaTime); }
 
             UpdateStatusHUD(deltaTime);
 
@@ -1981,7 +1976,7 @@ namespace Barotrauma
                     OnClicked = (btn, userdata) =>
                     {
                         if (userdata is not ItemPrefab itemPrefab) { return false; }
-                        if (GameMode.RouteGuiCallbacks && GameMain.HasGameplaySimulation)
+                        if (GameMain.HasGameplaySimulation)
                         {
                             var command = new TreatmentCommand(GameMain.WorldStamp.Capture(), WorldRenderPoses.RenderControlledCharacter,
                                 Character, null, itemPrefab, selectedLimbIndex, false);
@@ -2302,7 +2297,7 @@ namespace Barotrauma
             }
 
             if (item == null) { return true; }
-            if (GameMode.RouteGuiCallbacks && GameMain.HasGameplaySimulation)
+            if (GameMain.HasGameplaySimulation)
             {
                 if (!ignoreMousePos && highlightedLimbIndex > -1) { selectedLimbIndex = highlightedLimbIndex; }
                 var command = new TreatmentCommand(GameMain.WorldStamp.Capture(), WorldRenderPoses.RenderControlledCharacter,
