@@ -308,7 +308,7 @@ namespace Barotrauma
             CoroutineManager.StopCoroutines("HintManager.DisplayRoundStartedHints");
             if (ActiveHintMessageBox != null)
             {
-                GUIMessageBox.MessageBoxes.Remove(ActiveHintMessageBox);
+                GUIMessageBox.RemoveMessageBox(ActiveHintMessageBox);
                 ActiveHintMessageBox = null;
             }
             Volatile.Write(ref hintDisplayPending, 0);

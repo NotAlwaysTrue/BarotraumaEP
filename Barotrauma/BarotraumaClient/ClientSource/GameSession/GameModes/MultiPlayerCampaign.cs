@@ -504,7 +504,7 @@ namespace Barotrauma
         {
             if (GUIMessageBox.VisibleBox?.UserData is RoundSummary roundSummary)
             {
-                GUIMessageBox.MessageBoxes.Remove(GUIMessageBox.VisibleBox);
+                GUIMessageBox.RemoveMessageBox(GUIMessageBox.VisibleBox);
             }
             GameMain.CampaignEndScreen.Select();
             GUI.DisableHUD = false;

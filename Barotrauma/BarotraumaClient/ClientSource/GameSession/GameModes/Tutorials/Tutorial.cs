@@ -366,7 +366,7 @@ namespace Barotrauma.Tutorials
 
         private bool Restart(GUIButton button, object obj)
         {
-            GUIMessageBox.MessageBoxes.Clear();
+            GUIMessageBox.CloseAll();
             GameMain.MainMenuScreen.ReturnToMainMenu(button, obj);
             Start();
             return true;

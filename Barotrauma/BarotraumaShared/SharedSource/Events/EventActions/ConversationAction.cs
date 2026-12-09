@@ -431,7 +431,7 @@ namespace Barotrauma
                     lastActiveTime = Timing.TotalTime;
 
 #if CLIENT
-                    if (GUIMessageBox.MessageBoxes.Any(mb => mb.UserData as string == "ConversationAction"))
+                    if (MessageBoxInput.HasLocalConversation)
                     {
                         Character.DisableControls = true;
                     }

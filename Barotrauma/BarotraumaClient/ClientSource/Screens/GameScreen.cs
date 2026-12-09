@@ -34,7 +34,7 @@ namespace Barotrauma
             internal WorldRenderPoses Poses { get; } = new();
             internal Camera.RenderState Camera;
             internal ClientSimulationTick? Tick;
-            internal WorldEffects Effects;
+            internal WorldSnapshot<WorldEffects> Effects;
             internal Vector2? ListenerTarget;
             internal readonly CharacterHealth.WindowView[] HealthWindows = new CharacterHealth.WindowView[4];
             internal CharacterHealth.WindowIntent HealthWindowIntent;
@@ -100,7 +100,7 @@ namespace Barotrauma
             frame.HealthWindows[2] = CharacterHealth.WindowView.Capture(controlled?.FocusedCharacter, controlled);
             var requested = frame.HealthWindowIntent is { } intent && intent.World.IsCurrent ? intent.Target : CharacterHealth.OpenHealthWindow;
             frame.HealthWindows[3] = CharacterHealth.WindowView.Capture(requested?.Character, controlled);
-            frame.Effects = CaptureWorldEffects();
+            frame.Effects = new(GameMain.WorldStamp.Capture(), CaptureWorldEffects());
             frame.ListenerTarget = (controlled?.ViewTarget ?? controlled)?.WorldPosition;
             Submarine.CullEntitiesInView(view);
             frame.Poses.Capture();
@@ -621,7 +621,9 @@ namespace Barotrauma
 
             var water = presentation?.Water;
             var characters = presentation?.Poses.Characters ?? Character.CharacterList;
-            WorldEffects effects = presentation?.Effects ?? CaptureWorldEffects();
+            WorldEffects effects = presentation is { } captured
+                ? captured.Effects.ReadCurrent()
+                : GameMain.HasGameplaySimulation ? default : CaptureWorldEffects();
             if (presentation == null) { GameMain.ParticleManager.UpdateTransforms(); }
 
             void DrawParticles(bool inWater, bool? inSub, ParticleBlendState blend)

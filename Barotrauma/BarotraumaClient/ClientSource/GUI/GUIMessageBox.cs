@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Barotrauma.Extensions;
 using Microsoft.Xna.Framework.Input;
 
@@ -9,7 +10,48 @@ namespace Barotrauma
 {
     public class GUIMessageBox : GUIFrame
     {
-        public readonly static List<GUIComponent> MessageBoxes = new List<GUIComponent>();
+        /// <summary>
+        /// The current message box list. Treat each published list as read-only and use
+        /// the message box registration methods to change it.
+        /// </summary>
+        public static List<GUIComponent> MessageBoxes = new();
+
+        public static void AddMessageBox(GUIComponent component)
+        {
+            GuiThreadOwnership.Check();
+            Volatile.Write(ref MessageBoxes, new List<GUIComponent>(MessageBoxes) { component });
+        }
+
+        public static void MoveMessageBoxToFront(GUIComponent component)
+        {
+            GuiThreadOwnership.Check();
+            var boxes = new List<GUIComponent>(MessageBoxes);
+            boxes.Remove(component);
+            boxes.Insert(0, component);
+            Volatile.Write(ref MessageBoxes, boxes);
+        }
+
+        public static void RemoveMessageBox(GUIComponent component)
+        {
+            GuiThreadOwnership.Check();
+            var previous = MessageBoxes;
+            int index = previous.IndexOf(component);
+            if (index < 0) { return; }
+            var boxes = new List<GUIComponent>(previous);
+            boxes.RemoveAt(index);
+            Volatile.Write(ref MessageBoxes, boxes);
+        }
+
+        public static void RemoveMessageBoxes(Predicate<GUIComponent> match)
+        {
+            GuiThreadOwnership.Check();
+            var boxes = new List<GUIComponent>(MessageBoxes);
+            if (boxes.RemoveAll(match) > 0)
+            {
+                Volatile.Write(ref MessageBoxes, boxes);
+            }
+        }
+
         private static int DefaultWidth
         {
             get { return Math.Max(400, (int)(400 * (GameMain.GraphicsWidth / GUI.ReferenceResolution.X))); }
@@ -36,7 +78,8 @@ namespace Barotrauma
         public GUITextBlock Header { get; private set; }
         public GUITextBlock Text { get; private set; }
         public Identifier Tag { get; private set; }
-        public bool Closed { get; private set; }
+        private volatile bool closed;
+        public bool Closed { get => closed; private set => closed = value; }
 
         public bool DisplayInLoadingScreens;
 
@@ -464,7 +507,7 @@ namespace Barotrauma
                 }
             }
 
-            MessageBoxes.Add(this);
+            AddMessageBox(this);
         }
 
         /// <summary>
@@ -495,21 +538,22 @@ namespace Barotrauma
         {
             messageBoxTypes ??= (Type[])Enum.GetValues(typeof(Type));
 
+            var boxes = MessageBoxes;
             foreach (var type in messageBoxTypes)
             {
                 // Don't display hints when HUD is disabled
                 if (type == Type.Hint && GUI.DisableHUD) { continue; } 
 
-                for (int i = 0; i < MessageBoxes.Count; i++)
+                foreach (GUIComponent box in boxes)
                 {
-                    if (MessageBoxes[i] == null) { continue; }
-                    if (MessageBoxes[i] is not GUIMessageBox messageBox)
+                    if (box == null) { continue; }
+                    if (box is not GUIMessageBox messageBox)
                     {
                         if (type == Type.Default)
                         {
                             // Message box not of type GUIMessageBox is likely the round summary
-                            MessageBoxes[i].AddToGUIUpdateList();
-                            if (MessageBoxes[i].UserData is not RoundSummary) { break; }
+                            box.AddToGUIUpdateList();
+                            if (box.UserData is not RoundSummary) { break; }
                         }
                         continue;
                     }
@@ -642,7 +686,7 @@ namespace Barotrauma
                     if (openState >= 2.0f)
                     {
                         Parent?.RemoveChild(this);
-                        if (MessageBoxes.Contains(this)) { MessageBoxes.Remove(this); }
+                        RemoveMessageBox(this);
                     }
                 }
 
@@ -687,6 +731,15 @@ namespace Barotrauma
 
         public void Close()
         {
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                if (Closed) { return; }
+                Closed = true;
+                // This only cleans up this specific widget, even if the world changes
+                // before the main thread services the request.
+                GameMain.PostInterfaceNotification(Close, worldScoped: false);
+                return;
+            }
             GuiThreadOwnership.Check();
             if (IsAnimated)
             {
@@ -695,7 +748,7 @@ namespace Barotrauma
             else
             {
                 Parent?.RemoveChild(this);
-                if (MessageBoxes.Contains(this)) { MessageBoxes.Remove(this); }
+                RemoveMessageBox(this);
             }
 
             Closed = true;
@@ -710,11 +763,26 @@ namespace Barotrauma
 
         public static void CloseAll()
         {
-            MessageBoxes.Clear();
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                GameMain.PostInterfaceNotification(CloseAll);
+                return;
+            }
+            GuiThreadOwnership.Check();
+            if (MessageBoxes.Count > 0)
+            {
+                Volatile.Write(ref MessageBoxes, new List<GUIComponent>());
+            }
         }
 
         public static void Close(Identifier tag)
         {
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                GameMain.PostInterfaceNotification(() => Close(tag));
+                return;
+            }
+            GuiThreadOwnership.Check();
             foreach (var messageBox in MessageBoxes)
             {
                 if (messageBox is GUIMessageBox mb && mb.Tag == tag)
@@ -777,8 +845,7 @@ namespace Barotrauma
                         scale: component.Rect.Size.ToVector2() / GUIStyle.GenericThrobber.FrameSize.ToVector2());
                 });
 
-            MessageBoxes.Remove(newMessageBox);
-            MessageBoxes.Insert(0, newMessageBox);
+            MoveMessageBoxToFront(newMessageBox);
             return newMessageBox;
         }
     }

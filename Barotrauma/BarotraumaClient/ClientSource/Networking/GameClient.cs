@@ -394,7 +394,7 @@ namespace Barotrauma.Networking
                 GameMain.ServerListScreen.Select();
             }
 
-            GUIMessageBox.MessageBoxes.Clear();
+            GUIMessageBox.CloseAll();
 
             return true;
         }
@@ -1266,7 +1266,7 @@ namespace Barotrauma.Networking
                 }
 
                 ChildServerRelay.AttemptGracefulShutDown();
-                GUIMessageBox.MessageBoxes.RemoveAll(c => c?.UserData is RoundSummary);
+                GUIMessageBox.RemoveMessageBoxes(c => c?.UserData is RoundSummary);
 
                 characterInfo?.Remove();
 
@@ -1518,7 +1518,7 @@ namespace Barotrauma.Networking
             //don't show the "permissions changed" popup if the client owns the server
             if (!IsServerOwner)
             {
-                GUIMessageBox.MessageBoxes.RemoveAll(mb => mb.UserData as string == "permissions");
+                GUIMessageBox.RemoveMessageBoxes(mb => mb.UserData as string == "permissions");
                 GUIMessageBox msgBox = new GUIMessageBox("", "") { UserData = "permissions" };
                 msgBox.Content.ClearChildren();
                 msgBox.Content.RectTransform.RelativeSize = new Vector2(0.95f, 0.9f);
@@ -3187,7 +3187,7 @@ namespace Barotrauma.Networking
             GameMain.StopGameplaySimulation();
             ClientPeer?.Close(PeerDisconnectPacket.WithReason(DisconnectReason.Disconnected));
             
-            GUIMessageBox.MessageBoxes.RemoveAll(c => c?.UserData is RoundSummary);
+            GUIMessageBox.RemoveMessageBoxes(c => c?.UserData is RoundSummary);
         }
 
         public void SendCharacterInfo(string newName = null)

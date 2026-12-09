@@ -529,6 +529,7 @@ namespace Barotrauma
             try
             {
                 process();
+                MessageBoxInput.Publish();
                 resume = ReferenceEquals(previousSession, GameSession) &&
                     previousRound == GameSession?.RoundWorldRevision &&
                     ReferenceEquals(previousLevel, Level.Loaded) && ReferenceEquals(previousClient, Client) &&
@@ -590,12 +591,12 @@ namespace Barotrauma
             internal bool IsCurrent => !IsExiting && this == Capture();
         }
 
-        private readonly ConcurrentQueue<(WorldStamp World, long Posted, Action Run)> interfaceWork = new();
+        private readonly ConcurrentQueue<(WorldStamp? World, long Posted, Action Run)> interfaceWork = new();
 
         internal (int Count, long OldestTicks) PendingInterfaceNotifications() =>
             interfaceWork.TryPeek(out var head) ? (interfaceWork.Count, Stopwatch.GetTimestamp() - head.Posted) : default;
 
-        internal static void PostInterfaceNotification(Action show)
+        internal static void PostInterfaceNotification(Action show, bool worldScoped = true)
         {
             if (!ThreadManager.IsClientSimulationThread && Thread.CurrentThread == MainThread &&
                 !HasGameplaySimulation && Instance?.interfaceWork.IsEmpty != false)
@@ -608,7 +609,7 @@ namespace Barotrauma
                 DebugConsole.AddWarning("Could not enqueue an interface notification during shutdown.");
                 return;
             }
-            Instance.interfaceWork.Enqueue((WorldStamp.Capture(), Stopwatch.GetTimestamp(), show));
+            Instance.interfaceWork.Enqueue((worldScoped ? WorldStamp.Capture() : null, Stopwatch.GetTimestamp(), show));
         }
 
         private void ProcessInterfaceNotifications()
@@ -616,7 +617,7 @@ namespace Barotrauma
             long start = Stopwatch.GetTimestamp();
             while (interfaceWork.TryDequeue(out var work))
             {
-                if (work.World.IsCurrent)
+                if (work.World == null || work.World.Value.IsCurrent)
                 {
                     PerformanceCounter.AddElapsedTicks("GUI:NotificationWait", Stopwatch.GetTimestamp() - work.Posted);
                     work.Run();
@@ -673,6 +674,7 @@ namespace Barotrauma
             try
             {
                 simulation.ProcessExclusiveWork();
+                MessageBoxInput.Publish();
                 completed = true;
             }
             finally
@@ -1149,7 +1151,7 @@ namespace Barotrauma
                         }
                         else if (GUIMessageBox.VisibleBox?.UserData is RoundSummary { ContinueButton.Visible: true })
                         {
-                            GUIMessageBox.MessageBoxes.Remove(GUIMessageBox.VisibleBox);
+                            GUIMessageBox.RemoveMessageBox(GUIMessageBox.VisibleBox);
                         }
                         else if (ObjectiveManager.ContentRunning)
                         {
@@ -1266,6 +1268,7 @@ namespace Barotrauma
                         {
                             if (gameplaySimulation == null)
                             {
+                                MessageBoxInput.Publish();
                                 GameScreen.CapturePresentation(new ClientSimulationTick(0, Stopwatch.GetTimestamp(), 0));
                                 gameplaySimulation = new GameplaySimulation(GameScreen, PlayerInput.ReadPlatformSample(),
                                     error => gameplaySimulationFailure = error);
@@ -1346,6 +1349,11 @@ namespace Barotrauma
                 sw.Stop();
                 PerformanceCounter.AddElapsedTicks("Update", sw.ElapsedTicks);
                 PerformanceCounter.UpdateTimeGraph.Update(sw.ElapsedTicks * 1000.0f / (float)Stopwatch.Frequency);
+            }
+
+            if (gameplaySimulation != null)
+            {
+                MessageBoxInput.Publish();
             }
 
             if (!Paused) 
