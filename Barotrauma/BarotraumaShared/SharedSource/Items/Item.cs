@@ -4713,14 +4713,14 @@ namespace Barotrauma
 #if CLIENT
             if (ConstructionOwner(prefab) is { } simulation)
             {
-                return simulation.RunExclusive(() => LoadResolved(element, submarine, idRemap, deferPropertyEvents,
+                return simulation.RunExclusive(() => LoadResolved(element, submarine, idRemap, deferPropertyEvents, deferAlwaysContainedItemSpawns,
                     prefab, oldPrefab, appliedSwap, pendingSwap));
             }
 #endif
-            return LoadResolved(element, submarine, idRemap, deferPropertyEvents, prefab, oldPrefab, appliedSwap, pendingSwap);
+            return LoadResolved(element, submarine, idRemap, deferPropertyEvents, deferAlwaysContainedItemSpawns, prefab, oldPrefab, appliedSwap, pendingSwap);
         }
 
-        private static Item LoadResolved(ContentXElement element, Submarine submarine, IdRemap idRemap, bool deferPropertyEvents,
+        private static Item LoadResolved(ContentXElement element, Submarine submarine, IdRemap idRemap, bool deferPropertyEvents, bool deferAlwaysContainedItemSpawns,
             ItemPrefab prefab, ItemPrefab oldPrefab, ItemPrefab appliedSwap, Identifier pendingSwap)
         {
             Rectangle rect = element.GetAttributeRect("rect", Rectangle.Empty);
