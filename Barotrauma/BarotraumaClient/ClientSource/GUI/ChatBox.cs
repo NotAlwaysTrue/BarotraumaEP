@@ -411,6 +411,21 @@ namespace Barotrauma
 
         public void AddMessage(ChatMessage message)
         {
+            Color senderColor = message.SenderCharacter?.Info?.Job is { } job
+                ? Color.Lerp(job.Prefab.UIColor, Color.White, 0.25f) : Color.White;
+            bool highlightOrder = message is OrderChatMessage order && Character.Controlled is { } controlled &&
+                order.TargetCharacter == controlled;
+            string text = message.TranslatedText;
+            if (GameMode.RouteGuiCallbacks && ThreadManager.IsClientSimulationThread)
+            {
+                GameMain.PostInterfaceNotification(() => DisplayMessage(message, text, senderColor, highlightOrder));
+                return;
+            }
+            DisplayMessage(message, text, senderColor, highlightOrder);
+        }
+
+        private void DisplayMessage(ChatMessage message, string displayedText, Color senderColor, bool highlightOrder)
+        {
             while (chatBox.Content.CountChildren > 60)
             {
                 chatBox.RemoveChild(chatBox.Content.Children.First());
@@ -418,17 +433,10 @@ namespace Barotrauma
 
             float prevSize = chatBox.BarSize;
 
-            string displayedText = message.TranslatedText;
-
             string senderName = "";
-            Color senderColor = Color.White;
             if (!string.IsNullOrWhiteSpace(message.SenderName))
             {
                 senderName = (message.Type == ChatMessageType.Private ? "[PM] " : "") + message.SenderName;
-            }
-            if (message.SenderCharacter?.Info?.Job != null)
-            {
-                senderColor = Color.Lerp(message.SenderCharacter.Info.Job.Prefab.UIColor, Color.White, 0.25f);
             }
 
             var msgHolder = new GUIFrame(new RectTransform(new Vector2(0.95f, 0.0f), chatBox.Content.RectTransform, Anchor.TopCenter), style: null,
@@ -506,9 +514,7 @@ namespace Barotrauma
                 }
             }
 
-            if (message is OrderChatMessage orderChatMsg &&
-                Character.Controlled != null &&
-                orderChatMsg.TargetCharacter == Character.Controlled)
+            if (highlightOrder)
             {
                 msgHolder.Flash(Color.OrangeRed * 0.6f, flashDuration: 5.0f);
             }

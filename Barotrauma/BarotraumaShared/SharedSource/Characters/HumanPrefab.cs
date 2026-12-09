@@ -314,7 +314,7 @@ namespace Barotrauma
                     contentPackage: itemElement?.ContentPackage);
                 return;
             }
-            Item item = new Item(itemPrefab, character.Position, submarine);
+            Item item = Item.Create(itemPrefab, character.Position, submarine);
 #if SERVER
             if (GameMain.Server != null && Entity.Spawner != null && createNetworkEvents)
             {

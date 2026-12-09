@@ -2080,7 +2080,7 @@ namespace Barotrauma
                     for (int i = 0; i < thisJunctionBox.Connections.Count && i < previousJunctionBox.Connections.Count; i++)
                     {
                         var wirePrefab = MapEntityPrefab.FindByIdentifier((thisJunctionBox.Connections[i].IsPower ? "redwire" : "bluewire").ToIdentifier()) as ItemPrefab;
-                        var wire = new Item(wirePrefab, thisJunctionBox.Item.Position, sub).GetComponent<Wire>();
+                        var wire = Item.Create(wirePrefab, thisJunctionBox.Item.Position, sub).GetComponent<Wire>();
 
                         if (!thisJunctionBox.Connections[i].TryAddLink(wire))
                         {

@@ -3743,7 +3743,7 @@ namespace Barotrauma
                     var submarine = Hull.FindHull(spawnPos.Value)?.Submarine;
                     if (Entity.Spawner == null || Entity.Spawner.Removed)
                     {
-                       var spawnedItem = new Item(itemPrefab, spawnPos.Value, submarine: submarine);
+                        var spawnedItem = Item.Create(itemPrefab, spawnPos.Value, submarine: submarine);
                     }
                     else
                     {
@@ -3761,7 +3761,7 @@ namespace Barotrauma
                 {
                     if (Entity.Spawner == null)
                     {
-                        var spawnedItem = new Item(itemPrefab, Vector2.Zero, null);
+                        var spawnedItem = Item.Create(itemPrefab, Vector2.Zero, null);
                         spawnInventory.TryPutItem(spawnedItem, null, spawnedItem.AllowedSlots);
                         onItemSpawnedInInventory(spawnedItem);
                     }

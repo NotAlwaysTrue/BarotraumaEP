@@ -483,7 +483,7 @@ namespace Barotrauma
                     GoTo gotoAction = GetAllActions().FirstOrDefault(a => a.action is GoTo goToAction && goToAction.Name == goTo).action as GoTo;
                     bool shouldEndConversations = gotoAction == null || gotoAction.EndConversation;
                     CurrentActionIndex = -1;
-                    Actions.ForEach(a => a.Reset(shouldEndConversations));
+                    Actions.ForEach(a => a.ResetScheduledAction(shouldEndConversations));
                     for (int i = 0; i < Actions.Count; i++)
                     {
                         if (Actions[i].SetGoToTarget(goTo))
@@ -506,7 +506,7 @@ namespace Barotrauma
             }
             else
             {
-                currentAction.Update(deltaTime);
+                currentAction.UpdateOnOwningThread(deltaTime);
             }
         }
 

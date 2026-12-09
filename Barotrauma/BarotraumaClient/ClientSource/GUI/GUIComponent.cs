@@ -87,6 +87,7 @@ namespace Barotrauma
 
         public virtual void RemoveChild(GUIComponent child)
         {
+            GuiThreadOwnership.Check();
             if (child == null) { return; }
             child.RectTransform.Parent = null;
         }
@@ -134,6 +135,7 @@ namespace Barotrauma
 
         public virtual void ClearChildren()
         {
+            GuiThreadOwnership.Check();
             RectTransform.ClearChildren();
         }
 
@@ -203,6 +205,7 @@ namespace Barotrauma
             get { return ignoreLayoutGroups; }
             set 
             {
+                GuiThreadOwnership.Check();
                 if (ignoreLayoutGroups == value) { return; }
                 ignoreLayoutGroups = value;
                 if (Parent is GUILayoutGroup layoutGroup)
@@ -227,6 +230,7 @@ namespace Barotrauma
             }
             set
             {
+                GuiThreadOwnership.Check();
                 toolTip = value;
             }
         }
@@ -234,17 +238,18 @@ namespace Barotrauma
         public GUIComponentStyle Style
             => GUIComponentStyle.FromHierarchy(styleHierarchy);
 
+        private bool visible;
         public bool Visible
         {
-            get;
-            set;
+            get => visible;
+            set { GuiThreadOwnership.Check(); visible = value; }
         }
 
         protected bool enabled;
         public virtual bool Enabled
         {
             get { return enabled; }
-            set { enabled = value; }
+            set { GuiThreadOwnership.Check(); enabled = value; }
         }
 
         private static GUITextBlock toolTipBlock;
@@ -376,6 +381,7 @@ namespace Barotrauma
             get { return isSelected; }
             set
             {
+                GuiThreadOwnership.Check();
                 isSelected = value;
                 foreach (var child in Children)
                 {
@@ -388,6 +394,7 @@ namespace Barotrauma
             get { return _state; }
             set
             {
+                GuiThreadOwnership.Check();
                 if (_state != value)
                 {
                     spriteFadeTimer = SpriteCrossFadeTime;
@@ -414,30 +421,30 @@ namespace Barotrauma
         public virtual Color Color
         {
             get { return color; }
-            set { color = value; }
+            set { GuiThreadOwnership.Check(); color = value; }
         }
 
         public virtual Color HoverColor
         {
             get { return hoverColor; }
-            set { hoverColor = value; }
+            set { GuiThreadOwnership.Check(); hoverColor = value; }
         }
 
         public virtual Color SelectedColor
         {
             get { return selectedColor; }
-            set { selectedColor = value; }
+            set { GuiThreadOwnership.Check(); selectedColor = value; }
         }
         public virtual Color DisabledColor
         {
             get { return disabledColor; }
-            set { disabledColor = value; }
+            set { GuiThreadOwnership.Check(); disabledColor = value; }
         }
 
         public virtual Color PressedColor
         {
             get { return pressedColor; }
-            set { pressedColor = value; }
+            set { GuiThreadOwnership.Check(); pressedColor = value; }
         }
 
         public TransitionMode ColorTransition { get; private set; }
@@ -472,6 +479,7 @@ namespace Barotrauma
         /// </summary>
         protected GUIComponent(string style, RectTransform rectT)
         {
+            GuiThreadOwnership.Check();
             RectTransform = rectT;
 
             Visible = true;
@@ -484,6 +492,7 @@ namespace Barotrauma
 
         protected GUIComponent(string style)
         {
+            GuiThreadOwnership.Check();
             Visible = true;
             OutlineColor = Color.Transparent;
             Font = GUIStyle.Font;
@@ -495,6 +504,7 @@ namespace Barotrauma
         #region Updating
         public virtual void AddToGUIUpdateList(bool ignoreChildren = false, int order = 0)
         {
+            GuiThreadOwnership.Check();
             if (!Visible) { return; }
 
             UpdateOrder = order;

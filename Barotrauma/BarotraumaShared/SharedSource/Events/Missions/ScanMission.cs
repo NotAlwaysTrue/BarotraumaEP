@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.RuinGeneration;
@@ -151,7 +151,7 @@ namespace Barotrauma
             var itemPrefab = FindItemPrefab(element);
             Vector2? position = GetCargoSpawnPosition(itemPrefab, out Submarine cargoRoomSub);
             if (!position.HasValue) { return; }
-            var item = new Item(itemPrefab, position.Value, cargoRoomSub);
+            var item = Item.Create(itemPrefab, position.Value, cargoRoomSub);
             item.FindHull();
             startingItems.Add(item);
             if (parent?.GetComponent<ItemContainer>() is ItemContainer itemContainer)

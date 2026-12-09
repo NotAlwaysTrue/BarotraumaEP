@@ -77,7 +77,7 @@ namespace Barotrauma
 
         private void SpawnItem()
         {
-            item = new Item(itemPrefab, spawnPos, null);
+            item = Item.Create(itemPrefab, spawnPos, null);
             item.body.BodyType = FarseerPhysics.BodyType.Kinematic;
 
             //try to find an artifact holder and place the artifact inside it

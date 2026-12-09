@@ -775,6 +775,14 @@ namespace Barotrauma
             GameMain.PerformanceCounter.AddElapsedTicks("Update:MapEntity:Items", sw.ElapsedTicks);
             sw.Restart();
 #endif
+#if CLIENT
+            if (GameplaySimulation.CurrentStep is { } step && GameMain.NetworkMember is not { IsClient: true } &&
+                Spawner is { } spawner && GameMode.RouteGuiCallbacks)
+            {
+                step.ProcessSimulationSpawns(spawner);
+                return;
+            }
+#endif
             Spawner?.Update();
         }
 

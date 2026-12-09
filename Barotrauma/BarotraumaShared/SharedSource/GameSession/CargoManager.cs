@@ -645,7 +645,7 @@ namespace Barotrauma
 
                     Hull cargoRoom = cargoRoomOrSpawnPoint as Hull;
                     Vector2 containerPosition = cargoRoom != null ? GetCargoPos(cargoRoom, containerPrefab) : cargoRoomOrSpawnPoint.Position;
-                    Item containerItem = new Item(containerPrefab, containerPosition, cargoRoomOrSpawnPoint.Submarine);
+                    Item containerItem = Item.Create(containerPrefab, containerPosition, cargoRoomOrSpawnPoint.Submarine);
 
                     wasNewContainerSpawned = true;
                     itemContainer = containerItem.GetComponent<ItemContainer>();
@@ -754,7 +754,7 @@ namespace Barotrauma
                 Vector2 position = GetCargoPos(cargoRoom, pi.ItemPrefab);
                 for (int i = 0; i < pi.Quantity; i++)
                 {
-                    var item = new Item(pi.ItemPrefab, position, wp.Submarine);
+                    var item = Item.Create(pi.ItemPrefab, position, wp.Submarine);
                     var itemContainer = GetOrCreateCargoContainerFor(pi.ItemPrefab, cargoRoom, ref availableContainers, out bool wasNewContainerSpawned);
                     itemContainer?.Inventory.TryPutItem(item, user: null);
                     if (wasNewContainerSpawned)
@@ -786,7 +786,7 @@ namespace Barotrauma
                 pi.Delivered = true;
                 for (int i = 0; i < pi.Quantity; i++)
                 {
-                    var item = new Item(pi.ItemPrefab, character.Position, character.Submarine);
+                    var item = Item.Create(pi.ItemPrefab, character.Position, character.Submarine);
 #if SERVER
                     Entity.Spawner?.CreateNetworkEvent(new EntitySpawner.SpawnEntity(item));
 #endif

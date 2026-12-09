@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using System.Collections.Generic;
@@ -67,7 +67,7 @@ namespace Barotrauma
                     if (container.Inventory.GetItemAt(i) != null) { continue; }
                     if (MapEntityPrefab.List.GetRandom(e => e is ItemPrefab ip && container.CanBeContained(ip, i) && (ammoFilter == null || ammoFilter(ip)), Rand.RandSync.ServerAndClient) is ItemPrefab ammoPrefab)
                     {
-                        Item ammo = new Item(ammoPrefab, container.Item.WorldPosition, Submarine);
+                        Item ammo = Item.Create(ammoPrefab, container.Item.WorldPosition, Submarine);
                         if (!container.Inventory.TryPutItem(ammo, i, allowSwapping: false, allowCombine: false, user: null, createNetworkEvent: false))
                         {
                             turret.Item.Remove();
@@ -132,7 +132,7 @@ namespace Barotrauma
             }
             thalamusItems = GetThalamusEntities<Item>(wreck, Config.Entity).ToList();
             hulls.AddRange(wreck.GetHulls(alsoFromConnectedSubs: false));
-            brain = new Item(brainPrefab, Vector2.Zero, wreck);
+            brain = Item.Create(brainPrefab, Vector2.Zero, wreck);
             thalamusItems.Add(brain);
             Point minSize = brain.Rect.Size.Multiply(brain.Scale);
             var potentialBrainHulls = GetPotentialBrainRooms(wreck, Config, minSize, thalamusItems);

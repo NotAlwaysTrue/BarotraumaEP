@@ -1,4 +1,4 @@
-﻿using Barotrauma.Items.Components;
+using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -300,11 +300,9 @@ namespace Barotrauma
             Vector2? position = GetCargoSpawnPosition(itemPrefab, out Submarine cargoRoomSub);
             if (!position.HasValue) { return; }
 
-            var item = new Item(itemPrefab, position.Value, cargoRoomSub)
-            {
-                SpawnedInNonPlayerOutpostOrSubmarine = true,
-                AllowStealing = false
-            };
+            var item = Item.Create(itemPrefab, position.Value, cargoRoomSub);
+            item.SpawnedInNonPlayerOutpostOrSubmarine = true;
+            item.AllowStealing = false;
             item.AddTag(Tags.CargoMissionItem);
             item.AddTag(Prefab.Identifier);
             foreach (var tag in Prefab.Tags)

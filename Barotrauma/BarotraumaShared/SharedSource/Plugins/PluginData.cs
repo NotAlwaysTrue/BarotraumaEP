@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -162,6 +162,9 @@ namespace Barotrauma
 
         internal void AddHook<T>(T hook) where T : Delegate
         {
+#if CLIENT
+            if (hook is PluginGameModeUpdateDelegate update) { GameMode.UpdateHookUsesGui(update); }
+#endif
             lock (Hooks)
             {
                 if (Hooks.TryGetValue(typeof(T), out HashSet<Delegate>? hookSet))
@@ -182,7 +185,7 @@ namespace Barotrauma
         {
             lock (Hooks)
             {
-                if (Hooks.TryGetValue(typeof(T), out HashSet<Delegate>? hookSet))
+                if (Hooks.TryGetValue(hook.GetType(), out HashSet<Delegate>? hookSet))
                 {
                     cacheInvalidated = true;
                     hookSet.Remove(hook);

@@ -6241,7 +6241,7 @@ namespace Barotrauma
                                 hull = Hull.FindHull(wp.WorldPosition);
                             }
                         }
-                        var newDuffelBag = new Item(duffelBagPrefab,
+                        var newDuffelBag = Item.Create(duffelBagPrefab,
                             hull != null ? CargoManager.GetCargoPos(hull, duffelBagPrefab) : Position,
                             hull?.Submarine ?? Submarine);
                         extraDuffelBags.Add(newDuffelBag);

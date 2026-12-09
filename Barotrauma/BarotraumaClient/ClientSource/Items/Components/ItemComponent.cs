@@ -566,6 +566,20 @@ namespace Barotrauma.Items.Components
 
         internal bool HasHUDFrame => ThreadManager.IsClientSimulationThread ? GuiFrameSource != null : GuiFrame != null;
 
+        private readonly Action<float, Camera> routedUpdate, routedBrokenUpdate;
+
+        internal bool RunMixedUpdate(float deltaTime, Camera cam, bool broken)
+        {
+            var update = broken ? routedBrokenUpdate : routedUpdate;
+            if (update == null || GameplaySimulation.CurrentStep is not { } simulation ||
+                update.Method.Module == typeof(ItemComponent).Module || !GameMode.CallsGui(update.Method)) { return false; }
+            Run(simulation, update, deltaTime, cam);
+            return true;
+
+            static void Run(GameplaySimulation simulation, Action<float, Camera> update, float deltaTime, Camera cam) =>
+                simulation.RunExclusive(() => update(deltaTime, cam), componentUpdate: true);
+        }
+
         /// <summary>
         /// Controls where ordinary item component events are read on the client.
         /// External components default to the main thread with exclusive access to the world.
@@ -737,6 +751,7 @@ namespace Barotrauma.Items.Components
         /// and return false to keep creating the frame immediately (which fails on the simulation thread, and is reported when the component is loaded).
         /// </summary>
         protected virtual bool CanDeferGuiFrame => true;
+
 
         private readonly Queue<Action> deferredGui = new Queue<Action>();
         private int deferredGuiPending;

@@ -141,7 +141,210 @@ namespace Barotrauma
 
         public bool ProsthesisOverlayEnabled => prosthesesTickBox is { Selected: true };
 
-        private static CharacterHealth openHealthWindow;
+        private sealed record WindowIntent(GameMain.WorldStamp World, CharacterHealth Target);
+        private static WindowIntent pendingWindow;
+        internal static CharacterHealth RequestedWindow =>
+            Volatile.Read(ref pendingWindow) is { } request && request.World.IsCurrent ? request.Target : openHealthWindow;
+
+        internal readonly record struct AfflictionValue(Affliction Identity, AfflictionPrefab Prefab, int Limb,
+            float Strength, float Damage, float DamageTimer, double SuccessTime, double FailureTime, Character Source);
+
+        internal readonly record struct TreatmentOption(float Suitability, bool Available, bool CanUse, int Slot);
+        internal sealed record HealthValues(AfflictionValue[] Afflictions, float[] LimbDamage,
+            bool[] Obscured, int SuggestedLimb, Dictionary<Identifier, TreatmentOption> Treatments, int TreatmentLimb);
+        private HealthValues capturedHealth;
+        private double nextHealthCapture;
+
+        [SimulationThread]
+        private HealthValues CaptureHealthValues(Character viewer)
+        {
+            if (capturedHealth != null && Timing.TotalTimeUnpaused < nextHealthCapture) { return capturedHealth; }
+            var entries = new AfflictionValue[afflictions.Count];
+            var damage = new float[limbHealths.Count];
+            int index = 0;
+            foreach (var (affliction, limb) in afflictions)
+            {
+                int limbIndex = limb == null ? -1 : limbHealths.IndexOf(limb);
+                if (limbIndex >= 0) { damage[limbIndex] += affliction.GetVitalityDecrease(this); }
+                entries[index++] = new AfflictionValue(affliction, affliction.Prefab, limbIndex, affliction.Strength,
+                    affliction.DamagePerSecond, affliction.DamagePerSecondTimer, affliction.AppliedAsSuccessfulTreatmentTime,
+                    affliction.AppliedAsFailedTreatmentTime, affliction.Source);
+            }
+            var attached = new bool[damage.Length];
+            var obscured = new bool[damage.Length];
+            foreach (var limb in Character.AnimController.Limbs)
+            {
+                if ((uint)limb.HealthIndex >= (uint)attached.Length) { continue; }
+                attached[limb.HealthIndex] |= !limb.IsSevered;
+                obscured[limb.HealthIndex] |= limb.IsSevered || limb.ReplacedByProsthesis;
+            }
+            int suggested = -1;
+            var treatments = new Dictionary<Identifier, TreatmentOption>();
+            int selection = Volatile.Read(ref selectedLimbIndex);
+            if (RequestedWindow == this && viewer?.Inventory != null)
+            {
+                var critical = SortAfflictionsBySeverity(afflictions.Keys.Where(a => a.Prefab.IndicatorLimb != LimbType.None)).FirstOrDefault();
+                if (critical != null && (critical.DamagePerSecond > 0 || critical.Strength > 0))
+                {
+                    int limb = limbHealths.IndexOf(GetMatchingLimbHealth(critical));
+                    if (limb >= 0 && attached[limb]) { suggested = limb; }
+                }
+                else
+                {
+                    float largest = 0;
+                    for (int i = 0; i < damage.Length; i++)
+                    {
+                        if (attached[i] && damage[i] > largest) { suggested = i; largest = damage[i]; }
+                    }
+                    int main = Character.AnimController.MainLimb?.HealthIndex ?? -1;
+                    if (suggested < 0 && (uint)main < (uint)attached.Length && attached[main]) { suggested = main; }
+                }
+                var scores = new Dictionary<Identifier, float>();
+                if (selection < 0) { selection = suggested; }
+                GetSuitableTreatments(scores, viewer, Character.AnimController.Limbs.Find(l => l.HealthIndex == selection),
+                    ignoreHiddenAfflictions: true, checkTreatmentThreshold: false);
+                foreach (var (id, score) in scores)
+                {
+                    var item = AIObjectiveRescue.FindMedicalItem(viewer.Inventory, id);
+                    bool available = item != null;
+                    treatments.Add(id, new TreatmentOption(viewer.Inventory.FindItemByIdentifier(id, recursive: true) != null ? score * 10 : score,
+                        available, available && viewer.AnimController.FunctionalHandCount >= item.Prefab.UseInHealthInterfaceMinHandsRequired,
+                        available ? viewer.Inventory.FindIndex(item.RootContainer ?? item) : -1));
+                }
+            }
+            nextHealthCapture = Timing.TotalTimeUnpaused + 0.1;
+            return capturedHealth = new HealthValues(entries, damage, obscured, suggested, treatments, selection);
+        }
+
+        private HealthValues displayedHealth;
+        private Dictionary<Affliction, Affliction> displayedCopies = new();
+        private Dictionary<Affliction, LimbHealth> hudAfflictions = new();
+        private readonly List<Affliction> mergedHudAfflictions = new();
+
+        private void ApplyHealthValues(HealthValues values)
+        {
+            if (ReferenceEquals(displayedHealth, values)) { return; }
+            var copies = new Dictionary<Affliction, Affliction>(values.Afflictions.Length);
+            hudAfflictions.Clear();
+            foreach (var entry in values.Afflictions)
+            {
+                if (!displayedCopies.TryGetValue(entry.Identity, out var copy)) { copy = entry.Prefab.Instantiate(entry.Strength); }
+                if (copy.Strength != entry.Strength) { copy.Strength = entry.Strength; }
+                copy.DamagePerSecond = entry.Damage;
+                copy.DamagePerSecondTimer = entry.DamageTimer;
+                copy.AppliedAsSuccessfulTreatmentTime = entry.SuccessTime;
+                copy.AppliedAsFailedTreatmentTime = entry.FailureTime;
+                copy.Source = entry.Source;
+                copies.Add(entry.Identity, copy);
+                hudAfflictions.Add(copy, entry.Limb < 0 ? null : limbHealths[entry.Limb]);
+            }
+            displayedCopies = copies;
+            displayedHealth = values;
+        }
+
+        private bool HasHealthView => GameMode.RouteGuiCallbacks && GameMain.HasGameplaySimulation && displayedHealth != null;
+        private Dictionary<Affliction, LimbHealth> HudAfflictions => HasHealthView ? hudAfflictions : afflictions;
+        private float HudDamage(LimbHealth limb) => HasHealthView ? displayedHealth.LimbDamage[limbHealths.IndexOf(limb)] : GetTotalDamage(limb);
+
+        internal readonly record struct HealthStatus(Character Viewer, Character Selected, bool FocusedHealthAvailable,
+            bool ViewerAllowsInput, bool ViewerPerformingCpr, bool AllowsInput, bool HudLocked,
+            bool Dead, bool Incapacitated, bool KnockedDown, float Displayed, float Minimum, float Maximum)
+        {
+            internal static HealthStatus Capture(Character target, Character viewer)
+            {
+                var focused = viewer?.FocusedCharacter;
+                var health = target.CharacterHealth;
+                return new HealthStatus(viewer, viewer?.SelectedCharacter,
+                    focused is { UseHealthWindow: true, DisableHealthWindow: false }, viewer?.AllowInput == true,
+                    viewer?.AnimController.Anim == AnimController.Animation.CPR, target.AllowInput, target.ShouldLockHud(),
+                    target.IsDead, target.IsIncapacitated, target.IsKnockedDown, health.DisplayedVitality, health.MinVitality, health.MaxVitality);
+            }
+        }
+
+        internal readonly record struct WindowView(CharacterHealth Health, bool CanOpen, string Name, bool CheckDisguise,
+            bool CanAccessProstheses, HealthValues Values, HealthStatus Status)
+        {
+            internal static WindowView Capture(Character target, Character viewer)
+            {
+                if (target == null || target.Removed) { return default; }
+                bool disguise = target.Info != null && target != viewer && viewer != null && !viewer.HasEquippedItem("healthscanner".ToIdentifier());
+                return new WindowView(target.CharacterHealth, target.UseHealthWindow && !target.DisableHealthWindow,
+                    disguise ? target.Info.DisplayName : target.Name, disguise,
+                    target.CharacterHealth.CanAccessProsthesisInterface(viewer), target.CharacterHealth.CaptureHealthValues(viewer),
+                    HealthStatus.Capture(target, viewer));
+            }
+        }
+
+        internal static void ApplyWindowIntent(WindowView[] views, Character viewer)
+        {
+            foreach (var viewData in views)
+            {
+                if (viewData.Health != null)
+                {
+                    viewData.Health.ApplyHealthValues(viewData.Values);
+                    viewData.Health.windowView = viewData;
+                }
+            }
+            var intent = Volatile.Read(ref pendingWindow);
+            if (intent == null) { return; }
+            if (!intent.World.IsCurrent || intent.Target?.Character.Removed == true)
+            {
+                Interlocked.CompareExchange(ref pendingWindow, null, intent);
+                return;
+            }
+            WindowView view = default;
+            if (intent.Target != null)
+            {
+                foreach (var candidate in views)
+                {
+                    if (candidate.Health == intent.Target) { view = candidate; break; }
+                }
+                // The next completed simulation frame includes the pending target.
+                if (view.Health == null) { return; }
+            }
+            if (!ReferenceEquals(Interlocked.CompareExchange(ref pendingWindow, null, intent), intent) ||
+                intent.Target == openHealthWindow || (intent.Target != null && (!view.CanOpen || !intent.Target.TryInitializeHud()))) { return; }
+            var previous = openHealthWindow;
+            if (previous != null) { previous.highlightedLimbIndex = -1; }
+            openHealthWindow = intent.Target;
+            toggledThisFrame = true;
+            if (intent.Target != null)
+            {
+                intent.Target.prosthesesTickBox.Selected = false;
+                intent.Target.characterName.Text = view.Name;
+            }
+            viewer?.Inventory?.ClearInventoryHighlights();
+            if (viewer != null)
+            {
+                var command = new WindowCommand(intent.World, viewer, previous, intent.Target, view.CheckDisguise);
+                if (!GameMain.TryQueueGameplayCommand(command.Apply)) { command.Apply(); }
+                HintManager.OnShowHealthInterface();
+            }
+        }
+
+        private readonly record struct WindowCommand(GameMain.WorldStamp World, Character Viewer,
+            CharacterHealth Previous, CharacterHealth Target, bool CheckDisguise)
+        {
+            [SimulationThread]
+            internal void Apply()
+            {
+                if (!World.IsCurrent || Character.Controlled != Viewer || Viewer.Removed) { return; }
+                if (Target != null && (Target.Character.Removed || !Target.UseHealthWindow || Target.Character.DisableHealthWindow ||
+                    Target.Character != Viewer && !Viewer.CanInteractWith(Target.Character))) { return; }
+                if (Target == null && Previous != null && Viewer.SelectedCharacter?.CharacterHealth == Previous)
+                {
+                    Viewer.DeselectCharacter();
+                }
+                Viewer.DisableInteract = true;
+                if (Target != null)
+                {
+                    if (CheckDisguise) { Target.Character.Info?.CheckDisguiseStatus(false); }
+                    Viewer.SelectedItem = null;
+                }
+            }
+        }
+
+        private static volatile CharacterHealth openHealthWindow;
         public static CharacterHealth OpenHealthWindow
         {
             get
@@ -150,6 +353,15 @@ namespace Barotrauma
             }
             set
             {
+                if (GameMode.RouteGuiCallbacks)
+                {
+                    if (ThreadManager.IsClientSimulationThread || GameMain.HasGameplaySimulation)
+                    {
+                        Interlocked.Exchange(ref pendingWindow, new WindowIntent(GameMain.WorldStamp.Capture(), value));
+                        return;
+                    }
+                    Interlocked.Exchange(ref pendingWindow, null);
+                }
                 if (openHealthWindow == value) { return; }
                 // Toggling builds the HUD and changes the controlled character, so it runs on the main thread while the simulation is paused.
                 if (ThreadManager.IsClientSimulationThread || GameMain.HasGameplaySimulation)
@@ -199,6 +411,81 @@ namespace Barotrauma
                 }
 
                 HintManager.OnShowHealthInterface();
+            }
+        }
+
+        private readonly record struct CprCommand(GameMain.WorldStamp World, Character User, Character Target)
+        {
+            [SimulationThread]
+            internal void Apply()
+            {
+                if (!World.IsCurrent || User == null || User.Removed || Character.Controlled != User ||
+                    Target.Removed || User.SelectedCharacter != Target || (!Target.IsUnconscious && Target.Stun <= 0.0f)) { return; }
+                User.AnimController.Anim = User.AnimController.Anim == AnimController.Animation.CPR
+                    ? AnimController.Animation.None : AnimController.Animation.CPR;
+                Target.AnimController.ResetPullJoints();
+                GameMain.Client?.CreateEntityEvent(User, new Character.TreatmentEventData());
+            }
+        }
+
+        private readonly record struct GiveInCommand(GameMain.WorldStamp World, Character User)
+        {
+            [SimulationThread]
+            internal void Apply()
+            {
+                if (!World.IsCurrent || User != Character.Controlled || User.Removed || User.IsDead || !User.IsIncapacitated) { return; }
+                if (GameMain.Client is { } client)
+                {
+                    client.CreateEntityEvent(User, new Character.CharacterStatusEventData());
+                    return;
+                }
+                var (type, affliction) = User.CharacterHealth.GetCauseOfDeath();
+                User.Kill(type, affliction);
+                Character.Controlled = null;
+            }
+        }
+
+        private readonly record struct TreatmentCommand(GameMain.WorldStamp World, Character User, Character Target,
+            Item Item, ItemPrefab Recommended, int LimbIndex, bool Dropped)
+        {
+            [SimulationThread]
+            internal void Apply()
+            {
+                if (!World.IsCurrent || User == null || User != Character.Controlled || User.Removed || Target.Removed ||
+                    (Target != User && !User.CanInteractWith(Target))) { return; }
+                var recommended = Recommended;
+                Item item = Item ?? AIObjectiveRescue.FindMedicalItem(User.Inventory, it => it.Prefab == recommended);
+                if (item == null || item.Removed || (item.ParentInventory != null
+                    ? !User.CanAccessInventory(item.ParentInventory) : !User.CanInteractWith(item))) { return; }
+                if (Dropped && item.ParentInventory != Target.Inventory) { HumanAIController.ItemTaken(item, User); }
+                if (Target.IsDead || !item.UseInHealthInterface) { return; }
+                int hands = item.Prefab.UseInHealthInterfaceMinHandsRequired;
+                if (User.AnimController.FunctionalHandCount < hands)
+                {
+                    GameMain.PostInterfaceNotification(() => GUI.AddMessage(hands == 1 ? TextManager.Get("Warning.RequiresUserIntactHand")
+                        : TextManager.GetWithVariable("Warning.RequiresUserIntactHands", "[count]", hands.ToString()), GUIStyle.Red));
+                    return;
+                }
+                int index = LimbIndex;
+                Limb limb;
+                if (item.Prefab.RequireAmputableLimb)
+                {
+                    limb = Target.AnimController.Limbs.FirstOrDefault(l => l.HealthIndex == index && l.IsAmputable && !l.IsSevered && !l.ReplacedByProsthesis);
+                    if (limb == null)
+                    {
+                        string warning = Target.AnimController.Limbs.Any(l => l.HealthIndex == index && l.IsAmputable)
+                            ? "Warning.NothingToAmputate" : "Warning.RequiresLimbSelection";
+                        GameMain.PostInterfaceNotification(() => GUI.AddMessage(TextManager.Get(warning), GUIStyle.Red));
+                        return;
+                    }
+                }
+                else
+                {
+                    limb = Target.AnimController.Limbs.FirstOrDefault(l => l.HealthIndex == index);
+                    if (Dropped) { limb ??= Target.AnimController.MainLimb; }
+                }
+                item.ApplyTreatment(User, Target, limb);
+                if (!Dropped) { GameMain.PostInterfaceNotification(static () => SoundPlayer.PlayUISound(GUISoundType.Select)); }
             }
         }
 
@@ -329,6 +616,11 @@ namespace Barotrauma
                 UserData = UIHighlightAction.ElementId.CPRButton,
                 OnClicked = (button, userData) =>
                 {
+                    if (GameMode.RouteGuiCallbacks && GameMain.HasGameplaySimulation)
+                    {
+                        var command = new CprCommand(GameMain.WorldStamp.Capture(), WorldRenderPoses.RenderControlledCharacter, Character);
+                        return GameMain.TryQueueGameplayCommand(command.Apply);
+                    }
                     Character selectedCharacter = Character.Controlled?.SelectedCharacter;
                     if (selectedCharacter == null || (!selectedCharacter.IsUnconscious && selectedCharacter.Stun <= 0.0f))
                     {
@@ -538,19 +830,8 @@ namespace Barotrauma
                 OnClicked = (button, userData) =>
                 {
                     GUI.ForceMouseOn(null);
-                    if (Character.Controlled != null)
-                    {
-                        if (GameMain.Client != null)
-                        {
-                            GameMain.Client.CreateEntityEvent(Character.Controlled, new Character.CharacterStatusEventData());
-                        }
-                        else
-                        {
-                            var (type, affliction) = GetCauseOfDeath();
-                            Character.Controlled.Kill(type, affliction);
-                            Character.Controlled = null;
-                        }
-                    }
+                    var command = new GiveInCommand(GameMain.WorldStamp.Capture(), Character);
+                    if (!GameMain.TryQueueGameplayCommand(command.Apply)) { command.Apply(); }
                     return true;
                 }
             };
@@ -586,7 +867,7 @@ namespace Barotrauma
                 float additionalIntensity = MathHelper.Lerp(0, 1, MathUtils.InverseLerp(0, 0.1f, attackResult.Damage / MaxVitality));
                 damageIntensity = MathHelper.Clamp(damageIntensity + additionalIntensity, 0, 1);
             }
-            
+
             if (healthShadowDelay <= 0.0f) { healthShadowDelay = 1.0f; }
             if (healthBarPulsateTimer <= 0.0f) { healthBarPulsatePhase = 0.0f; }
             healthBarPulsateTimer = 1.0f;
@@ -784,61 +1065,9 @@ namespace Barotrauma
             }
         }
 
-        public void UpdateHUD(float deltaTime)
+        [SimulationThread]
+        internal void UpdateScreenEffects(float deltaTime)
         {
-            if (GUI.DisableHUD || !TryInitializeHud()) { return; }
-            if (openHealthWindow != null)
-            {
-                if (openHealthWindow != Character.Controlled?.CharacterHealth && openHealthWindow != Character.Controlled?.SelectedCharacter?.CharacterHealth)
-                {
-                    openHealthWindow = null;
-                    return;
-                }
-            }
-
-            bool canAccessProsthesisInterface = CanAccessProsthesisInterface(Character.Controlled);
-            prosthesesTickBox.Visible = canAccessProsthesisInterface;
-            if (!canAccessProsthesisInterface)
-            {
-                // Unselect if the user had it selected previously
-                prosthesesTickBox.Selected = false;
-            }
-
-            bool forceAfflictionContainerUpdate = false;
-            if (updateDisplayedAfflictionsTimer > 0.0f)
-            {
-                updateDisplayedAfflictionsTimer -= deltaTime;
-            }
-            else
-            {
-                forceAfflictionContainerUpdate = true;
-                currentDisplayedAfflictions.Clear();
-                currentDisplayedAfflictions.AddRange(GetAllAfflictions(mergeSameAfflictions: true, predicate: a => a.ShouldShowIcon(Character) && a.Prefab.Icon != null));
-                currentDisplayedAfflictions.Sort((a1, a2) =>
-                {
-                    int dmgPerSecond = Math.Sign(a1.DamagePerSecond - a2.DamagePerSecond);
-                    if (dmgPerSecond != 0) { return dmgPerSecond; }
-                    return Math.Sign(GetStr(a1) - GetStr(a2));
-                    static float GetStr(Affliction affliction)
-                    {
-                        return affliction.Strength / affliction.Prefab.MaxStrength * (affliction.Prefab.IsBuff ? 1.0f : 10.0f);
-                    }
-                });
-                HintManager.OnAfflictionDisplayed(Character, currentDisplayedAfflictions);
-                updateDisplayedAfflictionsTimer = UpdateDisplayedAfflictionsInterval;
-            }
-            
-            if (healthShadowDelay > 0.0f)
-            {
-                healthShadowDelay -= deltaTime;
-            }
-            else
-            {
-                healthShadowSize = healthBar.BarSize > healthShadowSize ?
-                    Math.Min(healthShadowSize + deltaTime, healthBar.BarSize) :
-                    Math.Max(healthShadowSize - deltaTime, healthBar.BarSize);
-            }
-            
             float blurStrength = 0.0f;
             float distortStrength = 0.0f;
             float distortSpeed = 0.0f;
@@ -898,18 +1127,79 @@ namespace Barotrauma
                 Character.DistortStrength = 0.0f;
                 distortTimer = 0.0f;
             }
+        }
+
+        private WindowView windowView;
+
+        public void UpdateHUD(float deltaTime)
+        {
+            if (GUI.DisableHUD || !TryInitializeHud()) { return; }
+            var status = HasHealthView ? windowView.Status : HealthStatus.Capture(Character, Character.Controlled);
+            if (openHealthWindow != null)
+            {
+                if (openHealthWindow != status.Viewer?.CharacterHealth && openHealthWindow != status.Selected?.CharacterHealth)
+                {
+                    openHealthWindow = null;
+                    return;
+                }
+            }
+
+            bool canAccessProsthesisInterface = HasHealthView ? windowView.CanAccessProstheses : CanAccessProsthesisInterface(Character.Controlled);
+            prosthesesTickBox.Visible = canAccessProsthesisInterface;
+            if (!canAccessProsthesisInterface)
+            {
+                // Unselect if the user had it selected previously
+                prosthesesTickBox.Selected = false;
+            }
+
+            bool forceAfflictionContainerUpdate = false;
+            if (updateDisplayedAfflictionsTimer > 0.0f)
+            {
+                updateDisplayedAfflictionsTimer -= deltaTime;
+            }
+            else
+            {
+                forceAfflictionContainerUpdate = true;
+                currentDisplayedAfflictions.Clear();
+                currentDisplayedAfflictions.AddRange(CollectAfflictions(HudAfflictions.Keys, mergedHudAfflictions,
+                    mergeSameAfflictions: true, predicate: a => a.ShouldShowIcon(Character) && a.Prefab.Icon != null));
+                currentDisplayedAfflictions.Sort((a1, a2) =>
+                {
+                    int dmgPerSecond = Math.Sign(a1.DamagePerSecond - a2.DamagePerSecond);
+                    if (dmgPerSecond != 0) { return dmgPerSecond; }
+                    return Math.Sign(GetStr(a1) - GetStr(a2));
+                    static float GetStr(Affliction affliction)
+                    {
+                        return affliction.Strength / affliction.Prefab.MaxStrength * (affliction.Prefab.IsBuff ? 1.0f : 10.0f);
+                    }
+                });
+                HintManager.OnAfflictionDisplayed(Character, currentDisplayedAfflictions);
+                updateDisplayedAfflictionsTimer = UpdateDisplayedAfflictionsInterval;
+            }
+
+            if (healthShadowDelay > 0.0f)
+            {
+                healthShadowDelay -= deltaTime;
+            }
+            else
+            {
+                healthShadowSize = healthBar.BarSize > healthShadowSize ?
+                    Math.Min(healthShadowSize + deltaTime, healthBar.BarSize) :
+                    Math.Max(healthShadowSize - deltaTime, healthBar.BarSize);
+            }
+
+            if (!GameMode.RouteGuiCallbacks || !GameMain.HasGameplaySimulation) { UpdateScreenEffects(deltaTime); }
 
             UpdateStatusHUD(deltaTime);
 
             if (PlayerInput.KeyHit(InputType.Health) && GUI.KeyboardDispatcher.Subscriber == null &&
-                Character.Controlled.AllowInput && !toggledThisFrame)
+                status.ViewerAllowsInput && !toggledThisFrame)
             {
-                if (openHealthWindow != null)
+                if (RequestedWindow != null)
                 {
                     OpenHealthWindow = null;
                 }
-                else if (Character.Controlled == Character && 
-                    (Character.Controlled.FocusedCharacter?.CharacterHealth == null || !Character.Controlled.FocusedCharacter.CharacterHealth.UseHealthWindow || Character.Controlled.FocusedCharacter.DisableHealthWindow))
+                else if (status.Viewer == Character && !status.FocusedHealthAvailable)
                 {
                     OpenHealthWindow = this;
                     forceAfflictionContainerUpdate = true;
@@ -922,7 +1212,16 @@ namespace Barotrauma
                     //emulate a Health input to get the character to deselect the item server-side
                     if (GameMain.Client != null)
                     {
-                        Character.Controlled.EmulateInput(InputType.Health);
+                        var viewer = status.Viewer;
+                        var world = GameMain.WorldStamp.Capture();
+                        void DeselectOnServer()
+                        {
+                            if (world.IsCurrent && viewer != null && viewer == Character.Controlled && !viewer.Removed)
+                            {
+                                viewer.EmulateInput(InputType.Health);
+                            }
+                        }
+                        if (!GameMain.TryQueueGameplayCommand(DeselectOnServer)) { DeselectOnServer(); }
                     }
                     OpenHealthWindow = null;
                 }
@@ -984,14 +1283,18 @@ namespace Barotrauma
             if (OpenHealthWindow == this)
             {
                 var highlightedLimb = highlightedLimbIndex < 0 ? null : limbHealths[highlightedLimbIndex];
-                if (highlightedLimbIndex < 0 && selectedLimbIndex < 0 && !InventorySlotContainer.Visible)
+                if (HasHealthView && highlightedLimbIndex < 0 && selectedLimbIndex < 0 && !InventorySlotContainer.Visible)
+                {
+                    selectedLimbIndex = displayedHealth.SuggestedLimb;
+                }
+                else if (!HasHealthView && highlightedLimbIndex < 0 && selectedLimbIndex < 0 && !InventorySlotContainer.Visible)
                 {
                     // We shouldn't auto-focus a limb whose parts are all severed, nothing left to treat there
                     bool HasNonSeveredLimb(int healthIndex) =>
                         Character.AnimController.Limbs.Any(l => l.HealthIndex == healthIndex && !l.IsSevered);
 
                     // If no limb is selected or highlighted, select the one with the most critical afflictions.
-                    var affliction = SortAfflictionsBySeverity(GetAllAfflictions(a => a.Prefab.IndicatorLimb != LimbType.None)).FirstOrDefault();
+                    var affliction = SortAfflictionsBySeverity(HudAfflictions.Keys.Where(a => a.Prefab.IndicatorLimb != LimbType.None)).FirstOrDefault();
                     if (affliction != null && (affliction.DamagePerSecond > 0 || affliction.Strength > 0))
                     {
                         var limbHealth = GetMatchingLimbHealth(affliction);
@@ -1008,8 +1311,8 @@ namespace Barotrauma
                     {
                         // If no affliction is critical, select the limb which has most damage.
                         var limbHealth = limbHealths
-                            .Where(lh => HasNonSeveredLimb(limbHealths.IndexOf(lh)) && GetTotalDamage(lh) > 0) // skip if 0 damage
-                            .OrderByDescending(l => GetTotalDamage(l)).FirstOrDefault();
+                            .Where(lh => HasNonSeveredLimb(limbHealths.IndexOf(lh)) && HudDamage(lh) > 0) // skip if 0 damage
+                            .OrderByDescending(l => HudDamage(l)).FirstOrDefault();
                         if (limbHealth != null)
                         {
                             selectedLimbIndex = limbHealths.IndexOf(limbHealth);
@@ -1038,21 +1341,29 @@ namespace Barotrauma
                 {
                     var treatmentButton = component.GetChild<GUIButton>();
                     if (treatmentButton?.UserData is not ItemPrefab itemPrefab) { continue; }
-                    var matchingItem = AIObjectiveRescue.FindMedicalItem(Character.Controlled.Inventory, itemPrefab.Identifier);
-                    treatmentButton.Enabled = matchingItem != null &&
-                        Character.AnimController.FunctionalHandCount >= matchingItem.Prefab.UseInHealthInterfaceMinHandsRequired;
+                    var option = default(TreatmentOption);
+                    if (HasHealthView)
+                    {
+                        displayedHealth.Treatments.TryGetValue(itemPrefab.Identifier, out option);
+                    }
+                    else if (AIObjectiveRescue.FindMedicalItem(Character.Controlled.Inventory, itemPrefab.Identifier) is { } matchingItem)
+                    {
+                        option = new TreatmentOption(0, true,
+                            Character.Controlled.AnimController.FunctionalHandCount >= matchingItem.Prefab.UseInHealthInterfaceMinHandsRequired,
+                            Character.Controlled.Inventory.FindIndex(matchingItem.RootContainer ?? matchingItem));
+                    }
+                    treatmentButton.Enabled = option.CanUse;
                     if (treatmentButton.Enabled && treatmentButton.State == GUIComponent.ComponentState.Hover)
                     {
                         //highlight the slot the treatment item is in
-                        var rootContainer = matchingItem.RootContainer ?? matchingItem;
-                        var index = Character.Controlled.Inventory.FindIndex(rootContainer);
+                        int index = option.Slot;
                         if (Character.Controlled.Inventory.visualSlots != null && index > -1 && index < Character.Controlled.Inventory.visualSlots.Length &&
                             Character.Controlled.Inventory.visualSlots[index].HighlightTimer <= 0.0f)
                         {
                             Character.Controlled.Inventory.visualSlots[index].ShowBorderHighlight(GUIStyle.Green, 0.5f, 0.5f);
                         }
                     }
-                    if (matchingItem != null && !treatmentButton.ToolTip.IsNullOrEmpty()) { continue; }
+                    if (option.Available && !treatmentButton.ToolTip.IsNullOrEmpty()) { continue; }
                     treatmentButton.ToolTip = RichString.Rich($"‖color:255,255,255,255‖{itemPrefab.Name}‖color:end‖" + '\n' + itemPrefab.Description);
                     if (treatmentButton.Enabled)
                     {
@@ -1069,19 +1380,18 @@ namespace Barotrauma
                 }
             }
 
-            if (Character.IsDead)
+            if (status.Dead)
             {
                 healthBar.Color = healthWindowHealthBar.Color = Color.Black;
                 healthBar.BarSize = healthWindowHealthBar.BarSize = 1.0f;
             }
             else
             {
-                healthBar.Color = healthWindowHealthBar.Color = ToolBox.GradientLerp(DisplayedVitality / MaxVitality, GUIStyle.HealthBarColorLow, GUIStyle.HealthBarColorMedium, GUIStyle.HealthBarColorHigh);
+                float fraction = status.Maximum > 0 ? status.Displayed / status.Maximum : 0;
+                healthBar.Color = healthWindowHealthBar.Color = ToolBox.GradientLerp(fraction, GUIStyle.HealthBarColorLow, GUIStyle.HealthBarColorMedium, GUIStyle.HealthBarColorHigh);
                 healthBar.HoverColor = healthWindowHealthBar.HoverColor = healthBar.Color * 2.0f;
                 healthBar.BarSize = healthWindowHealthBar.BarSize = 
-                    (DisplayedVitality > 0.0f) ? 
-                    (MaxVitality > 0.0f ? DisplayedVitality / MaxVitality : 0.0f) : 
-                    (Math.Abs(MinVitality) > 0.0f ? 1.0f - DisplayedVitality / MinVitality : 0.0f);
+                    status.Displayed > 0 ? fraction : (status.Minimum != 0 ? 1.0f - status.Displayed / status.Minimum : 0);
 
                 if (healthBarPulsateTimer > 0.0f)
                 {
@@ -1100,7 +1410,7 @@ namespace Barotrauma
 
             if (OpenHealthWindow == this)
             {
-                if (Character == Character.Controlled && !Character.AllowInput)
+                if (Character == status.Viewer && !status.AllowsInput)
                 {
                     openHealthWindow = null;
                 }
@@ -1115,21 +1425,22 @@ namespace Barotrauma
             }
             else
             {
-                if (openHealthWindow != null && Character != Character.Controlled && Character != Character.Controlled?.SelectedCharacter)
+                if (openHealthWindow != null && Character != status.Viewer && Character != status.Selected)
                 {
                     openHealthWindow = null;
                 }
                 highlightedLimbIndex = -1;
             }
 
-            healthBarHolder.CanBeFocused = healthBar.CanBeFocused = healthBarShadow.CanBeFocused = !Character.ShouldLockHud();
-            if (Character.AllowInput && UseHealthWindow && !Character.DisableHealthWindow && healthBar.Enabled && healthBar.CanBeFocused &&
+            healthBarHolder.CanBeFocused = healthBar.CanBeFocused = healthBarShadow.CanBeFocused = !status.HudLocked;
+            bool canOpen = HasHealthView ? windowView.CanOpen : UseHealthWindow && !Character.DisableHealthWindow;
+            if (status.AllowsInput && canOpen && healthBar.Enabled && healthBar.CanBeFocused &&
                 (GUI.IsMouseOn(healthBar) || GUI.MouseOn?.UserData is AfflictionPrefab) && Inventory.SelectedSlot == null)
             {
                 healthBar.State = GUIComponent.ComponentState.Hover;
                 if (PlayerInput.PrimaryMouseButtonClicked())
                 {
-                    OpenHealthWindow = openHealthWindow == this ? null : this;
+                    OpenHealthWindow = RequestedWindow == this ? null : this;
                 }
             }
             else
@@ -1137,7 +1448,7 @@ namespace Barotrauma
                 healthBar.State = GUIComponent.ComponentState.None;
             }
 
-            SuicideButton.Visible = Character == Character.Controlled && !Character.IsDead && Character.IsIncapacitated;
+            SuicideButton.Visible = Character == status.Viewer && !status.Dead && status.Incapacitated;
 
             if (GameMain.GameSession?.Campaign is { } campaign)
             {
@@ -1161,17 +1472,10 @@ namespace Barotrauma
                 }
             }
 
-            cprButton.Visible =
-                Character == Character.Controlled?.SelectedCharacter
-                && !Character.IsDead
-                && Character.IsKnockedDown
-                && openHealthWindow == this;
-            cprButton.Selected =  
-                Character.Controlled != null && 
-                Character == Character.Controlled.SelectedCharacter && 
-                Character.Controlled.AnimController.Anim == AnimController.Animation.CPR;
+            cprButton.Visible = Character == status.Selected && !status.Dead && status.KnockedDown && openHealthWindow == this;
+            cprButton.Selected = Character == status.Selected && status.ViewerPerformingCpr;
 
-            deadIndicator.Visible = Character.IsDead;
+            deadIndicator.Visible = status.Dead;
         }
 
         public void AddToGUIUpdateList()
@@ -1213,7 +1517,7 @@ namespace Barotrauma
                 UpdateAlignment();
             }
 
-            foreach (KeyValuePair<Affliction, LimbHealth> kvp in afflictions)
+            foreach (KeyValuePair<Affliction, LimbHealth> kvp in HudAfflictions)
             {
                 var affliction = kvp.Key;
                 if (affliction.Prefab is AfflictionPrefab { AfflictionOverlay: not null } afflictionPrefab)
@@ -1478,6 +1782,7 @@ namespace Barotrauma
         public static Color GetAfflictionIconColor(Affliction affliction) => GetAfflictionIconColor(affliction.Prefab, affliction);
 
         private readonly List<(Affliction affliction, float strength)> displayedAfflictions = new List<(Affliction affliction, float strength)>();
+        private HealthValues lastTreatmentView;
 
         private void UpdateAfflictionContainer(LimbHealth selectedLimb)
         {
@@ -1491,12 +1796,16 @@ namespace Barotrauma
 
             if (afflictionsDirty() || selectedLimb != currentDisplayedLimb)
             {
-                var currentAfflictions = afflictions.Where(a => ShouldDisplayAfflictionOnLimb(a, selectedLimb)).Select(a => a.Key);
+                var currentAfflictions = HudAfflictions.Where(a => ShouldDisplayAfflictionOnLimb(a, selectedLimb)).Select(a => a.Key);
                 CreateAfflictionInfos(currentAfflictions);
                 CreateRecommendedTreatments();
             }
             //update recommended treatments if the strength of some displayed affliction has changed by > 1
-            else if (displayedAfflictions.Any(d => Math.Abs(d.strength - d.affliction.Strength) > 1.0f))
+            else if ((HasHealthView && lastTreatmentView != displayedHealth && displayedHealth.TreatmentLimb == selectedLimbIndex &&
+                     (lastTreatmentView?.TreatmentLimb != selectedLimbIndex ||
+                      lastTreatmentView.Treatments.Count != displayedHealth.Treatments.Count ||
+                      displayedHealth.Treatments.Any(t => !lastTreatmentView.Treatments.TryGetValue(t.Key, out var previous) || previous != t.Value))) ||
+                     displayedAfflictions.Any(d => Math.Abs(d.strength - d.affliction.Strength) > 1.0f))
             {
                 CreateRecommendedTreatments();
             }
@@ -1504,7 +1813,7 @@ namespace Barotrauma
             bool afflictionsDirty()
             {
                 //not displaying one of the current afflictions -> dirty
-                foreach (KeyValuePair<Affliction, LimbHealth> kvp in afflictions)
+                foreach (KeyValuePair<Affliction, LimbHealth> kvp in HudAfflictions)
                 {
                     if (!ShouldDisplayAfflictionOnLimb(kvp, selectedLimb)) { continue; }
                     if (!displayedAfflictions.Any(d => d.affliction == kvp.Key)) { return true; }
@@ -1512,7 +1821,7 @@ namespace Barotrauma
                 //displaying an affliction we no longer have -> dirty
                 foreach ((Affliction affliction, float strength) in displayedAfflictions)
                 {
-                    if (afflictions.None(a => a.Key == affliction && a.Key.ShouldShowIcon(Character))) { return true; }
+                    if (HudAfflictions.None(a => a.Key == affliction && a.Key.ShouldShowIcon(Character))) { return true; }
                 }
                 return false;
             }
@@ -1594,6 +1903,7 @@ namespace Barotrauma
 
         private void CreateRecommendedTreatments()
         {
+            lastTreatmentView = HasHealthView ? displayedHealth : null;
             ItemPrefab prevHighlightedItem = null;
             if (GUI.MouseOn?.UserData is ItemPrefab && recommendedTreatmentContainer.Content.IsParentOf(GUI.MouseOn))
             {
@@ -1602,24 +1912,31 @@ namespace Barotrauma
 
             recommendedTreatmentContainer.Content.ClearChildren();
 
-            float characterSkillLevel = Character.Controlled == null ? 0.0f : Character.Controlled.GetSkillLevel(Tags.MedicalSkill);
-
             //key = item identifier
             //float = suitability
             Dictionary<Identifier, float> treatmentSuitability = new Dictionary<Identifier, float>();
-            GetSuitableTreatments(treatmentSuitability,
+            if (HasHealthView)
+            {
+                if (displayedHealth.TreatmentLimb == selectedLimbIndex)
+                {
+                    foreach (var (id, option) in displayedHealth.Treatments) { treatmentSuitability.Add(id, option.Suitability); }
+                }
+            }
+            else
+            {
+                GetSuitableTreatments(treatmentSuitability,
                 user: Character.Controlled,
                 ignoreHiddenAfflictions: true,
                 limb: selectedLimbIndex == -1 ? null : Character.AnimController.Limbs.Find(l => l.HealthIndex == selectedLimbIndex),
                 checkTreatmentSuggestionThreshold: true,
                 checkTreatmentThreshold: false);
 
-            foreach (Identifier treatment in treatmentSuitability.Keys.ToList())
-            {
-                //prefer suggestions for items the player has
-                if (Character.Controlled.Inventory.FindItemByIdentifier(treatment, recursive: true) != null)
+                foreach (Identifier treatment in treatmentSuitability.Keys.ToList())
                 {
-                    treatmentSuitability[treatment] *= 10.0f;
+                    if (Character.Controlled.Inventory.FindItemByIdentifier(treatment, recursive: true) != null)
+                    {
+                        treatmentSuitability[treatment] *= 10.0f;
+                    }
                 }
             }
 
@@ -1664,6 +1981,12 @@ namespace Barotrauma
                     OnClicked = (btn, userdata) =>
                     {
                         if (userdata is not ItemPrefab itemPrefab) { return false; }
+                        if (GameMode.RouteGuiCallbacks && GameMain.HasGameplaySimulation)
+                        {
+                            var command = new TreatmentCommand(GameMain.WorldStamp.Capture(), WorldRenderPoses.RenderControlledCharacter,
+                                Character, null, itemPrefab, selectedLimbIndex, false);
+                            return GameMain.TryQueueGameplayCommand(command.Apply);
+                        }
                         var item = AIObjectiveRescue.FindMedicalItem(Character.Controlled.Inventory, it => it.Prefab == itemPrefab);
                         if (item == null) { return false; }
                         Limb targetLimb = Character.AnimController.Limbs.FirstOrDefault(l => l.HealthIndex == selectedLimbIndex);
@@ -1978,6 +2301,14 @@ namespace Barotrauma
                 return false;
             }
 
+            if (item == null) { return true; }
+            if (GameMode.RouteGuiCallbacks && GameMain.HasGameplaySimulation)
+            {
+                if (!ignoreMousePos && highlightedLimbIndex > -1) { selectedLimbIndex = highlightedLimbIndex; }
+                var command = new TreatmentCommand(GameMain.WorldStamp.Capture(), WorldRenderPoses.RenderControlledCharacter,
+                    Character, item, null, selectedLimbIndex, true);
+                return GameMain.TryQueueGameplayCommand(command.Apply);
+            }
             if (item.ParentInventory != Character.Inventory)
             {
                 HumanAIController.ItemTaken(item, Character.Controlled);
@@ -2105,12 +2436,12 @@ namespace Barotrauma
                                                             limbHealth.HighlightArea.Width,
                                                             limbHealth.HighlightArea.Height);
 
-                float totalDamage = GetTotalDamage(limbHealth);
+                float totalDamage = HudDamage(limbHealth);
 
                 float damageLerp = totalDamage > 0.0f ? MathHelper.Lerp(0.2f, 1.0f, totalDamage / 100.0f) : 0.0f;
 
                 float negativeEffect = 0.0f, positiveEffect = 0.0f;
-                foreach (KeyValuePair<Affliction, LimbHealth> kvp in afflictions)
+                foreach (KeyValuePair<Affliction, LimbHealth> kvp in HudAfflictions)
                 {
                     if (kvp.Value != limbHealth) { continue; }
                     var affliction = kvp.Key;
@@ -2151,7 +2482,8 @@ namespace Barotrauma
                     }
                 }
 
-                if (Character.AnimController.Limbs.Any(limb => (limb.IsSevered || limb.ReplacedByProsthesis) && GetMatchingLimbHealth(limb) == limbHealth))
+                if (HasHealthView ? displayedHealth.Obscured[limbHealths.IndexOf(limbHealth)] :
+                    Character.AnimController.Limbs.Any(limb => (limb.IsSevered || limb.ReplacedByProsthesis) && GetMatchingLimbHealth(limb) == limbHealth))
                 {
                     color1 = Color.Lerp(color1, Color.Black, 0.9f);
                     color2 = Color.Lerp(color2, Color.Black, 0.9f);
@@ -2240,7 +2572,7 @@ namespace Barotrauma
             foreach (LimbHealth limbHealth in limbHealths)
             {
                 afflictionsDisplayedOnLimb.Clear();
-                foreach (var affliction in afflictions)
+                foreach (var affliction in HudAfflictions)
                 {
                     if (ShouldDisplayAfflictionOnLimb(affliction, limbHealth)) { afflictionsDisplayedOnLimb.Add(affliction.Key); }
                 }

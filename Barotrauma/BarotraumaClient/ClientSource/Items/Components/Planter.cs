@@ -927,7 +927,7 @@ namespace Barotrauma.Items.Components
                     GUIComponent seedContainer = child.GetChild<GUIListBox>().Content;
                     if (seedContainer.GetChild(0) is { UserData: ItemPrefab prefab })
                     {
-                        Item newItem = new Item(prefab, Vector2.Zero, Submarine.MainSub);
+                        Item newItem = Item.Create(prefab, Vector2.Zero, Submarine.MainSub);
                         if (!inv.TryPutItem(newItem, index, allowSwapping: false, allowCombine: false, Character.Controlled, createNetworkEvent: false))
                         {
                             DebugConsole.ThrowError($"Failed to add the item \"{newItem.Name}\" to the planter (index {index})");

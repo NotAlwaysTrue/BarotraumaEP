@@ -72,7 +72,7 @@ namespace Barotrauma.Items.Components
                 if (_powerOn == value) { return; }
                 _powerOn = value;
 #if CLIENT
-                UpdateUIElementStates();
+                RefreshElementStates();
 #endif
             }
         }
@@ -134,7 +134,7 @@ namespace Barotrauma.Items.Components
             { 
                 autoTemp = value;
 #if CLIENT
-                UpdateUIElementStates();
+                RefreshElementStates();
 #endif
             }
         }
@@ -156,6 +156,22 @@ namespace Barotrauma.Items.Components
         }
 
 #if CLIENT
+        private Action refreshElementStates;
+
+        private void RefreshElementStates()
+        {
+            if (GameMode.RouteGuiCallbacks && GameplaySimulation.CurrentStep is { } simulation)
+            {
+                refreshElementStates ??= UpdateUIElementStates;
+                if (refreshElementStates.Method.Module != typeof(ReactorBase).Module && GameMode.CallsGui(refreshElementStates.Method))
+                {
+                    simulation.RunExclusive(refreshElementStates, componentUpdate: true);
+                    return;
+                }
+            }
+            UpdateUIElementStates();
+        }
+
         protected abstract void UpdateUIElementStates();
 
         protected abstract void UpdateGraphs(float deltaTime);
@@ -250,7 +266,7 @@ namespace Barotrauma.Items.Components
             item.SendSignal(((int)fuelLeft).ToString(), "fuel_percentage_left");
 
 #if CLIENT
-            UpdateGraphs(deltaTime);
+            UpdateReactorGraphs(deltaTime);
 #endif
             UpdateNetworkEvents(deltaTime);
         }
@@ -372,8 +388,8 @@ namespace Barotrauma.Items.Components
             TargetPowerGenerationRate = Math.Max(TargetPowerGenerationRate - deltaTime * 10.0f, 0.0f);
             TargetOutputControlRate = Math.Max(TargetOutputControlRate - deltaTime * 10.0f, 0.0f);
 #if CLIENT
-            SetScrollBarsToMatchRates();
-            UpdateGraphs(deltaTime);
+            RefreshRateControls();
+            UpdateReactorGraphs(deltaTime);
 #endif
             UpdateNetworkEvents(deltaTime);
         }
@@ -538,7 +554,7 @@ namespace Barotrauma.Items.Components
                     }
                 }
 #if CLIENT
-                SetScrollBarsToMatchRates();
+                RefreshRateControls();
 #endif
                 if (autoTemp != prevAutoTemp ||
                     prevPowerOn != _powerOn ||
@@ -571,6 +587,36 @@ namespace Barotrauma.Items.Components
         }
 
 #if CLIENT
+        private Action refreshControls;
+        private Action<float> updateGraphs;
+
+        private void RefreshRateControls()
+        {
+            if (!GameMode.RouteGuiCallbacks || !ThreadManager.IsClientSimulationThread)
+            {
+                SetScrollBarsToMatchRates();
+                return;
+            }
+            refreshControls ??= SetScrollBarsToMatchRates;
+            // The stock HUD already sets both thumb positions during its main-thread update.
+            if (refreshControls.Method.DeclaringType == typeof(ReactorBase)) { return; }
+            GameMain.RunWorldUI(() => { if (!item.Removed) { refreshControls(); } });
+        }
+
+        private void UpdateReactorGraphs(float deltaTime)
+        {
+            if (GameMode.RouteGuiCallbacks && ThreadManager.IsClientSimulationThread)
+            {
+                updateGraphs ??= UpdateGraphs;
+                if (updateGraphs.Method.Module.Assembly != typeof(ReactorBase).Assembly && GameMode.CallsGui(updateGraphs.Method))
+                {
+                    GameMain.RunWorldUI(() => { if (!item.Removed) { updateGraphs(deltaTime); } });
+                    return;
+                }
+            }
+            UpdateGraphs(deltaTime);
+        }
+
         protected virtual void SetScrollBarsToMatchRates()
         {
             //the GUI of a reactor created on the simulation thread is built later on the main thread

@@ -494,7 +494,7 @@ namespace Barotrauma
                                 contentPackage: Prefab.ContentPackage);
                             continue;
                         }
-                        target.Item = new Item(target.ItemPrefab, position, null);
+                        target.Item = Item.Create(target.ItemPrefab, position, null);
 #if CLIENT
                         target.Item.HighlightColor = GUIStyle.Orange;
                         target.Item.ExternalHighlight = true;

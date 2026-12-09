@@ -151,6 +151,7 @@ namespace Microsoft.Xna.Framework.Graphics
              Matrix? transformMatrix = null
         )
         {
+            GraphicsDevice.CheckSubmissionThread();
             if (_beginCalled)
                 throw new InvalidOperationException("Begin cannot be called again until End has been successfully called.");
 
@@ -183,6 +184,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <remarks>This command should be called after <see cref="Begin"/> and drawing commands.</remarks>
 		public void End ()
 		{
+            GraphicsDevice.CheckSubmissionThread();
             if (!_beginCalled)
                 throw new InvalidOperationException("Begin must be called before calling End.");
 
@@ -252,6 +254,7 @@ namespace Microsoft.Xna.Framework.Graphics
 
         void CheckValid(Texture2D texture)
         {
+            GraphicsDevice.CheckSubmissionThread();
             if (texture == null)
             {
                 throw new ArgumentNullException("texture");
@@ -268,6 +271,7 @@ namespace Microsoft.Xna.Framework.Graphics
 
         void CheckValid(SpriteFont spriteFont, string text)
         {
+            GraphicsDevice.CheckSubmissionThread();
             if (spriteFont == null)
                 throw new ArgumentNullException("spriteFont");
             if (text == null)
@@ -278,6 +282,7 @@ namespace Microsoft.Xna.Framework.Graphics
 
         void CheckValid(SpriteFont spriteFont, StringBuilder text)
         {
+            GraphicsDevice.CheckSubmissionThread();
             if (spriteFont == null)
                 throw new ArgumentNullException("spriteFont");
             if (text == null)
