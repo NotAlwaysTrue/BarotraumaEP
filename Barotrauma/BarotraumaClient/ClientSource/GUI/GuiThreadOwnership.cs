@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 
 namespace Barotrauma;
@@ -13,9 +15,137 @@ internal sealed class SimulationThreadAttribute : Attribute { }
 [AttributeUsage(AttributeTargets.Method)]
 internal sealed class DispatchesPresentationValuesAttribute : Attribute { }
 
+[AttributeUsage(AttributeTargets.Method)]
+internal sealed class GuiReceiverUpdateAttribute : Attribute
+{
+    public GuiReceiverUpdateAttribute(string canLimitToReceiver) { }
+}
+
+// Publish multi-field values in one operation so a worker never reads a torn value.
+internal sealed record GuiPublishedValue<T>(T Value) where T : struct;
+
 internal static class GuiThreadOwnership
 {
     private static readonly ConcurrentDictionary<string, long> lastWarning = new();
+
+    // The client build puts this test before the body of a public GUI operation.
+    // Main-thread calls never allocate a command or look up a method.
+    internal static bool OnSimulationThread => ThreadManager.IsClientSimulationThread;
+    internal static bool RequiresReadHandoff(object receiver) =>
+        OnSimulationThread && pending?.MayAffect(receiver) == true;
+
+    [ThreadStatic] private static CommandBatch pending;
+
+    private sealed class CommandBatch
+    {
+        internal readonly GameMain.WorldStamp World = GameMain.WorldStamp.Capture();
+        private List<Action> commands = new();
+        private HashSet<object> affectedReceivers;
+        private bool mayAffectAnyReceiver;
+        private bool complete;
+
+        internal bool Append(Action command, object affectedReceiver)
+        {
+            lock (this)
+            {
+                if (commands == null) { return false; }
+                commands.Add(command);
+                if (affectedReceiver == null)
+                {
+                    mayAffectAnyReceiver = true;
+                }
+                else if (!mayAffectAnyReceiver)
+                {
+                    (affectedReceivers ??= new(ReferenceEqualityComparer.Instance)).Add(affectedReceiver);
+                }
+                return true;
+            }
+        }
+
+        internal bool MayAffect(object receiver)
+        {
+            lock (this)
+            {
+                return !complete && (mayAffectAnyReceiver || affectedReceivers?.Contains(receiver) == true);
+            }
+        }
+
+        internal void Discard()
+        {
+            lock (this)
+            {
+                commands = null;
+                affectedReceivers = null;
+                complete = true;
+            }
+        }
+
+        internal void Apply()
+        {
+            List<Action> batch;
+            lock (this)
+            {
+                batch = commands;
+                commands = null;
+            }
+            if (batch == null) { return; }
+            try
+            {
+                foreach (Action command in batch)
+                {
+                    if (!World.IsCurrent) { break; }
+                    command();
+                }
+            }
+            finally
+            {
+                Discard();
+            }
+        }
+    }
+
+    internal static void Post(Action command, object affectedReceiver = null)
+    {
+        if (!OnSimulationThread) { command(); return; }
+        if (pending != null && pending.World.IsCurrent && pending.Append(command, affectedReceiver)) { return; }
+        var batch = new CommandBatch();
+        batch.Append(command, affectedReceiver);
+        pending = batch;
+        if (!GameMain.TryPostWorldWork(batch.Apply, batch.Discard, onMainThread: true)) { batch.Discard(); }
+    }
+
+    internal static T Read<T>(Func<T> read)
+    {
+        if (!OnSimulationThread) { return read(); }
+        var simulation = GameplaySimulation.CurrentStep ??
+            throw new InvalidOperationException("Reading live GUI state requires a gameplay world handoff.");
+        var preceding = pending;
+        pending = null;
+        T result = default;
+        ExceptionDispatchInfo failure = null;
+        var world = GameMain.WorldStamp.Capture();
+        simulation.RunExclusive(() =>
+        {
+            try
+            {
+                preceding?.Apply();
+                if (world.IsCurrent) { result = read(); }
+            }
+            catch (Exception error) { failure = ExceptionDispatchInfo.Capture(error); }
+        }, guiQuery: true);
+        failure?.Throw();
+        return result;
+    }
+
+    internal static object Invoke(object receiver, RuntimeMethodHandle body, RuntimeTypeHandle owner,
+        object[] arguments, bool deferred, bool affectsOnlyReceiver)
+    {
+        var method = MethodBase.GetMethodFromHandle(body, owner);
+        object Execute() => method.Invoke(receiver, BindingFlags.DoNotWrapExceptions, null, arguments, null);
+        if (!deferred) { return Read(Execute); }
+        Post(() => Execute(), affectsOnlyReceiver ? receiver : null);
+        return null;
+    }
 
     internal static void Check([CallerMemberName] string operation = "")
     {
