@@ -223,6 +223,11 @@ namespace Barotrauma
 
         public static void DrawPaintedColors(SpriteBatch spriteBatch, bool editing = false, Predicate<MapEntity> predicate = null, float depth = 0.8f)
         {
+            if (!editing && predicate == null && WorldRenderPoses.CurrentMap is { } map)
+            {
+                foreach (var hull in map.Painted) { hull.DrawSectionColors(spriteBatch, depth); }
+                return;
+            }
             var entitiesToRender = RenderEntities(editing);
 
             foreach (MapEntity e in entitiesToRender)

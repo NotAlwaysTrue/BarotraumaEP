@@ -17,10 +17,14 @@ internal sealed class WaterRenderFrame
     private readonly List<float> waveSamples = new();
 
     internal Vector2 WavePosition { get; private set; }
+    internal bool MovingSurfaces { get; private set; }
+    internal long Revision { get; private set; }
 
     internal void Begin(Vector2 wavePosition)
     {
         WavePosition = wavePosition;
+        Revision++;
+        MovingSurfaces = false;
         Grids.Clear();
         Surfaces.Clear();
         InteriorOffsets.Clear();
@@ -31,6 +35,7 @@ internal sealed class WaterRenderFrame
         ReadOnlySpan<float> waves)
     {
         int firstWave = waveSamples.Count;
+        MovingSurfaces |= previousSubPosition != subPosition;
         int end = firstWave + waves.Length;
         waveSamples.EnsureCapacity(end);
         CollectionsMarshal.SetCount(waveSamples, end);

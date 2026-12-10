@@ -506,21 +506,17 @@ namespace Barotrauma.Lights
             }
         }
 
-        internal readonly record struct LosSegment(ConvexHull Hull, Vector2 ViewPosition, Vector3 DrawOffset,
+        internal readonly record struct LosSegment(Vector2 ViewPosition, Vector3 DrawOffset,
             Vector2 Start, Vector2 End, bool ReverseWinding)
         {
             // Projecting an endpoint at the viewpoint would normalize a zero direction.
             internal bool CanProject => ViewPosition != Start && ViewPosition != End && Vector2.DistanceSquared(Start, End) >= 1.0f;
 
-            internal void CalculateVertices()
-            {
-                Hull.CalculateShadowVertices(this);
-                Hull.CalculatePenumbraVertices(this);
-            }
+            internal const int VertexCount = 12;
         }
 
         internal LosSegment CaptureLosSegment(Vector2 localView, Vector2 drawOffset) =>
-            new(this, localView, new Vector3(drawOffset, 0.0f),
+            new(localView, new Vector3(drawOffset, 0.0f),
                 losVertices[0].Pos + losOffsets[0], losVertices[1].Pos + losOffsets[1],
                 IsSegmentFacing(losVertices[0].Pos, losVertices[1].Pos, localView));
 
@@ -530,12 +526,12 @@ namespace Barotrauma.Lights
             CalculateLosPenumbraVertices(lightSourcePos);
         }
 
-        private void CalculateShadowVertices(in LosSegment segment)
+        internal static int WriteShadows(in LosSegment segment, Span<VertexPositionColor> vertices)
         {
             Vector2 lightSourcePos = segment.ViewPosition;
             Vector3 offset = segment.DrawOffset;
-            ShadowVertexCount = 0;
-            if (!segment.CanProject) { return; }
+            int count = 0;
+            if (!segment.CanProject) { return 0; }
             for (int i = 0; i < 2; i++)
             {
                 Vector3 vertexPos0 = new Vector3(i == 0 ? segment.Start : segment.End, 0.0f);
@@ -549,51 +545,56 @@ namespace Barotrauma.Lights
                 L2P1.Normalize();
                 Vector3 extruded1 = new Vector3(lightSourcePos, 0) + L2P1 * 9000;
 
-                ShadowVertices[ShadowVertexCount + 0] = new VertexPositionColor
+                vertices[count + 0] = new VertexPositionColor
                 {
                     Color = Color.Black,
                     Position = vertexPos1 + offset
                 };
 
-                ShadowVertices[ShadowVertexCount + 1] = new VertexPositionColor
+                vertices[count + 1] = new VertexPositionColor
                 {
                     Color = Color.Black,
                     Position = vertexPos0 + offset
                 };
 
-                ShadowVertices[ShadowVertexCount + 2] = new VertexPositionColor
+                vertices[count + 2] = new VertexPositionColor
                 {
                     Color = Color.Black,
                     Position = extruded0 + offset
                 };
 
-                ShadowVertices[ShadowVertexCount + 3] = new VertexPositionColor
+                vertices[count + 3] = new VertexPositionColor
                 {
                     Color = Color.Black,
                     Position = vertexPos1 + offset
                 };
 
-                ShadowVertices[ShadowVertexCount + 4] = new VertexPositionColor
+                vertices[count + 4] = new VertexPositionColor
                 {
                     Color = Color.Black,
                     Position = extruded0 + offset
                 };
 
-                ShadowVertices[ShadowVertexCount + 5] = new VertexPositionColor
+                vertices[count + 5] = new VertexPositionColor
                 {
                     Color = Color.Black,
                     Position = extruded1 + offset
                 };
 
-                ShadowVertexCount += 6;
+                count += 6;
             }
 
             if (segment.ReverseWinding)
             {
-                Array.Reverse(ShadowVertices, 0, ShadowVertexCount);
+                vertices[..count].Reverse();
             }
 
+            return count;
         }
+
+        internal void CalculateShadowVertices(in LosSegment segment) => ShadowVertexCount = WriteShadows(segment, ShadowVertices);
+
+        internal void CalculatePenumbraVertices(in LosSegment segment) => PenumbraVertexCount = WritePenumbras(segment, PenumbraVertices);
 
         private static bool IsSegmentFacing(Vector2 segmentPos1, Vector2 segmentPos2, Vector2 viewPosition)
         {
@@ -608,12 +609,12 @@ namespace Barotrauma.Lights
         private void CalculateLosPenumbraVertices(Vector2 lightSourcePos) =>
             CalculatePenumbraVertices(CaptureLosSegment(lightSourcePos, ParentEntity?.Submarine?.DrawPosition ?? Vector2.Zero));
 
-        private void CalculatePenumbraVertices(in LosSegment segment)
+        internal static int WritePenumbras(in LosSegment segment, Span<VertexPositionTexture> vertices)
         {
             Vector2 lightSourcePos = segment.ViewPosition;
             Vector3 offset = segment.DrawOffset;
-            PenumbraVertexCount = 0;
-            if (!segment.CanProject) { return; }
+            int count = 0;
+            if (!segment.CanProject) { return 0; }
             for (int i = 0; i < 2; i++)
             {
                 Vector2 vertexPos0 = i == 0 ? segment.Start : segment.End;
@@ -621,7 +622,7 @@ namespace Barotrauma.Lights
 
                 Vector3 penumbraStart = new Vector3(vertexPos0, 0.0f);
 
-                PenumbraVertices[PenumbraVertexCount] = new VertexPositionTexture
+                vertices[count] = new VertexPositionTexture
                 {
                     Position = penumbraStart + offset,
                     TextureCoordinate = new Vector2(0.0f, 1.0f)
@@ -629,7 +630,7 @@ namespace Barotrauma.Lights
 
                 for (int j = 0; j < 2; j++)
                 {
-                    PenumbraVertices[PenumbraVertexCount + j + 1] = new VertexPositionTexture();
+                    vertices[count + j + 1] = new VertexPositionTexture();
                     Vector3 vertexDir = penumbraStart - new Vector3(lightSourcePos, 0);
                     vertexDir.Normalize();
 
@@ -637,16 +638,16 @@ namespace Barotrauma.Lights
 
                     vertexDir = penumbraStart - (new Vector3(lightSourcePos, 0) - normal * 20.0f);
                     vertexDir.Normalize();
-                    PenumbraVertices[PenumbraVertexCount + j + 1].Position = new Vector3(lightSourcePos, 0) + vertexDir * 9000 + offset;
+                    vertices[count + j + 1].Position = new Vector3(lightSourcePos, 0) + vertexDir * 9000 + offset;
 
-                    PenumbraVertices[PenumbraVertexCount + j + 1].TextureCoordinate = (j == 0) ? new Vector2(0.05f, 0.0f) : new Vector2(1.0f, 0.0f);
+                    vertices[count + j + 1].TextureCoordinate = (j == 0) ? new Vector2(0.05f, 0.0f) : new Vector2(1.0f, 0.0f);
                 }
 
-                PenumbraVertexCount += 3;
+                count += 3;
                 
                 penumbraStart = new Vector3(vertexPos1, 0.0f);
 
-                PenumbraVertices[PenumbraVertexCount] = new VertexPositionTexture
+                vertices[count] = new VertexPositionTexture
                 {
                     Position = penumbraStart + offset,
                     TextureCoordinate = new Vector2(0.0f, 1.0f)
@@ -654,7 +655,7 @@ namespace Barotrauma.Lights
 
                 for (int j = 0; j < 2; j++)
                 {
-                    PenumbraVertices[PenumbraVertexCount + (1 - j) + 1] = new VertexPositionTexture();
+                    vertices[count + (1 - j) + 1] = new VertexPositionTexture();
                     Vector3 vertexDir = penumbraStart - new Vector3(lightSourcePos, 0);
                     vertexDir.Normalize();
 
@@ -662,13 +663,14 @@ namespace Barotrauma.Lights
 
                     vertexDir = penumbraStart - (new Vector3(lightSourcePos, 0) + normal * 20.0f);
                     vertexDir.Normalize();
-                    PenumbraVertices[PenumbraVertexCount + (1 - j) + 1].Position = new Vector3(lightSourcePos, 0) + vertexDir * 9000 + offset;
+                    vertices[count + (1 - j) + 1].Position = new Vector3(lightSourcePos, 0) + vertexDir * 9000 + offset;
 
-                    PenumbraVertices[PenumbraVertexCount + (1 - j) + 1].TextureCoordinate = (j == 0) ? new Vector2(0.05f, 0.0f) : new Vector2(1.0f, 0.0f);
+                    vertices[count + (1 - j) + 1].TextureCoordinate = (j == 0) ? new Vector2(0.05f, 0.0f) : new Vector2(1.0f, 0.0f);
                 }
 
-                PenumbraVertexCount += 3;                
+                count += 3;
             }
+            return count;
         }
 
         public void DebugDraw(SpriteBatch spriteBatch)

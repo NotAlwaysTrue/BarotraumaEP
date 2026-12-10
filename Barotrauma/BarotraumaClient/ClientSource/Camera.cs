@@ -263,7 +263,19 @@ namespace Barotrauma
         }
 
         internal readonly record struct RenderState(Vector2 PreviousPosition, Vector2 Position,
-            float PreviousZoom, float Zoom, float Rotation, Matrix ViewMatrix, Rectangle WorldView, Point Resolution);
+            float PreviousZoom, float Zoom, float Rotation, Matrix ViewMatrix, Rectangle WorldView, Point Resolution)
+        {
+            // ApplyRenderState translates the same WorldView dimensions between
+            // these two centers. Include both ends and integer rounding at the edges.
+            internal Rectangle InterpolationBounds()
+            {
+                int left = (int)Math.Floor(Math.Min(PreviousPosition.X, Position.X) - WorldView.Width / 2.0) - 1;
+                int top = (int)Math.Ceiling(Math.Max(PreviousPosition.Y, Position.Y) + WorldView.Height / 2.0) + 1;
+                int right = (int)Math.Ceiling(Math.Max(PreviousPosition.X, Position.X) + WorldView.Width / 2.0) + 1;
+                int bottom = (int)Math.Floor(Math.Min(PreviousPosition.Y, Position.Y) - WorldView.Height / 2.0) - 1;
+                return new Rectangle(left, top, right - left, top - bottom);
+            }
+        }
 
         internal RenderState CaptureRenderState() =>
             new(prevPosition, position, prevZoom, zoom, rotation, viewMatrix, WorldView, Resolution);

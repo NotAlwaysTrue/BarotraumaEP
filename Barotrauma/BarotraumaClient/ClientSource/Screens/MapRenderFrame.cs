@@ -18,13 +18,15 @@ internal sealed class MapRenderFrame
     internal ReadOnlySpan<IDrawableComponent> GetComponents(Item.DrawState state) =>
         CollectionsMarshal.AsSpan(itemComponents).Slice(state.ComponentStart, state.ComponentCount);
     private readonly Dictionary<Hull, (int Start, int Count, Vector2 Previous, Vector2 Offset)> paintedHulls = new();
-    private readonly HashSet<MapEntity> backgrounds = new(), outpostBackgrounds = new(), interior = new();
+    private readonly List<MapEntity> backgrounds = new(), outpostBackgrounds = new(), interior = new();
+    private readonly List<Hull> painted = new();
     internal IReadOnlyList<MapEntity> Front => front;
     internal IReadOnlyList<MapEntity> Back => back;
     internal IReadOnlyList<DamageEntry> Damage => damaged;
-    internal bool IsBackground(MapEntity entity, bool outpost) =>
-        (outpost ? outpostBackgrounds : backgrounds).Contains(entity);
-    internal bool IsInterior(MapEntity entity) => interior.Contains(entity);
+    internal IReadOnlyList<MapEntity> Backgrounds => backgrounds;
+    internal IReadOnlyList<MapEntity> OutpostBackgrounds => outpostBackgrounds;
+    internal IReadOnlyList<MapEntity> Interior => interior;
+    internal IReadOnlyList<Hull> Painted => painted;
 
     internal ReadOnlySpan<Hull.PaintSample> GetPaint(Hull hull, float alpha, out Vector2 offset)
     {
@@ -45,6 +47,7 @@ internal sealed class MapRenderFrame
         items.Clear();
         itemComponents.Clear();
         paintedHulls.Clear();
+        painted.Clear();
         foreach (var entity in visible)
         {
             if (entity is Item item) { items[item] = item.CaptureDrawState(itemComponents); }
@@ -54,6 +57,7 @@ internal sealed class MapRenderFrame
                 hull.CapturePaint(paint);
                 if (paint.Count != start)
                 {
+                    painted.Add(hull);
                     paintedHulls.Add(hull, (start, paint.Count - start, hull.Submarine?.PreviousDrawPosition ?? Vector2.Zero,
                         hull.Submarine?.Position ?? Vector2.Zero));
                 }

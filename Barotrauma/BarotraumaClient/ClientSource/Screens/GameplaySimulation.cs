@@ -63,6 +63,7 @@ internal sealed class GameplaySimulation : IDisposable
     }
 
     internal bool NeedsExclusiveAccess => Volatile.Read(ref state) == AwaitingExclusive;
+    internal bool BetweenSimulationSteps => Volatile.Read(ref state) == BetweenSteps;
 
     internal void ProcessExclusiveWork()
     {

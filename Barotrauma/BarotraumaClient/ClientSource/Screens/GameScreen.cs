@@ -28,7 +28,7 @@ namespace Barotrauma
 
         private float fadeToBlackState;
         private readonly Camera renderCamera = new(presentationOnly: true);
-        private (PresentationFrame Frame, float Alpha)? mapDrawState;
+        private (PresentationFrame Frame, float Alpha, bool LosPrepared)? mapDrawState;
 
         private sealed class PresentationFrame
         {
@@ -122,6 +122,7 @@ namespace Barotrauma
 
         private void ResetPresentation()
         {
+            WaterRenderer.Instance?.InvalidateGeometry();
             Volatile.Write(ref presentationFrames, NewPresentation());
             completedImageWorld = null;
             RetireResource(completedImage);
@@ -179,7 +180,7 @@ namespace Barotrauma
             frame.Poses.CaptureBackgroundCreatures(Level.Loaded?.BackgroundCreatureManager);
             frame.Poses.CaptureScenery(Level.Loaded, view, cam.Zoom);
             GameMain.ParticleManager.CaptureRenderFrame(frame.Poses.Particles);
-            Hull.CaptureWaterFrame(frame.Water, WaterRenderer.Instance.WavePos);
+            Hull.CaptureWaterFrame(frame.Water, WaterRenderer.Instance.WavePos, frame.Camera.InterpolationBounds());
             frames.Publish();
             GameMain.PerformanceCounter?.AddElapsedTicks("Simulation:CapturePresentation", Stopwatch.GetTimestamp() - start);
         }
@@ -452,28 +453,51 @@ namespace Barotrauma
         private void PresentWorld(double deltaTime, GraphicsDevice graphics, SpriteBatch spriteBatch)
         {
             var world = GameMain.WorldStamp.Capture();
-            GameMain.TryCaptureWorldImage(() =>
+            var generation = presentationFrames;
+            // During a running step we can display the completed image immediately.
+            // TryCaptureWorldImage still arbitrates ownership if a new step starts during preparation.
+            var frame = GameMain.CanPrepareWorldImage ? ReadPresentation() : null;
+            if (frame != null)
             {
-                var generation = presentationFrames;
-                var frame = ReadPresentation();
-                if (frame == null || presentationFrames.HasUnreadPublication) { return; }
-                completedImage ??= new RenderTarget2D(graphics, GameMain.GraphicsWidth, GameMain.GraphicsHeight,
-                    false, graphics.PresentationParameters.BackBufferFormat, graphics.PresentationParameters.DepthStencilFormat,
-                    graphics.PresentationParameters.MultiSampleCount, RenderTargetUsage.PreserveContents);
-                completedImageWorld = null;
-                using (graphics.CapturePresentationTarget(completedImage))
+                long start = Stopwatch.GetTimestamp();
+                Camera camera = PrepareRenderCamera(frame, presentationAlpha);
+                GameMain.LightManager.DrawCapturedObstruction(graphics, spriteBatch, camera, frame.Effects.Cursor,
+                    frame.Poses.CapturedLos, frame.Effects.ObstructVision);
+                GameMain.PerformanceCounter.AddElapsedTicks("Draw:Map:LOS", Stopwatch.GetTimestamp() - start);
+                WaterRenderer.Instance.PrepareGeometry(frame.Water, camera, presentationAlpha);
+            }
+            GraphicsDevice.PresentationTargetScope? targetScope = null;
+            long hudStart = 0;
+            try
+            {
+                if (frame != null)
                 {
-                    Draw(deltaTime, graphics, spriteBatch);
+                    GameMain.TryCaptureWorldImage(() =>
+                    {
+                        if (generation != presentationFrames || generation.HasUnreadPublication) { return; }
+                        long start = Stopwatch.GetTimestamp();
+                        completedImage ??= new RenderTarget2D(graphics, GameMain.GraphicsWidth, GameMain.GraphicsHeight,
+                            false, graphics.PresentationParameters.BackBufferFormat, graphics.PresentationParameters.DepthStencilFormat,
+                            graphics.PresentationParameters.MultiSampleCount, RenderTargetUsage.PreserveContents);
+                        completedImageWorld = null;
+                        targetScope = graphics.CapturePresentationTarget(completedImage);
+                        hudStart = QueueWorldDraw(deltaTime, graphics, spriteBatch, frame, losPrepared: true);
+                        GameMain.PerformanceCounter.AddElapsedTicks("Draw:WorldImageExclusive", Stopwatch.GetTimestamp() - start);
+                    });
                 }
-                if (world.IsCurrent && Screen.Selected == this && generation == presentationFrames)
-                {
-                    completedImageWorld = world;
-                    long now = Stopwatch.GetTimestamp();
-                    if (lastImageTime != 0) { GameMain.PerformanceCounter.AddElapsedTicks("Draw:WorldImageInterval", now - lastImageTime); }
-                    lastImageTime = now;
-                    CompletedWorldImages++;
-                }
-            });
+                // The deferred batch already holds vertices and texture handles. Its
+                // upload and the target resolve need the graphics device alone.
+                if (targetScope.HasValue) { SubmitWorldHud(spriteBatch, hudStart); }
+            }
+            finally { targetScope?.Dispose(); }
+            if (targetScope.HasValue && world.IsCurrent && Screen.Selected == this && generation == presentationFrames)
+            {
+                completedImageWorld = world;
+                long now = Stopwatch.GetTimestamp();
+                if (lastImageTime != 0) { GameMain.PerformanceCounter.AddElapsedTicks("Draw:WorldImageInterval", now - lastImageTime); }
+                lastImageTime = now;
+                CompletedWorldImages++;
+            }
             DrawCompletedImage(graphics, spriteBatch);
         }
 
@@ -512,7 +536,12 @@ namespace Barotrauma
                 PresentWorld(deltaTime, graphics, spriteBatch);
                 return;
             }
-            var presentation = ReadPresentation();
+            long hudStart = QueueWorldDraw(deltaTime, graphics, spriteBatch, ReadPresentation());
+            SubmitWorldHud(spriteBatch, hudStart);
+        }
+
+        private long QueueWorldDraw(double deltaTime, GraphicsDevice graphics, SpriteBatch spriteBatch, PresentationFrame presentation, bool losPrepared = false)
+        {
             float alpha = presentationAlpha;
             Camera cam = PrepareRenderCamera(presentation, alpha);
             using var drawPoses = new WorldRenderPoses.DrawScope(presentation?.Poses, alpha, cam);
@@ -528,7 +557,7 @@ namespace Barotrauma
             sw.Start();
 
             var previousMapState = mapDrawState;
-            mapDrawState = (presentation, alpha);
+            mapDrawState = (presentation, alpha, losPrepared);
             try
             {
                 DrawMap(graphics, spriteBatch, deltaTime);
@@ -540,7 +569,7 @@ namespace Barotrauma
 
             sw.Stop();
             GameMain.PerformanceCounter.AddElapsedTicks("Draw:Map", sw.ElapsedTicks);
-            sw.Restart();
+            long hudStart = Stopwatch.GetTimestamp();
 
             spriteBatch.Begin(SpriteSortMode.Deferred, null, GUI.SamplerState, null, GameMain.ScissorTestEnable);
             Character controlled = WorldRenderPoses.RenderControlledCharacter;
@@ -562,12 +591,13 @@ namespace Barotrauma
             }
 
             GUI.Draw(cam, spriteBatch);
+            return hudStart;
+        }
 
+        private static void SubmitWorldHud(SpriteBatch spriteBatch, long hudStart)
+        {
             spriteBatch.End();
-
-            sw.Stop();
-            GameMain.PerformanceCounter.AddElapsedTicks("Draw:HUD", sw.ElapsedTicks);
-            sw.Restart();
+            GameMain.PerformanceCounter.AddElapsedTicks("Draw:HUD", Stopwatch.GetTimestamp() - hudStart);
         }
 
         // Retained for diagnostics clients compiled against the previous renderer.
@@ -653,18 +683,24 @@ namespace Barotrauma
             sw.Start();
 
             GameMain.LightManager.ObstructVisionAmount = effects.ObstructVision;
-            GameMain.LightManager.UpdateObstructVision(graphics, spriteBatch, cam, effects.Cursor);
-
-            sw.Stop();
-            GameMain.PerformanceCounter.AddElapsedTicks("Draw:Map:LOS", sw.ElapsedTicks);
+            if (state?.LosPrepared != true)
+            {
+                GameMain.LightManager.UpdateObstructVision(graphics, spriteBatch, cam, effects.Cursor);
+                GameMain.PerformanceCounter.AddElapsedTicks("Draw:Map:LOS", sw.ElapsedTicks);
+            }
             sw.Restart();
 
 
             static bool IsBackground(MapEntity e, bool outpost) =>
-                WorldRenderPoses.CurrentMap is { } map ? map.IsBackground(e, outpost) :
                 e is Structure s && (e.SpriteDepth >= 0.9f || s.Prefab.BackgroundSprite != null) &&
                 (e.Submarine is { Info.OutpostGenerationParams.DrawBehindSubs: true }) == outpost;
 
+            void DrawBackLayer(IReadOnlyList<MapEntity> layer, Predicate<MapEntity> filter)
+            {
+                if (layer == null) { Submarine.DrawBack(spriteBatch, false, filter); return; }
+                for (int i = 0; i < layer.Count; i++) { layer[i].Draw(spriteBatch, false, true); }
+            }
+            var map = presentation?.Poses.Map;
             //------------------------------------------------------------------------
             graphics.SetRenderTarget(renderTarget);
             graphics.Clear(Color.Transparent);
@@ -672,7 +708,7 @@ namespace Barotrauma
             //(= the background texture that's revealed when a wall is destroyed) into the background render target
             //These will be visible through the LOS effect.
             spriteBatch.Begin(SpriteSortMode.BackToFront, BlendState.NonPremultiplied, depthStencilState: DepthStencilState.None, transformMatrix: cam.Transform);
-            Submarine.DrawBack(spriteBatch, false, static e => IsBackground(e, false));
+            DrawBackLayer(map?.Backgrounds, static e => IsBackground(e, false));
             spriteBatch.End();
 
             sw.Stop();
@@ -734,7 +770,7 @@ namespace Barotrauma
             }
 
             spriteBatch.Begin(SpriteSortMode.BackToFront, BlendState.NonPremultiplied, depthStencilState: DepthStencilState.None, transformMatrix: cam.Transform);
-            Submarine.DrawBack(spriteBatch, false, static e => IsBackground(e, true));
+            DrawBackLayer(map?.OutpostBackgrounds, static e => IsBackground(e, true));
             spriteBatch.End();
 
             //draw alpha blended particles that are in water and behind subs
@@ -770,7 +806,7 @@ namespace Barotrauma
 
             //Draw the rest of the structures, characters and front structures
             spriteBatch.Begin(SpriteSortMode.BackToFront, BlendState.NonPremultiplied, depthStencilState: DepthStencilState.None, transformMatrix: cam.Transform);
-            Submarine.DrawBack(spriteBatch, false, static e => WorldRenderPoses.CurrentMap?.IsInterior(e) ?? (e is not Structure || e.SpriteDepth < 0.9f));
+            DrawBackLayer(map?.Interior, static e => e is not Structure || e.SpriteDepth < 0.9f);
             Submarine.DrawPaintedColors(spriteBatch, false, depth: 0.8f);
             DrawCharacters(deformed: false, firstPass: true);
             spriteBatch.End();

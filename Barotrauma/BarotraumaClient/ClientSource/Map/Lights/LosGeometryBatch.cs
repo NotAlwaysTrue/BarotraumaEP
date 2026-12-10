@@ -11,6 +11,8 @@ internal sealed class LosGeometryBatch
 {
     private const int SegmentsPerJob = 32;
     private readonly List<ConvexHull.LosSegment> segments = new();
+    private readonly List<ConvexHull> liveHulls = new();
+    private bool needsProjection;
     private VertexPositionColor[] shadows = Array.Empty<VertexPositionColor>();
     private VertexPositionTexture[] penumbras = Array.Empty<VertexPositionTexture>();
 
@@ -24,6 +26,38 @@ internal sealed class LosGeometryBatch
 
     internal void Build(List<ConvexHull> hulls, Rectangle view, Vector2 viewpoint) =>
         BuildGeometry(hulls, view, viewpoint, allowPatchedMethods: true);
+
+    internal void Capture(List<ConvexHull> hulls, Rectangle view, Vector2 viewpoint)
+    {
+        segments.Clear();
+        foreach (var hull in hulls)
+        {
+            if (!hull.Intersects(view)) { continue; }
+            Vector2 offset = hull.ParentEntity?.Submarine?.DrawPosition ?? Vector2.Zero;
+            var segment = hull.CaptureLosSegment(viewpoint - offset, offset);
+            if (segment.CanProject) { segments.Add(segment); }
+        }
+        needsProjection = true;
+    }
+
+    // The consumer owns this slot until its next frame. Project each published
+    // segment straight into its two ranges, without touching live hull buffers.
+    internal void PrepareCaptured()
+    {
+        if (!needsProjection) { return; }
+        int count = checked(segments.Count * ConvexHull.LosSegment.VertexCount);
+        if (count > shadows.Length) { Array.Resize(ref shadows, Math.Max(count, shadows.Length * 2)); }
+        if (count > penumbras.Length) { Array.Resize(ref penumbras, Math.Max(count, penumbras.Length * 2)); }
+        int offset = 0;
+        foreach (var segment in segments)
+        {
+            ConvexHull.WriteShadows(segment, shadows.AsSpan(offset, ConvexHull.LosSegment.VertexCount));
+            ConvexHull.WritePenumbras(segment, penumbras.AsSpan(offset, ConvexHull.LosSegment.VertexCount));
+            offset += ConvexHull.LosSegment.VertexCount;
+        }
+        ShadowCount = PenumbraCount = count;
+        needsProjection = false;
+    }
 
     internal void BuildGeometry(List<ConvexHull> hulls, Rectangle view, Vector2 viewpoint, bool allowPatchedMethods)
     {
@@ -46,6 +80,7 @@ internal sealed class LosGeometryBatch
                 else
                 {
                     segments.Add(hull.CaptureLosSegment(localView, offset));
+                    liveHulls.Add(hull);
                 }
             }
 
@@ -56,23 +91,32 @@ internal sealed class LosGeometryBatch
             }
             else
             {
-                foreach (var segment in segments) { segment.CalculateVertices(); }
+                CalculateRange(0, segments.Count);
             }
 
             // RunParallel joins before returning. Each occluder owns its output arrays.
-            foreach (var segment in segments) { Append(segment.Hull); }
+            foreach (var hull in liveHulls) { Append(hull); }
         }
         finally
         {
             segments.Clear();
+            liveHulls.Clear();
         }
     }
 
     private void CalculateJob(int index)
     {
         int start = index * SegmentsPerJob;
-        int end = Math.Min(start + SegmentsPerJob, segments.Count);
-        for (int i = start; i < end; i++) { segments[i].CalculateVertices(); }
+        CalculateRange(start, Math.Min(start + SegmentsPerJob, segments.Count));
+    }
+
+    private void CalculateRange(int start, int end)
+    {
+        for (int i = start; i < end; i++)
+        {
+            liveHulls[i].CalculateShadowVertices(segments[i]);
+            liveHulls[i].CalculatePenumbraVertices(segments[i]);
+        }
     }
 
     private void Append(ConvexHull hull)
