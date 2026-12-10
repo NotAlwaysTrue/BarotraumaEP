@@ -114,7 +114,7 @@ internal static class GuiThreadOwnership
         var batch = new CommandBatch();
         batch.Append(command, affectedReceiver);
         pending = batch;
-        if (!GameMain.TryPostWorldWork(batch.Apply, batch.Discard, onMainThread: true)) { batch.Discard(); }
+        if (!GameMain.TryPostGuiWorldWork(batch.Apply, batch.Discard)) { batch.Discard(); }
     }
 
     internal static T Read<T>(Func<T> read)
