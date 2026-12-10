@@ -345,7 +345,8 @@ namespace Barotrauma
 
         public virtual Rectangle Rect
         {
-            get { return RectTransform.Rect; }
+            [DispatchesPresentationValues]
+            get { return rectTransform.Rect; }
         }
 
         public bool ClampMouseRectToParent { get; set; } = false;

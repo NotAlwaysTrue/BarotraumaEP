@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Microsoft.Xna.Framework;
 using Barotrauma.Extensions;
 using System.Xml.Linq;
@@ -182,7 +183,7 @@ namespace Barotrauma
                 GuiThreadOwnership.Check();
                 if (relativeOffset.NearlyEquals(value)) { return; }
                 relativeOffset = value;
-                recalculateRect = true;
+                InvalidateRect();
                 RecalculateChildren(false, false);
             }
         }
@@ -199,7 +200,7 @@ namespace Barotrauma
                 GuiThreadOwnership.Check();
                 if (absoluteOffset == value) { return; }
                 absoluteOffset = value;
-                recalculateRect = true;
+                InvalidateRect();
                 RecalculateChildren(false, false);
             }
         }
@@ -214,7 +215,7 @@ namespace Barotrauma
                 GuiThreadOwnership.Check();
                 if (screenSpaceOffset == value) { return; }
                 screenSpaceOffset = value;
-                recalculateRect = true;
+                InvalidateRect();
                 RecalculateChildren(false, false);
             }
         }
@@ -251,19 +252,26 @@ namespace Barotrauma
             }
         }
 
-        private bool recalculateRect = true;
-        private Rectangle _rect;
+        private GuiPublishedValue<Rectangle> publishedRect;
+
+        private void InvalidateRect() => Volatile.Write(ref publishedRect, null);
+
         public Rectangle Rect
         {
+            [DispatchesPresentationValues]
             get
             {
-                if (recalculateRect)
-                {
-                    _rect = new Rectangle(TopLeft, ScaledSize);
-                    recalculateRect = false;
-                }
-                return _rect;
+                if (GuiThreadOwnership.RequiresReadHandoff(this)) { return GuiThreadOwnership.Read(GetLiveRect); }
+                return Volatile.Read(ref publishedRect)?.Value ?? GuiThreadOwnership.Read(GetLiveRect);
             }
+        }
+
+        private Rectangle GetLiveRect()
+        {
+            if (publishedRect is { } current) { return current.Value; }
+            var rect = new Rectangle(TopLeft, ScaledSize);
+            Volatile.Write(ref publishedRect, new(rect));
+            return rect;
         }
         public Rectangle ParentRect => Parent != null ? Parent.Rect : UIRect;
         protected Rectangle NonScaledRect => new Rectangle(NonScaledTopLeft, NonScaledSize);
@@ -455,26 +463,26 @@ namespace Barotrauma
             var scale = LocalScale * globalScale;
             var parents = GetParents();
             Scale = parents.Any() ? parents.Select(rt => rt.LocalScale).Aggregate((parent, child) => parent * child) * scale : scale;
-            recalculateRect = true;
+            InvalidateRect();
             ScaleChanged?.Invoke();
         }
 
         protected void RecalculatePivotOffset()
         {
             PivotOffset = CalculatePivotOffset(Pivot, ScaledSize);
-            recalculateRect = true;
+            InvalidateRect();
         }
 
         protected void RecalculateAnchorPoint()
         {
             AnchorPoint = CalculateAnchorPoint(Anchor, ParentRect);
-            recalculateRect = true;
+            InvalidateRect();
         }
 
         protected void RecalculateRelativeSize()
         {
             relativeSize = new Vector2(NonScaledSize.X, NonScaledSize.Y) / new Vector2(NonScaledParentUIRect.Width, NonScaledParentUIRect.Height);
-            recalculateRect = true;
+            InvalidateRect();
             SizeChanged?.Invoke();
         }
 
@@ -512,7 +520,7 @@ namespace Barotrauma
             }
             size = size.Multiply(RelativeSize);
             nonScaledSize = size.Clamp(MinSize, MaxSize);
-            recalculateRect = true;
+            InvalidateRect();
             SizeChanged?.Invoke();
         }
 
@@ -600,7 +608,7 @@ namespace Barotrauma
             Anchor = anchor;
             Pivot = pivot ?? MatchPivotToAnchor(anchor);
             ScreenSpaceOffset = Point.Zero;
-            recalculateRect = true;
+            InvalidateRect();
             RecalculateChildren(false, false);
         }
 
