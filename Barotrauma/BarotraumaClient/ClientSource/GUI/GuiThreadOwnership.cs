@@ -11,6 +11,9 @@ namespace Barotrauma;
 internal sealed class SimulationThreadAttribute : Attribute { }
 
 [AttributeUsage(AttributeTargets.Method)]
+internal sealed class SnapshotDrawAttribute : Attribute { }
+
+[AttributeUsage(AttributeTargets.Method)]
 internal sealed class DispatchesPresentationValuesAttribute : Attribute { }
 
 internal static class GuiThreadOwnership

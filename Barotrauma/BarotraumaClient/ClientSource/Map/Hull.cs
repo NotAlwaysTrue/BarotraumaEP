@@ -456,8 +456,41 @@ namespace Barotrauma
             }
         }
 
+        internal readonly record struct PaintSample(Vector2 Position, Vector2 Size, Color Color, Sprite Grime);
+
+        internal void CapturePaint(List<PaintSample> samples)
+        {
+            if (BackgroundSections is not { Count: > 0 }) { return; }
+            var size = BackgroundSections[0].Rect.Size;
+            foreach (var section in BackgroundSections)
+            {
+                if (section.ColorStrength < 0.01f || section.Color.A < 1) { continue; }
+                var position = (rect.Location + section.Rect.Location).ToVector2().FlipY();
+                if (section.GrimeSprite != null)
+                {
+                    position += new Vector2(size.X / 2, size.Y / 2) + (section.Noise - new Vector2(0.5f)) * 15.0f;
+                }
+                samples.Add(new(position, size.ToVector2(), section.GetStrengthAdjustedColor(), section.GrimeSprite));
+            }
+        }
+
         public void DrawSectionColors(SpriteBatch spriteBatch, float depth = 0.8f)
         {
+            if (WorldRenderPoses.CurrentMap is { } map)
+            {
+                var samples = map.GetPaint(this, WorldRenderPoses.InterpolationAlpha, out Vector2 offset);
+                foreach (var sample in samples)
+                {
+                    Vector2 position = sample.Position + offset.FlipY();
+                    if (sample.Grime is { } grime) { grime.Draw(spriteBatch, position, sample.Color, scale: 1.25f, depth: depth); }
+                    else
+                    {
+                        GUI.DrawRectangle(spriteBatch, position, sample.Size, sample.Color, isFilled: true, depth: depth,
+                            thickness: (int)Math.Max(1.5f / Screen.Selected.Cam.Zoom, 1.0f));
+                    }
+                }
+                return;
+            }
             if (BackgroundSections == null || BackgroundSections.Count == 0) { return; }
             Vector2 drawOffset = Submarine == null ? Vector2.Zero : Submarine.DrawPosition;
             Point sectionSize = BackgroundSections[0].Rect.Size;

@@ -123,17 +123,18 @@ namespace Barotrauma
 
         public void DrawBack(GraphicsDevice graphics, SpriteBatch spriteBatch, Camera cam)
         {
-            float brightness = MathHelper.Clamp(1.1f + (cam.Position.Y - Size.Y) / 100000.0f, 0.1f, 1.0f);
-            var lightColorHLS = GenerationParams.AmbientLightColor.RgbToHLS();
+            var scenery = WorldRenderPoses.Scenery;
+            float brightness = MathHelper.Clamp(1.1f + (cam.Position.Y - (scenery?.LevelHeight ?? Size.Y)) / 100000.0f, 0.1f, 1.0f);
+            var lightColorHLS = (scenery?.Ambient ?? GenerationParams.AmbientLightColor).RgbToHLS();
             lightColorHLS.Y *= brightness;
 
             GameMain.LightManager.AmbientLight = ToolBox.HLSToRGB(lightColorHLS);
 
-            graphics.Clear(BackgroundColor);
+            graphics.Clear(scenery?.BackgroundColor ?? BackgroundColor);
 
             if (renderer != null)
             {
-                GameMain.LightManager.AmbientLight = GameMain.LightManager.AmbientLight.Add(renderer.FlashColor);
+                GameMain.LightManager.AmbientLight = GameMain.LightManager.AmbientLight.Add(scenery?.Flash ?? renderer.FlashColor);
                 renderer?.DrawBackground(spriteBatch, cam, LevelObjectManager, backgroundCreatureManager);
             }
         }

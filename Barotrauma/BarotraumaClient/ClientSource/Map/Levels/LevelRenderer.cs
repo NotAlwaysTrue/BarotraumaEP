@@ -73,7 +73,7 @@ namespace Barotrauma
 
             static VertexBuffer Append<T>(VertexBuffer buffer, ref T[] currentVertices, T[] newVertices, VertexDeclaration vertexDeclaration) where T : struct, IVertexType
             {
-                buffer?.Dispose(); 
+                GameScreen.RetireResource(buffer);
                 int originalVertexCount = currentVertices.Length;
                 int newBufferSize = originalVertexCount + newVertices.Length;
                 buffer = new VertexBuffer(GameMain.Instance.GraphicsDevice, vertexDeclaration, newBufferSize, BufferUsage.WriteOnly);               
@@ -86,9 +86,11 @@ namespace Barotrauma
 
         public void Dispose()
         {
+            if (IsDisposed) { return; }
             IsDisposed = true;
-            WallEdgeBuffer?.Dispose();
-            WallBuffer?.Dispose();
+            GameScreen.RetireResource(WallEdgeBuffer);
+            GameScreen.RetireResource(WallBuffer);
+            GameScreen.RetireResource(WallInnerBuffer);
         }
     }
 
@@ -97,6 +99,7 @@ namespace Barotrauma
         private static BasicEffect wallEdgeEffect, wallCenterEffect, wallInnerEffect;
 
         private Vector2 waterParticleOffset;
+        internal Vector2 WaterOffset => waterParticleOffset;
         private Vector2 waterParticleVelocity;
 
         private float flashCooldown;
@@ -278,7 +281,7 @@ namespace Barotrauma
 
             backgroundSpriteManager?.DrawObjectsBack(spriteBatch, backgroundCreatureManager, cam);
 
-            level.GenerationParams.DrawWaterParticles(spriteBatch, cam, waterParticleOffset);
+            level.GenerationParams.DrawWaterParticles(spriteBatch, cam, WorldRenderPoses.Scenery?.WaterOffset ?? waterParticleOffset);
 
             GameMain.ParticleManager?.Draw(spriteBatch, inWater: true, inSub: false, ParticleBlendState.AlphaBlend, background: true);
 
@@ -409,6 +412,29 @@ namespace Barotrauma
         }
 
 
+        internal readonly record struct WallSample(Matrix Transform, float Alpha, bool Destructible, float DamageRatio,
+            VertexBuffer WallBuffer, VertexBuffer WallEdgeBuffer);
+        private readonly List<WallSample> liveWallSamples = new();
+
+        internal static void CaptureVisibleWalls(Level level, Rectangle view, List<WallSample> samples)
+        {
+            samples.Clear();
+            if (level == null) { return; }
+            Add(level.ExtraWalls);
+            Add(level.UnsyncedExtraWalls);
+            void Add(List<LevelWall> walls)
+            {
+                foreach (var wall in walls)
+                {
+                    if (wall is DestructibleLevelWall { Destroyed: true } || wall.VertexBuffer is not { IsDisposed: false } ||
+                        !wall.IsVisible(view)) { continue; }
+                    float damage = wall is DestructibleLevelWall { Damage: > 0 } d ? d.Damage / d.MaxHealth : 0;
+                    samples.Add(new(wall.GetTransform(), wall.Alpha, wall is DestructibleLevelWall, damage,
+                        wall.WallBuffer, wall.WallEdgeBuffer));
+                }
+            }
+        }
+
         public void RenderWalls(GraphicsDevice graphicsDevice, Camera cam)
         {
             if (!vertexBuffers.Any()) { return; }
@@ -421,37 +447,36 @@ namespace Barotrauma
             graphicsDevice.SamplerStates[0] = SamplerState.LinearWrap;
             graphicsDevice.RasterizerState = cullNone;
 
-            //render destructible walls
-            for (int i = 0; i < 2; i++)
+            var walls = WorldRenderPoses.Scenery?.Walls;
+            if (walls == null)
             {
-                var wallList = i == 0 ? level.ExtraWalls : level.UnsyncedExtraWalls;
-                foreach (LevelWall wall in wallList)
+                CaptureVisibleWalls(level, cam.WorldView, liveWallSamples);
+                walls = liveWallSamples;
+            }
+            foreach (var wall in walls)
+            {
+                if (!wall.Destructible) { continue; }
+                wallCenterEffect.Texture = level.GenerationParams.DestructibleWallSprite?.Texture ?? level.GenerationParams.WallSprite.Texture;
+                wallCenterEffect.World = wall.Transform * transformMatrix;
+                wallCenterEffect.Alpha = wall.Alpha;
+                wallCenterEffect.CurrentTechnique.Passes[0].Apply();
+                graphicsDevice.SetVertexBuffer(wall.WallBuffer);
+                graphicsDevice.DrawPrimitives(PrimitiveType.TriangleList, 0, (int)Math.Floor(wall.WallBuffer.VertexCount / 3.0f));
+
+                if (wall.DamageRatio > 0.0f)
                 {
-                    if (wall is not DestructibleLevelWall destructibleWall || destructibleWall.Destroyed) { continue; }
-                    if (!wall.IsVisible(cam.WorldView)) { continue; }
-
-                    wallCenterEffect.Texture = level.GenerationParams.DestructibleWallSprite?.Texture ?? level.GenerationParams.WallSprite.Texture;
-                    wallCenterEffect.World = wall.GetTransform() * transformMatrix;
-                    wallCenterEffect.Alpha = wall.Alpha;
+                    wallCenterEffect.Texture = level.GenerationParams.WallSpriteDestroyed.Texture;
+                    wallCenterEffect.Alpha = MathHelper.Lerp(0.2f, 1.0f, wall.DamageRatio) * wall.Alpha;
                     wallCenterEffect.CurrentTechnique.Passes[0].Apply();
-                    graphicsDevice.SetVertexBuffer(wall.WallBuffer);
-                    graphicsDevice.DrawPrimitives(PrimitiveType.TriangleList, 0, (int)Math.Floor(wall.WallBuffer.VertexCount / 3.0f));
-
-                    if (destructibleWall.Damage > 0.0f)
-                    {
-                        wallCenterEffect.Texture = level.GenerationParams.WallSpriteDestroyed.Texture;
-                        wallCenterEffect.Alpha = MathHelper.Lerp(0.2f, 1.0f, destructibleWall.Damage / destructibleWall.MaxHealth) * wall.Alpha;
-                        wallCenterEffect.CurrentTechnique.Passes[0].Apply();
-                        graphicsDevice.DrawPrimitives(PrimitiveType.TriangleList, 0, (int)Math.Floor(wall.WallEdgeBuffer.VertexCount / 3.0f));
-                    }
-
-                    wallEdgeEffect.Texture = level.GenerationParams.DestructibleWallEdgeSprite?.Texture ?? level.GenerationParams.WallEdgeSprite.Texture;
-                    wallEdgeEffect.World = wall.GetTransform() * transformMatrix;
-                    wallEdgeEffect.Alpha = wall.Alpha;
-                    wallEdgeEffect.CurrentTechnique.Passes[0].Apply();
-                    graphicsDevice.SetVertexBuffer(wall.WallEdgeBuffer);
                     graphicsDevice.DrawPrimitives(PrimitiveType.TriangleList, 0, (int)Math.Floor(wall.WallEdgeBuffer.VertexCount / 3.0f));
                 }
+
+                wallEdgeEffect.Texture = level.GenerationParams.DestructibleWallEdgeSprite?.Texture ?? level.GenerationParams.WallEdgeSprite.Texture;
+                wallEdgeEffect.World = wall.Transform * transformMatrix;
+                wallEdgeEffect.Alpha = wall.Alpha;
+                wallEdgeEffect.CurrentTechnique.Passes[0].Apply();
+                graphicsDevice.SetVertexBuffer(wall.WallEdgeBuffer);
+                graphicsDevice.DrawPrimitives(PrimitiveType.TriangleList, 0, (int)Math.Floor(wall.WallEdgeBuffer.VertexCount / 3.0f));
             }
 
             wallEdgeEffect.Alpha = wallInnerEffect.Alpha = wallCenterEffect.Alpha = 1.0f;
@@ -478,27 +503,20 @@ namespace Barotrauma
             wallCenterEffect.Texture = level.GenerationParams.WallSprite.Texture;
             wallEdgeEffect.Texture = level.GenerationParams.WallEdgeSprite.Texture;
 
-            //render non-destructible extra walls
-            for (int i = 0; i < 2; i++)
+            foreach (var wall in walls)
             {
-                var wallList = i == 0 ? level.ExtraWalls : level.UnsyncedExtraWalls;
-                foreach (LevelWall wall in wallList)
-                {
-                    if (wall is DestructibleLevelWall) { continue; }
-                    if (!wall.IsVisible(cam.WorldView)) { continue; }
-                    //TODO: use LevelWallVertexBuffers for extra walls as well
-                    wallCenterEffect.World = wall.GetTransform() * transformMatrix;
-                    wallCenterEffect.Alpha = wall.Alpha;
-                    wallCenterEffect.CurrentTechnique.Passes[0].Apply();
-                    graphicsDevice.SetVertexBuffer(wall.WallBuffer);
-                    graphicsDevice.DrawPrimitives(PrimitiveType.TriangleList, 0, (int)Math.Floor(wall.WallBuffer.VertexCount / 3.0f));
+                if (wall.Destructible) { continue; }
+                wallCenterEffect.World = wall.Transform * transformMatrix;
+                wallCenterEffect.Alpha = wall.Alpha;
+                wallCenterEffect.CurrentTechnique.Passes[0].Apply();
+                graphicsDevice.SetVertexBuffer(wall.WallBuffer);
+                graphicsDevice.DrawPrimitives(PrimitiveType.TriangleList, 0, (int)Math.Floor(wall.WallBuffer.VertexCount / 3.0f));
 
-                    wallEdgeEffect.World = wall.GetTransform() * transformMatrix;
-                    wallEdgeEffect.Alpha = wall.Alpha;
-                    wallEdgeEffect.CurrentTechnique.Passes[0].Apply();
-                    graphicsDevice.SetVertexBuffer(wall.WallEdgeBuffer);
-                    graphicsDevice.DrawPrimitives(PrimitiveType.TriangleList, 0, (int)Math.Floor(wall.WallEdgeBuffer.VertexCount / 3.0f));
-                }
+                wallEdgeEffect.World = wall.Transform * transformMatrix;
+                wallEdgeEffect.Alpha = wall.Alpha;
+                wallEdgeEffect.CurrentTechnique.Passes[0].Apply();
+                graphicsDevice.SetVertexBuffer(wall.WallEdgeBuffer);
+                graphicsDevice.DrawPrimitives(PrimitiveType.TriangleList, 0, (int)Math.Floor(wall.WallEdgeBuffer.VertexCount / 3.0f));
             }
 
             graphicsDevice.RasterizerState = defaultRasterizerState;

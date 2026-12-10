@@ -686,8 +686,7 @@ namespace Barotrauma.Networking
             try
             {
                 message.ReadByte(); // packet header
-                message.ReadSingle(); // sending time
-                message.ReadSingle(); // round time remaining
+                ReadIngameUpdateTimes(message);
                 bool needsWorld = false;
                 SegmentTableReader<ServerNetSegment>.Read(message, (segment, payload) =>
                 {
@@ -2490,6 +2489,9 @@ namespace Barotrauma.Networking
             });
         }
 
+        private static (float SendingTime, float Remaining, float Duration) ReadIngameUpdateTimes(IReadMessage message)
+            => (message.ReadSingle(), message.ReadSingle(), message.ReadSingle());
+
         private void ReadIngameUpdate(IReadMessage inc)
         {
             var debugEntityList = new List<IServerSerializable>();
@@ -2497,11 +2499,8 @@ namespace Barotrauma.Networking
             ReadOnlyMessage copiedPacket = null;
             List<(ServerNetSegment Segment, IReadMessage Message)> worldSegments = null;
             ushort? entityEventAck = null;
-            float sendingTime = inc.ReadSingle() - 0.0f;//TODO: reimplement inc.SenderConnection.RemoteTimeOffset;
-
-            EndRoundTimeRemaining = inc.ReadSingle();
-
-            float serverRoundDuration = inc.ReadSingle();
+            var (sendingTime, remaining, serverRoundDuration) = ReadIngameUpdateTimes(inc);
+            EndRoundTimeRemaining = remaining;
             if (GameStarted && GameMain.GameSession != null)
             {
                 GameMain.GameSession.RoundDuration = serverRoundDuration;

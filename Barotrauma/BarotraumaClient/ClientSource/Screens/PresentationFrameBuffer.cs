@@ -15,6 +15,7 @@ internal sealed class PresentationFrameBuffer<T> where T : class
     private int middle = 1;
     private int readable = 2;
     private bool hasReadFrame;
+    private bool sampledThisCycle;
 
     internal PresentationFrameBuffer(Func<T> create)
     {
@@ -23,12 +24,21 @@ internal sealed class PresentationFrameBuffer<T> where T : class
 
     internal T Writable => slots[writable];
 
+    // Only used while the producer is between steps.
+    internal bool HasUnreadPublication => (Volatile.Read(ref middle) & Published) != 0;
+
     internal void Publish() =>
         writable = Interlocked.Exchange(ref middle, writable | Published) & SlotMask;
 
-    // The caller can use the result until its next read.
-    internal T ReadLatest()
+    // Main-thread only. Nested consumers cannot release the readable slot by
+    // asking for a frame again while the producer publishes subsequent ticks.
+    internal void BeginReadCycle() => sampledThisCycle = false;
+
+    internal T ReadForCycle(out bool firstRead)
     {
+        firstRead = !sampledThisCycle;
+        if (!firstRead) { return hasReadFrame ? slots[readable] : null; }
+        sampledThisCycle = true;
         if ((Volatile.Read(ref middle) & Published) != 0)
         {
             readable = Interlocked.Exchange(ref middle, readable) & SlotMask;

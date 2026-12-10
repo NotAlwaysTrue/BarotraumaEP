@@ -124,11 +124,12 @@ namespace Barotrauma
 
         public static void DrawFront(SpriteBatch spriteBatch, bool editing = false, Predicate<MapEntity> predicate = null)
         {
-            var entitiesToRender = RenderEntities(editing);
+            var captured = editing ? null : WorldRenderPoses.CurrentMap;
+            var entitiesToRender = captured?.Front ?? RenderEntities(editing);
 
             foreach (MapEntity e in entitiesToRender)
             {
-                if (!e.DrawOverWater) { continue; }
+                if (captured == null && !e.DrawOverWater) { continue; }
 
                 if (predicate != null)
                 {
@@ -181,6 +182,14 @@ namespace Barotrauma
 
         public static void DrawDamageable(SpriteBatch spriteBatch, Effect damageEffect, bool editing = false, Predicate<MapEntity> predicate = null)
         {
+            if (!editing && WorldRenderPoses.CurrentMap is { } map)
+            {
+                foreach (var entry in map.Damage)
+                {
+                    if (predicate == null || predicate(entry.Structure)) { entry.Structure.DrawDamage(spriteBatch, damageEffect, false); }
+                }
+                return;
+            }
             var entitiesToRender = RenderEntities(editing);
 
             depthSortedDamageable.Clear();
@@ -220,7 +229,7 @@ namespace Barotrauma
             {
                 if (e is Hull hull)
                 {
-                    if (hull.SupportsPaintedColors)
+                    if (WorldRenderPoses.CurrentMap != null || hull.SupportsPaintedColors)
                     {
                         if (predicate != null)
                         {
@@ -234,11 +243,12 @@ namespace Barotrauma
 
         public static void DrawBack(SpriteBatch spriteBatch, bool editing = false, Predicate<MapEntity> predicate = null)
         {
-            var entitiesToRender = RenderEntities(editing);
+            var captured = editing ? null : WorldRenderPoses.CurrentMap;
+            var entitiesToRender = captured?.Back ?? RenderEntities(editing);
 
             foreach (MapEntity e in entitiesToRender)
             {
-                if (!e.DrawBelowWater) continue;
+                if (captured == null && !e.DrawBelowWater) { continue; }
 
                 if (predicate != null)
                 {

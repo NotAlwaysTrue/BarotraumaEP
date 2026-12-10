@@ -942,6 +942,11 @@ namespace Barotrauma
         
         public void Draw(SpriteBatch spriteBatch, Camera cam)
         {
+            if (WorldRenderPoses.HasFrame)
+            {
+                if (WorldRenderPoses.CanDrawCharacter(this, out bool onlySevered)) { AnimController.Draw(spriteBatch, cam, onlySevered); }
+                return;
+            }
             if (!Enabled) { return; }
             AnimController.Draw(spriteBatch, cam, onlyDrawSeveredLimbs: InvisibleTimer > 0.0f);
         }
@@ -952,24 +957,46 @@ namespace Barotrauma
             if (drawHealth && !CharacterHUD.IsCampaignInterfaceOpen) { CharacterHealth.DrawHUD(spriteBatch); }
         }
 
+        internal readonly record struct MessageSample(string Text, Vector2 Size, Color Color);
+
+        internal void CaptureGUIMessages(List<MessageSample> samples)
+        {
+            if (info == null || !Enabled || InvisibleTimer > 0.0f) { return; }
+            foreach (var message in guiMessages)
+            {
+                if (message.Timer >= 0) { samples.Add(new(message.Text, message.Size, MessageColor(message))); }
+            }
+        }
+
+        private static Color MessageColor(GUIMessage message) =>
+            message.Color * MathHelper.SmoothStep(1.0f, 0.0f, message.Timer / message.Lifetime);
+
         public void DrawGUIMessages(SpriteBatch spriteBatch, Camera cam)
         {
-            if (info == null || !Enabled || InvisibleTimer > 0.0f)
+            if (WorldRenderPoses.HasFrame)
             {
+                var samples = WorldRenderPoses.GetCharacterMessages(this, out var anchor);
+                if (samples.IsEmpty) { return; }
+                var pos = ScreenPosition(anchor);
+                foreach (var sample in samples) { DrawMessage(sample, ref pos); }
                 return;
             }
-
-            Vector2 messagePos = DrawPosition;
-            messagePos.Y += hudInfoHeight;
-            messagePos = cam.WorldToScreen(messagePos) - Vector2.UnitY * GUI.IntScale(60);
-            foreach (GUIMessage message in guiMessages)
+            if (info == null || !Enabled || InvisibleTimer > 0.0f || guiMessages.Count == 0) { return; }
+            Vector2 messagePos = ScreenPosition(DrawPosition);
+            foreach (var message in guiMessages)
             {
-                if (message.Timer < 0) { continue; }
-                Vector2 drawPos = messagePos + Vector2.UnitX * (GUI.IntScale(60) - message.Size.X);
+                if (message.Timer >= 0) { DrawMessage(new(message.Text, message.Size, MessageColor(message)), ref messagePos); }
+            }
+
+            Vector2 ScreenPosition(Vector2 world) =>
+                cam.WorldToScreen(world + Vector2.UnitY * hudInfoHeight) - Vector2.UnitY * GUI.IntScale(60);
+
+            void DrawMessage(MessageSample message, ref Vector2 position)
+            {
+                Vector2 drawPos = position + Vector2.UnitX * (GUI.IntScale(60) - message.Size.X);
                 drawPos = new Vector2((int)drawPos.X, (int)drawPos.Y);
-                float alpha = MathHelper.SmoothStep(1.0f, 0.0f, message.Timer / message.Lifetime);
-                GUI.DrawString(spriteBatch, drawPos, message.Text, message.Color * alpha);
-                messagePos -= Vector2.UnitY * message.Size.Y * 1.2f;
+                GUI.DrawString(spriteBatch, drawPos, message.Text, message.Color);
+                position -= Vector2.UnitY * message.Size.Y * 1.2f;
             }            
         }
         
@@ -1170,7 +1197,23 @@ namespace Barotrauma
             }
         }
 
+        private void PostCharacterMessage(Action show) =>
+            GameMain.TryPostWorldWork(() =>
+            {
+                if (!Removed && FindEntityByID(ID) == this) { show(); }
+            }, static () => { }, onMainThread: false);
+
         public void ShowSpeechBubble(Color color, string text)
+        {
+            if (GameMain.HasGameplaySimulation && !ThreadManager.IsClientSimulationThread)
+            {
+                PostCharacterMessage(() => ShowSpeechBubbleOnOwner(color, text));
+                return;
+            }
+            ShowSpeechBubbleOnOwner(color, text);
+        }
+
+        private void ShowSpeechBubbleOnOwner(Color color, string text)
         {
             if (!GameSettings.CurrentConfig.ChatSpeechBubbles)
             {
@@ -1183,6 +1226,16 @@ namespace Barotrauma
         }
 
         public void ShowTextlessSpeechBubble(float duration, Color color)
+        {
+            if (GameMain.HasGameplaySimulation && !ThreadManager.IsClientSimulationThread)
+            {
+                PostCharacterMessage(() => ShowTextlessSpeechBubbleOnOwner(duration, color));
+                return;
+            }
+            ShowTextlessSpeechBubbleOnOwner(duration, color);
+        }
+
+        private void ShowTextlessSpeechBubbleOnOwner(float duration, Color color)
         {
             if (SpeechBubbleManager.SpeechBubbles.Any(sb => sb.Entity == this)) { return; }
             if (textlessSpeechBubble == null)
@@ -1240,6 +1293,16 @@ namespace Barotrauma
         }
 
         public void AddMessage(string rawText, Color color, bool playSound, Identifier identifier = default, int? value = null, float lifetime = 3.0f)
+        {
+            if (GameMain.HasGameplaySimulation && !ThreadManager.IsClientSimulationThread)
+            {
+                PostCharacterMessage(() => AddMessageOnOwner(rawText, color, playSound, identifier, value, lifetime));
+                return;
+            }
+            AddMessageOnOwner(rawText, color, playSound, identifier, value, lifetime);
+        }
+
+        private void AddMessageOnOwner(string rawText, Color color, bool playSound, Identifier identifier, int? value, float lifetime)
         {
             GUIMessage existingMessage = null;
 

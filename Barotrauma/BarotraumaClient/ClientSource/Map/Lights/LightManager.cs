@@ -386,13 +386,24 @@ namespace Barotrauma.Lights
             //---------------------------------------------------------------------------------------------------
 
             spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.Opaque, transformMatrix: spriteBatchTransform);
-            Dictionary<Hull, Rectangle> visibleHulls = GetVisibleHulls(cam);
-            foreach (KeyValuePair<Hull, Rectangle> hull in visibleHulls)
+            HullLightFrame hullLights = WorldRenderPoses.HullLights;
+            if (hullLights == null)
             {
+                liveHullLights.Capture(GetVisibleHulls(cam));
+                hullLights = liveHullLights;
+            }
+            float alpha = WorldRenderPoses.HasFrame ? WorldRenderPoses.InterpolationAlpha : (float)Timing.Alpha;
+            foreach (var area in hullLights.Areas)
+            {
+                var offset = Vector2.Lerp(area.PreviousOffset, area.Offset, alpha);
+                Rectangle rect = area.Rect;
+                rect.X = (int)(rect.X + offset.X);
+                rect.Y = (int)(rect.Y + offset.Y);
+                if (rect.Right < cam.WorldView.X || rect.X > cam.WorldView.Right ||
+                    rect.Y - rect.Height > cam.WorldView.Y || rect.Y < cam.WorldView.Y - cam.WorldView.Height) { continue; }
                 GUI.DrawRectangle(spriteBatch,
-                    new Vector2(hull.Value.X, -hull.Value.Y),
-                    new Vector2(hull.Value.Width, hull.Value.Height),
-                    hull.Key.AmbientLight == Color.TransparentBlack ? Color.Black : hull.Key.AmbientLight.Multiply(hull.Key.AmbientLight.A / 255.0f), true);
+                    new Vector2(rect.X, -rect.Y), new Vector2(rect.Width, rect.Height),
+                    area.Ambient == Color.TransparentBlack ? Color.Black : area.Ambient.Multiply(area.Ambient.A / 255.0f), true);
             }
             spriteBatch.End();
 
@@ -404,26 +415,24 @@ namespace Barotrauma.Lights
             const float maxGlowScale = 2.0f;
             float lightMapZoom = new Vector2(spriteBatchTransform.M11, spriteBatchTransform.M12).Length();
             float maxGlowRadius = 0.5f * glowSpriteSize.Length() * maxGlowScale * lightMapZoom;
-            foreach (var gap in WorldRenderPoses.RenderGaps)
+            foreach (var gap in hullLights.Glows)
             {
-                if (gap.IsRoomToRoom || gap.Open <= 0.0f || gap.ConnectedWall == null) { continue; }
-
-                Vector2 drawPos = gap.DrawPosition;
+                Vector2 drawPos = Vector2.Lerp(gap.Previous, gap.Position, alpha);
                 drawPos.Y = -drawPos.Y;
                 Vector2 center = Vector2.Transform(drawPos, spriteBatchTransform);
-                float spriteScale = Math.Max(gap.Rect.Width / glowSpriteSize.X, gap.Rect.Height / glowSpriteSize.Y);
+                float spriteScale = Math.Max(gap.Size.X / glowSpriteSize.X, gap.Size.Y / glowSpriteSize.Y);
                 // The half diagonal bounds the glow at every rotation, including when the camera tilts.
                 float radius = spriteScale * maxGlowRadius;
                 if (center.X < -radius || center.X > LightMap.Width + radius ||
                     center.Y < -radius || center.Y > LightMap.Height + radius) { continue; }
 
                 float a = MathHelper.Lerp(0.5f, 1.0f,
-                    PerlinNoise.GetPerlin((float)Timing.TotalTime * 0.05f, gap.GlowEffectT));
+                    PerlinNoise.GetPerlin(hullLights.Time * 0.05f, gap.Noise));
 
                 float scale = MathHelper.Lerp(0.5f, maxGlowScale,
-                    PerlinNoise.GetPerlin((float)Timing.TotalTime * 0.01f, gap.GlowEffectT));
+                    PerlinNoise.GetPerlin(hullLights.Time * 0.01f, gap.Noise));
 
-                float rot = PerlinNoise.GetPerlin((float)Timing.TotalTime * 0.001f, gap.GlowEffectT) * MathHelper.TwoPi;
+                float rot = PerlinNoise.GetPerlin(hullLights.Time * 0.001f, gap.Noise) * MathHelper.TwoPi;
 
                 spriteBatch.Draw(gapGlowTexture,
                     drawPos,
@@ -720,41 +729,87 @@ namespace Barotrauma.Lights
             SolidColorEffect.Parameters["blurDistance"].SetValue(blurDistance);
         }
 
-        private readonly Dictionary<Hull, Rectangle> visibleHulls = new Dictionary<Hull, Rectangle>();
+        private readonly HullLightFrame liveHullLights = new();
+        private readonly Dictionary<Hull, Rectangle> visibleHulls = new();
         private Dictionary<Hull, Rectangle> GetVisibleHulls(Camera cam)
         {
             visibleHulls.Clear();
             foreach (Hull hull in WorldRenderPoses.RenderHulls)
             {
                 if (hull.IsHidden) { continue; }
-                var drawRect =
-                    hull.Submarine == null ?
-                    hull.Rect :
-                    new Rectangle((int)(hull.Submarine.DrawPosition.X + hull.Rect.X), (int)(hull.Submarine.DrawPosition.Y + hull.Rect.Y), hull.Rect.Width, hull.Rect.Height);
-
-                if (drawRect.Right < cam.WorldView.X || drawRect.X > cam.WorldView.Right ||
-                    drawRect.Y - drawRect.Height > cam.WorldView.Y || drawRect.Y < cam.WorldView.Y - cam.WorldView.Height)
-                {
-                    continue;
-                }
-                visibleHulls.Add(hull, drawRect);
+                var rect = hull.Rect;
+                var position = hull.Submarine?.DrawPosition ?? Vector2.Zero;
+                rect.X = (int)(rect.X + position.X);
+                rect.Y = (int)(rect.Y + position.Y);
+                if (rect.Right < cam.WorldView.X || rect.X > cam.WorldView.Right ||
+                    rect.Y - rect.Height > cam.WorldView.Y || rect.Y < cam.WorldView.Y - cam.WorldView.Height) { continue; }
+                visibleHulls.Add(hull, rect);
             }
             return visibleHulls;
         }
-        
+
         private readonly LosGeometryBatch losGeometry = new();
+
+        internal static void BuildLosGeometry(LosGeometryBatch geometry, Entity target, Rectangle view, bool allowPatchedMethods)
+        {
+            Vector2 pos = target.DrawPosition;
+            bool centeredOnHead = false;
+            if (target is Character character &&
+                character.AnimController?.GetLimb(LimbType.Head) is Limb head &&
+                !head.IsSevered && !head.Removed)
+            {
+                pos = head.body.DrawPosition;
+                centeredOnHead = true;
+            }
+            else if (target is Item item && item.GetComponent<Turret>() is { } turret)
+            {
+                //offset by how much the barrel pos is offset from the item's position
+                //(don't use the world pos directly, we want to use the interpolated draw positions here)
+                pos += turret.GetTransformedBarrelWorldPosition() - item.WorldPosition;
+            }
+
+            Rectangle camView = new Rectangle(view.X, view.Y - view.Height, view.Width, view.Height);
+
+            var convexHulls = ConvexHull.GetHullsInRange(target.Position, view.Width * 0.75f, target.Submarine);
+
+            //make sure the head isn't peeking through any LOS segments, and if it is,
+            //center the LOS on the character's collider instead
+            if (centeredOnHead)
+            {
+                foreach (var ch in convexHulls)
+                {
+                    if (!ch.Enabled) { continue; }
+                    Vector2 currentViewPos = pos;
+                    Vector2 defaultViewPos = target.DrawPosition;
+                    if (ch.ParentEntity?.Submarine != null)
+                    {
+                        defaultViewPos -= ch.ParentEntity.Submarine.DrawPosition;
+                        currentViewPos -= ch.ParentEntity.Submarine.DrawPosition;
+                    }
+                    //check if a line from the character's collider to the head intersects with the los segment (= head poking through it)
+                    if (ch.LosIntersects(defaultViewPos, currentViewPos))
+                    {
+                        pos = target.DrawPosition;
+                    }
+                }
+            }
+            if (allowPatchedMethods) { geometry.Build(convexHulls, camView, pos); }
+            else { geometry.BuildGeometry(convexHulls, camView, pos, allowPatchedMethods: false); }
+        }
 
         public void UpdateObstructVision(GraphicsDevice graphics, SpriteBatch spriteBatch, Camera cam, Vector2 lookAtPosition)
         {
             if ((!LosEnabled || LosMode == LosMode.None) && ObstructVisionAmount <= 0.0f) { return; }
-            if (ViewTarget == null) { return; }
+            var frame = WorldRenderPoses.Los;
+            Vector2? targetPosition = frame != null ? frame.TargetPosition : ViewTarget?.WorldPosition;
+            if (!targetPosition.HasValue) { return; }
 
             graphics.SetRenderTarget(LosTexture);
 
             if (ObstructVisionAmount > 0.0f)
             {
                 graphics.Clear(Color.Black);
-                Vector2 diff = lookAtPosition - ViewTarget.WorldPosition;
+                Vector2 diff = lookAtPosition - targetPosition.Value;
                 diff.Y = -diff.Y;
                 if (diff.LengthSquared() > 20.0f * 20.0f) { losOffset = diff; }
                 float rotation = MathUtils.VectorToAngle(losOffset);
@@ -776,7 +831,7 @@ namespace Barotrauma.Lights
                 float originStartPosition = visionCircle.Width * relativeOriginStartPosition / scale.X;
 
                 spriteBatch.Begin(SpriteSortMode.Deferred, transformMatrix: cam.Transform * Matrix.CreateScale(new Vector3(GameSettings.CurrentConfig.Graphics.LightMapScale, GameSettings.CurrentConfig.Graphics.LightMapScale, 1.0f)));
-                spriteBatch.Draw(visionCircle, new Vector2(ViewTarget.WorldPosition.X, -ViewTarget.WorldPosition.Y), null, Color.White, rotation,
+                spriteBatch.Draw(visionCircle, targetPosition.Value.FlipY(), null, Color.White, rotation,
                     new Vector2(originStartPosition, visionCircle.Height / 2), scale, SpriteEffects.None, 0.0f);
                 spriteBatch.End();
             }
@@ -788,66 +843,25 @@ namespace Barotrauma.Lights
 
             //--------------------------------------
 
-            if (LosEnabled && LosMode != LosMode.None && ViewTarget != null)
+            if (LosEnabled && LosMode != LosMode.None)
             {
-                Vector2 pos = ViewTarget.DrawPosition;
-                bool centeredOnHead = false;
-                if (ViewTarget is Character character &&
-                    character.AnimController?.GetLimb(LimbType.Head) is Limb head &&
-                    !head.IsSevered && !head.Removed)
-                {
-                    pos = head.body.DrawPosition;
-                    centeredOnHead = true;
-                }
-                else if (ViewTarget is Item item && item.GetComponent<Turret>() is { } turret)
-                {
-                    //offset by how much the barrel pos is offset from the item's position
-                    //(don't use the world pos directly, we want to use the interpolated draw positions here)
-                    pos += turret.GetTransformedBarrelWorldPosition() - item.WorldPosition;
-                }
-
-                Rectangle camView = new Rectangle(cam.WorldView.X, cam.WorldView.Y - cam.WorldView.Height, cam.WorldView.Width, cam.WorldView.Height);
                 Matrix shadowTransform = cam.ShaderTransform
                     * Matrix.CreateOrthographic(GameMain.GraphicsWidth, GameMain.GraphicsHeight, -1, 1) * 0.5f;
-
-                var convexHulls = ConvexHull.GetHullsInRange(ViewTarget.Position, cam.WorldView.Width * 0.75f, ViewTarget.Submarine);
-
-                //make sure the head isn't peeking through any LOS segments, and if it is,
-                //center the LOS on the character's collider instead
-                if (centeredOnHead)
+                var geometry = frame?.Geometry ?? losGeometry;
+                if (frame == null) { BuildLosGeometry(geometry, ViewTarget, cam.WorldView, allowPatchedMethods: true); }
+                if (frame == null || frame.HasGeometry)
                 {
-                    foreach (var ch in convexHulls)
-                    {
-                        if (!ch.Enabled) { continue; }
-                        Vector2 currentViewPos = pos;
-                        Vector2 defaultViewPos = ViewTarget.DrawPosition;
-                        if (ch.ParentEntity?.Submarine != null)
-                        {
-                            defaultViewPos -= ch.ParentEntity.Submarine.DrawPosition;
-                            currentViewPos -= ch.ParentEntity.Submarine.DrawPosition;
-                        }
-                        //check if a line from the character's collider to the head intersects with the los segment (= head poking through it)
-                        if (ch.LosIntersects(defaultViewPos, currentViewPos))
-                        {
-                            pos = ViewTarget.DrawPosition;
-                        }
-                    }
-                }
-
-                if (convexHulls != null)
-                {
-                    losGeometry.Build(convexHulls, camView, pos);
-                    if (losGeometry.ShadowCount > 0)
+                    if (geometry.ShadowCount > 0)
                     {
                         ConvexHull.shadowEffect.World = shadowTransform;
                         ConvexHull.shadowEffect.CurrentTechnique.Passes[0].Apply();
-                        graphics.DrawUserPrimitives(PrimitiveType.TriangleList, losGeometry.Shadows, 0, losGeometry.ShadowCount / 3, VertexPositionColor.VertexDeclaration);
+                        graphics.DrawUserPrimitives(PrimitiveType.TriangleList, geometry.Shadows, 0, geometry.ShadowCount / 3, VertexPositionColor.VertexDeclaration);
 
-                        if (losGeometry.PenumbraCount > 0)
+                        if (geometry.PenumbraCount > 0)
                         {
                             ConvexHull.penumbraEffect.World = shadowTransform;
                             ConvexHull.penumbraEffect.CurrentTechnique.Passes[0].Apply();
-                            graphics.DrawUserPrimitives(PrimitiveType.TriangleList, losGeometry.Penumbras, 0, losGeometry.PenumbraCount / 3, VertexPositionTexture.VertexDeclaration);
+                            graphics.DrawUserPrimitives(PrimitiveType.TriangleList, geometry.Penumbras, 0, geometry.PenumbraCount / 3, VertexPositionTexture.VertexDeclaration);
                         }
                     }
                 }
@@ -889,7 +903,8 @@ namespace Barotrauma.Lights
 
         public void CleanUpReferences()
         {
-            visibleHulls.Clear();
+            liveHullLights.Areas.Clear();
+            liveHullLights.Glows.Clear();
             highlightedEntities.Clear();
         }
     }

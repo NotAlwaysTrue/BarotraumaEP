@@ -68,6 +68,51 @@ namespace Microsoft.Xna.Framework.Graphics
         private readonly RenderTargetBinding[] _currentRenderTargetBindings = new RenderTargetBinding[4];
         private int _currentRenderTargetCount;
         private readonly RenderTargetBinding[] _tempRenderTargetBinding = new RenderTargetBinding[1];
+        private RenderTarget2D presentationTarget;
+
+        /// <summary>
+        /// Routes back-buffer draws, including nested passes that restore the back buffer,
+        /// to a presentation texture. Dispose the scope on the submission thread before presenting.
+        /// </summary>
+        public PresentationTargetScope CapturePresentationTarget(RenderTarget2D target)
+        {
+            CheckSubmissionThread();
+            if (target == null) { throw new ArgumentNullException(nameof(target)); }
+            var previous = presentationTarget;
+            var priorBindings = _currentRenderTargetCount == 0 ? null : GetRenderTargets();
+            var priorViewport = Viewport;
+            var priorScissor = ScissorRectangle;
+            SetRenderTarget(target);
+            presentationTarget = target;
+            return new PresentationTargetScope(this, previous, priorBindings, priorViewport, priorScissor);
+        }
+
+        public readonly struct PresentationTargetScope : IDisposable
+        {
+            private readonly GraphicsDevice device;
+            private readonly RenderTarget2D previous;
+            private readonly RenderTargetBinding[] priorBindings;
+            private readonly Viewport priorViewport;
+            private readonly Rectangle priorScissor;
+
+            internal PresentationTargetScope(GraphicsDevice device, RenderTarget2D previous, RenderTargetBinding[] priorBindings,
+                Viewport priorViewport, Rectangle priorScissor)
+            {
+                this.device = device;
+                this.previous = previous;
+                this.priorBindings = priorBindings;
+                this.priorViewport = priorViewport;
+                this.priorScissor = priorScissor;
+            }
+
+            public void Dispose()
+            {
+                device.presentationTarget = previous;
+                device.SetRenderTargets(priorBindings);
+                device.Viewport = priorViewport;
+                device.ScissorRectangle = priorScissor;
+            }
+        }
 
         internal GraphicsCapabilities GraphicsCapabilities { get; private set; }
 
@@ -780,6 +825,11 @@ namespace Microsoft.Xna.Framework.Graphics
 		public void SetRenderTargets(params RenderTargetBinding[] renderTargets)
 		{
             CheckSubmissionThread();
+            if ((renderTargets == null || renderTargets.Length == 0) && presentationTarget != null)
+            {
+                _tempRenderTargetBinding[0] = new RenderTargetBinding(presentationTarget);
+                renderTargets = _tempRenderTargetBinding;
+            }
             // Avoid having to check for null and zero length.
             var renderTargetCount = 0;
             if (renderTargets != null)

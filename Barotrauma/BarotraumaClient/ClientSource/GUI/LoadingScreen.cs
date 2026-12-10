@@ -62,15 +62,16 @@ namespace Barotrauma
             selectedTipRichTextData = null;
         }
 
-        public float LoadState;
+        public volatile float LoadState;
 
+        private volatile bool waitForLanguageSelection;
         public bool WaitForLanguageSelection
         {
-            get;
-            set;
+            get => waitForLanguageSelection;
+            set => waitForLanguageSelection = value;
         }
 
-        public LanguageIdentifier[] AvailableLanguages = null;
+        public volatile LanguageIdentifier[] AvailableLanguages;
 
         public LoadingScreen(GraphicsDevice graphics)
         {
@@ -261,7 +262,8 @@ namespace Barotrauma
 
         private void DrawLanguageSelectionPrompt(SpriteBatch spriteBatch, GraphicsDevice graphicsDevice)
         {
-            if (AvailableLanguages is null) { return; }
+            var languages = AvailableLanguages;
+            if (languages is not { Length: > 0 }) { return; }
 
             if (languageSelectionFont == null)
             {
@@ -279,8 +281,8 @@ namespace Barotrauma
             }
 
             Vector2 textPos = new Vector2((int)(GameMain.GraphicsWidth * 0.05f), (int)(GameMain.GraphicsHeight * 0.3f));
-            Vector2 textSpacing = new Vector2(0.0f, GameMain.GraphicsHeight * 0.5f / AvailableLanguages.Length);
-            foreach (LanguageIdentifier language in AvailableLanguages)
+            Vector2 textSpacing = new Vector2(0.0f, GameMain.GraphicsHeight * 0.5f / languages.Length);
+            foreach (LanguageIdentifier language in languages)
             {
                 string localizedLanguageName = TextManager.GetTranslatedLanguageName(language);
                 var font = TextManager.IsCJK(localizedLanguageName) ? languageSelectionFontCJK : languageSelectionFont;

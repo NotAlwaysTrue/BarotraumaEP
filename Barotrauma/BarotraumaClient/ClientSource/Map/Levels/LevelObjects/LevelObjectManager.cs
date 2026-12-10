@@ -23,6 +23,7 @@ namespace Barotrauma
         private readonly List<ILevelRenderableObject> visibleObjectsFront = new List<ILevelRenderableObject>(MaxVisibleObjects);
         private readonly HashSet<ILevelRenderableObject> allVisibleObjects = new HashSet<ILevelRenderableObject>(MaxVisibleObjects);
         private LevelObject[] visibleLevelObjects = Array.Empty<LevelObject>();
+        private ILevelRenderableObject[] publishedVisibleObjects = Array.Empty<ILevelRenderableObject>();
 
         private double NextRefreshTime;
 
@@ -40,6 +41,7 @@ namespace Barotrauma
             visibleObjectsMid.Clear();
             visibleObjectsFront.Clear();
             Volatile.Write(ref visibleLevelObjects, Array.Empty<LevelObject>());
+            Volatile.Write(ref publishedVisibleObjects, Array.Empty<ILevelRenderableObject>());
         }
 
         partial void UpdateProjSpecific(float deltaTime, Camera cam)
@@ -78,6 +80,7 @@ namespace Barotrauma
         public IEnumerable<ILevelRenderableObject> GetAllVisibleObjects()
         {
             if (ThreadManager.IsClientSimulationThread) { return Volatile.Read(ref visibleLevelObjects); }
+            if (GameMain.HasGameplaySimulation) { return Volatile.Read(ref publishedVisibleObjects); }
             allVisibleObjects.Clear();
             foreach (ILevelRenderableObject obj in visibleObjectsBack)
             {
@@ -203,8 +206,9 @@ namespace Barotrauma
             visibleObjectsBack.Reverse();
             visibleObjectsMid.Reverse();
             visibleObjectsFront.Reverse();
-            Volatile.Write(ref visibleLevelObjects, visibleObjectsBack.Concat(visibleObjectsMid)
-                .Concat(visibleObjectsFront).OfType<LevelObject>().ToArray());
+            var visible = visibleObjectsBack.Concat(visibleObjectsMid).Concat(visibleObjectsFront).Distinct().ToArray();
+            Volatile.Write(ref publishedVisibleObjects, visible);
+            Volatile.Write(ref visibleLevelObjects, visible.OfType<LevelObject>().ToArray());
 
             currentGridIndices = currentIndices;
         }
@@ -233,46 +237,108 @@ namespace Barotrauma
             DrawObjects(spriteBatch, cam, backgroundCreatureManager, visibleObjectsFront);
         }
 
-        private void DrawObjects(SpriteBatch spriteBatch, Camera cam, BackgroundCreatureManager backgroundCreatureManager, List<ILevelRenderableObject> objectList)
+        internal bool RefreshForView(Rectangle view, float zoom, BackgroundCreatureManager backgroundCreatureManager)
         {
             Rectangle indices = Rectangle.Empty;
-            indices.X = (int)Math.Floor(cam.WorldView.X / (float)GridSize);
-            if (indices.X >= objectGrid.GetLength(0)) { return; }
-            indices.Y = (int)Math.Floor((cam.WorldView.Y - cam.WorldView.Height - Level.Loaded.BottomPos) / (float)GridSize);
-            if (indices.Y >= objectGrid.GetLength(1)) { return; }
+            indices.X = (int)Math.Floor(view.X / (float)GridSize);
+            if (indices.X >= objectGrid.GetLength(0)) { return false; }
+            indices.Y = (int)Math.Floor((view.Y - view.Height - Level.Loaded.BottomPos) / (float)GridSize);
+            if (indices.Y >= objectGrid.GetLength(1)) { return false; }
 
-            indices.Width = (int)Math.Floor(cam.WorldView.Right / (float)GridSize) + 1;
-            if (indices.Width < 0) { return; }
-            indices.Height = (int)Math.Floor((cam.WorldView.Y - Level.Loaded.BottomPos) / (float)GridSize) + 1;
-            if (indices.Height < 0) { return; }
+            indices.Width = (int)Math.Floor(view.Right / (float)GridSize) + 1;
+            if (indices.Width < 0) { return false; }
+            indices.Height = (int)Math.Floor((view.Y - Level.Loaded.BottomPos) / (float)GridSize) + 1;
+            if (indices.Height < 0) { return false; }
 
             indices.X = Math.Max(indices.X, 0);
             indices.Y = Math.Max(indices.Y, 0);
             indices.Width = Math.Min(indices.Width, objectGrid.GetLength(0) - 1);
             indices.Height = Math.Min(indices.Height, objectGrid.GetLength(1) - 1);
 
-            float z = 0.0f;
             if (ForceRefreshVisibleObjects || (currentGridIndices != indices && Timing.TotalTime > NextRefreshTime))
             {
-                RefreshVisibleObjects(indices, backgroundCreatureManager, cam.Zoom);
+                RefreshVisibleObjects(indices, backgroundCreatureManager, zoom);
                 ForceRefreshVisibleObjects = false;
-                if (cam.Zoom < 0.1f)
+                if (zoom < 0.1f)
                 {
                     //when zoomed very far out, refresh a little less often
-                    NextRefreshTime = Timing.TotalTime + MathHelper.Lerp(1.0f, 0.0f, cam.Zoom * 10.0f);
+                    NextRefreshTime = Timing.TotalTime + MathHelper.Lerp(1.0f, 0.0f, zoom * 10.0f);
                 }
             }
+            return true;
+        }
+
+        internal sealed class SceneryFrame
+        {
+            internal readonly List<LevelRenderer.WallSample> Walls = new();
+            internal Color Flash, BackgroundColor, Ambient;
+            internal Vector2 WaterOffset;
+            internal int LevelHeight;
+            internal readonly List<ILevelRenderableObject> Back = new(), Mid = new(), Front = new();
+            internal readonly Dictionary<LevelObject, Visual> Visuals = new();
+
+            internal void Capture(Level level, Rectangle view, float zoom)
+            {
+                LevelRenderer.CaptureVisibleWalls(level, view, Walls);
+                Flash = level?.Renderer?.FlashColor ?? Color.TransparentBlack;
+                WaterOffset = level?.Renderer?.WaterOffset ?? Vector2.Zero;
+                BackgroundColor = level?.BackgroundColor ?? Color.Black;
+                Ambient = level?.GenerationParams.AmbientLightColor ?? Color.Black;
+                LevelHeight = level?.Size.Y ?? 0;
+                Back.Clear();
+                Mid.Clear();
+                Front.Clear();
+                Visuals.Clear();
+                if (level?.LevelObjectManager is not { } manager || level.BackgroundCreatureManager == null ||
+                    !manager.RefreshForView(view, zoom, level.BackgroundCreatureManager)) { return; }
+                CaptureLayer(manager.visibleObjectsBack, Back);
+                CaptureLayer(manager.visibleObjectsMid, Mid);
+                CaptureLayer(manager.visibleObjectsFront, Front);
+
+                void CaptureLayer(List<ILevelRenderableObject> source, List<ILevelRenderableObject> destination)
+                {
+                    destination.AddRange(source);
+                    foreach (var entry in source)
+                    {
+                        if (entry is LevelObject obj) { Visuals[obj] = Visual.Capture(obj, level.BackgroundTextureColor); }
+                    }
+                }
+            }
+        }
+
+        internal readonly record struct Visual(Vector3 Position, Sprite Sprite, DeformableSprite Deformable,
+            float Rotation, Vector2 Scale, Vector2[,] Deformation, Color Color, Color DeformedColor)
+        {
+            internal static Visual Capture(LevelObject obj, Color background)
+            {
+                Color color = obj.Prefab.SpriteColor;
+                var faded = color.Multiply(background);
+                return new(obj.Position, obj.Sprite, obj.ActivePrefab.DeformableSprite, obj.CurrentRotation,
+                    obj.CurrentScale, obj.CurrentSpriteDeformation, Color.Lerp(color, faded, obj.Position.Z / obj.Prefab.FadeOutDepth),
+                    Color.Lerp(color, faded, obj.Position.Z / 5000.0f));
+            }
+        }
+
+        private void DrawObjects(SpriteBatch spriteBatch, Camera cam, BackgroundCreatureManager backgroundCreatureManager, List<ILevelRenderableObject> objectList)
+        {
+            var scenery = WorldRenderPoses.Scenery;
+            if (scenery != null)
+            {
+                objectList = objectList == visibleObjectsBack ? scenery.Back : objectList == visibleObjectsMid ? scenery.Mid : scenery.Front;
+            }
+            else if (!RefreshForView(cam.WorldView, cam.Zoom, backgroundCreatureManager)) { return; }
+            float z = 0.0f;
 
             bool prevObjectHasDeformableSprite = false;
             foreach (ILevelRenderableObject obj2 in objectList)
             {              
-                Vector2 camDiff = new Vector2(obj2.Position.X, obj2.Position.Y) - cam.WorldViewCenter;
-                camDiff.Y = -camDiff.Y;
-
                 bool hasDeformableSprite = false;
                 if (obj2 is LevelObject levelObject)
                 {
-                    DeformableSprite deformable = levelObject.ActivePrefab.DeformableSprite;
+                    var visual = scenery != null ? scenery.Visuals[levelObject] : Visual.Capture(levelObject, Level.Loaded.BackgroundTextureColor);
+                    Vector2 pos = new Vector2(visual.Position.X, visual.Position.Y);
+                    Vector2 parallax = (pos - cam.WorldViewCenter).FlipY() * visual.Position.Z * ParallaxStrength;
+                    DeformableSprite deformable = visual.Deformable;
                     hasDeformableSprite = deformable != null;
                     if (hasDeformableSprite != prevObjectHasDeformableSprite)
                     {
@@ -283,20 +349,19 @@ namespace Barotrauma
                             transformMatrix: cam.Transform);
                     }
 
-                    Sprite activeSprite = levelObject.Sprite;
+                    Sprite activeSprite = visual.Sprite;
                     activeSprite?.Draw(
                         spriteBatch,
-                        new Vector2(levelObject.Position.X, -levelObject.Position.Y) - camDiff * levelObject.Position.Z * ParallaxStrength,
-                        Color.Lerp(levelObject.Prefab.SpriteColor, levelObject.Prefab.SpriteColor.Multiply(Level.Loaded.BackgroundTextureColor), levelObject.Position.Z / levelObject.Prefab.FadeOutDepth),
+                        pos.FlipY() - parallax, visual.Color,
                         activeSprite.Origin,
-                        levelObject.CurrentRotation,
-                        levelObject.CurrentScale,
+                        visual.Rotation,
+                        visual.Scale,
                         SpriteEffects.None,
                         z);
 
                     if (deformable != null)
                     {
-                        if (levelObject.CurrentSpriteDeformation is { } deformation)
+                        if (visual.Deformation is { } deformation)
                         {
                             deformable.Deform(deformation);
                         }
@@ -305,11 +370,9 @@ namespace Barotrauma
                             deformable.Reset();
                         }
                         deformable.Draw(cam,
-                            new Vector3(new Vector2(levelObject.Position.X, levelObject.Position.Y) - camDiff * levelObject.Position.Z * ParallaxStrength, z * 10.0f),
+                            new Vector3(pos - parallax, z * 10.0f),
                             deformable.Origin,
-                            levelObject.CurrentRotation,
-                            levelObject.CurrentScale,
-                            Color.Lerp(levelObject.Prefab.SpriteColor, levelObject.Prefab.SpriteColor.Multiply(Level.Loaded.BackgroundTextureColor), levelObject.Position.Z / 5000.0f));
+                            visual.Rotation, visual.Scale, visual.DeformedColor);
                     }
                     prevObjectHasDeformableSprite = hasDeformableSprite;
 
