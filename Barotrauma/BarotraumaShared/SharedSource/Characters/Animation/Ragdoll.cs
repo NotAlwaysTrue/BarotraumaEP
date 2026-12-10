@@ -561,7 +561,7 @@ namespace Barotrauma
         }
 
         /// <summary>
-        /// Resets the position of the limb so it's in a neutral position and rotation relative to the joint.
+        /// Resets the position of the limb so it's in a neutral position and rotation relative to the joint. 
         /// For example, setting the forearm to extend out from the elbow joint, midway between the rotation limits of the joint.
         /// </summary>
         public static void ResetLimbPositionRelativeToJoint(LimbJoint joint, Limb limb)
@@ -1009,7 +1009,7 @@ namespace Barotrauma
             if (!disableSeverEffects)
             {
                 character.ApplyStatusEffects(ActionType.OnSevered, 1.0f);
-            }
+            }           
 
             return true;
         }
@@ -1017,7 +1017,7 @@ namespace Barotrauma
         partial void SeverLimbJointProjSpecific(LimbJoint limbJoint, bool showHints, bool disableSeverEffects);
 
         /// <summary>
-        /// Finds all the limbs connected to the specified limb by unsevered joints.
+        /// Finds all the limbs connected to the specified limb by unsevered joints. 
         /// For example, if a character's entire arm was severed, calling this method on the hand would return the hand, forearm and upper arm.
         /// </summary>
         public HashSet<Limb> GetConnectedLimbs(Limb limb)
@@ -1029,7 +1029,7 @@ namespace Barotrauma
         }
 
         /// <summary>
-        /// Finds all the limbs connected to the specified limb, that are further away from the main limb.
+        /// Finds all the limbs connected to the specified limb, that are further away from the main limb. 
         /// For example, if this was called on the right upper arm, it would return the right hand, forearm and upper arm.
         /// </summary>
         /// <remarks>
@@ -1056,10 +1056,10 @@ namespace Barotrauma
             checkedJoints.Clear();
             foreach (var joint in connectedJoints)
             {
-                //if this joint connects this limb to the main limb,
+                //if this joint connects this limb to the main limb, 
                 //cut off the search from that joint and search for everything else
                 //(e.g. if this is the right upper arm, search for the rest of the arm)
-                if (limbsConnectedToMainLimb.Contains(joint.LimbA) ||
+                if (limbsConnectedToMainLimb.Contains(joint.LimbA) || 
                     limbsConnectedToMainLimb.Contains(joint.LimbB))
                 {
                     checkedJoints.Add(joint);
@@ -1444,7 +1444,7 @@ namespace Barotrauma
             float MaxVel = NetConfig.MaxPhysicsBodyVelocity;
             Collider.LinearVelocity = new Vector2(
                 MathHelper.Clamp(Collider.LinearVelocity.X, -MaxVel, MaxVel),
-                MathHelper.Clamp(Collider.LinearVelocity.Y, -MaxVel, MaxVel));
+                MathHelper.Clamp(Collider.LinearVelocity.Y, -MaxVel, MaxVel));            
 
             if (forceStanding)
             {
@@ -2017,6 +2017,11 @@ namespace Barotrauma
         }
 
         /// <summary>
+        /// Hulls already visited in <see cref="GetWaterSurfaceAndCeilingY"/>. Reused to avoid allocating a new collection every time.
+        /// </summary>
+        private readonly HashSet<Hull> checkedSurfaceHulls = [];
+
+        /// <summary>
         /// Get the position of the surface of water and the ceiling (= upper edge of the hull) at the position of the character, in display units (taking into account connected hulls above the hull the character is in).
         /// </summary>
         private (float WaterSurfaceY, float CeilingY) GetWaterSurfaceAndCeilingY()
@@ -2032,11 +2037,16 @@ namespace Barotrauma
             float surfaceThreshold = ConvertUnits.ToDisplayUnits(Collider.SimPosition.Y + 1.0f);
 
             //if there's a hull above, connected with a gap to this one,
-            //use its water surface instead of the current hull's
+            //use its water surface instead of the current hull's 
             //this allows the bots to swim up from the current hull, or for it to stand up if there's room
+            checkedSurfaceHulls.Clear();
             GetSurfacePos(currentHull, ref surfaceY, ref ceilingY);
+            checkedSurfaceHulls.Clear();
             void GetSurfacePos(Hull hull, ref float prevSurfacePos, ref float ceilingPos)
             {
+                //hulls already checked are skipped, otherwise an unusual hull/gap setup (e.g. hulls that both consider the gap between them to be "above")
+                //can make this recurse back and forth between the same hulls until the stack overflows
+                if (!checkedSurfaceHulls.Add(hull)) { return; }
                 if (prevSurfacePos > surfaceThreshold) { return; }
                 bool hullAlmostFullOfWater = currentHull.Rect.Y - currentHull.Surface < 5.0f;
                 foreach (Gap gap in hull.ConnectedGaps)
@@ -2054,7 +2064,7 @@ namespace Barotrauma
 
                     foreach (var linkedTo in gap.linkedTo)
                     {
-                        if (linkedTo is Hull otherHull && otherHull != hull && otherHull != currentHull)
+                        if (linkedTo is Hull otherHull && otherHull != hull && otherHull != currentHull && !checkedSurfaceHulls.Contains(otherHull))
                         {
                             if (hullAlmostFullOfWater) { prevSurfacePos = Math.Max(surfaceY, otherHull.Surface); }
                             ceilingPos = Math.Max(ceilingPos, otherHull.Rect.Y);
@@ -2062,7 +2072,7 @@ namespace Barotrauma
                             break;
                         }
                     }
-                }
+                }                
             }
             return (surfaceY, ceilingY);            
         }
@@ -2383,7 +2393,7 @@ namespace Barotrauma
         {
             Limb limb = GetLimb(limbType, excludeSevered: true);
             // If a prosthesis is already equipped on the limb, it is not technically severed, just hidden by the prosthesis
-            return limb != null && (acceptProsthetics || !limb.HiddenByProsthesis);
+            return limb != null && (acceptProsthetics || !limb.ReplacedByProsthesis);
         }
 
         /// <summary>
@@ -2405,14 +2415,14 @@ namespace Barotrauma
                 foreach (Limb limb in Limbs)
                 {
                     if (limb.Removed) { continue; }
-                    if (limb.IsSevered) { continue; } // IsSevered == false if there's a prosthetic
+                    if (limb.IsSevered) { continue; } // IsSevered == false if there's a prosthetic 
                     if (limb.type != LimbType.LeftHand && limb.type != LimbType.RightHand) { continue; }
                     count++;
                 }
                 return count;
             }
         }
-
+        
         public Vector2? GetMouthPosition(Limb mouthLimb = null)
         {
             mouthLimb ??= GetLimb(LimbType.Head) ?? GetLimb(LimbType.Head, useSecondaryType: true);

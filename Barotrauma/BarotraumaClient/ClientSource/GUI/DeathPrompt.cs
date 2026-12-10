@@ -404,7 +404,7 @@ public class DeathPrompt
         if (takeOverBotPanel != null)
         {
             takeOverBotPanel.RectTransform.SetPosition(Anchor.Center);
-            GUIMessageBox.MessageBoxes.Add(panelHolder);
+            GUIMessageBox.AddMessageBox(panelHolder);
         }
     }
 
@@ -448,7 +448,7 @@ public class DeathPrompt
         {
             OnClicked = (btn, userdata) =>
             {
-                GUIMessageBox.MessageBoxes.Remove(frame.Parent);
+                GUIMessageBox.RemoveMessageBox(frame.Parent);
                 frame.Parent?.RemoveChild(frame);
                 if (deathPrompt != null)
                 {
@@ -474,7 +474,7 @@ public class DeathPrompt
                         return true;
                     }
                     client.SendTakeOverBotRequest(selectedCharacter);
-                    GUIMessageBox.MessageBoxes.Remove(frame.Parent);
+                    GUIMessageBox.RemoveMessageBox(frame.Parent);
                     deathPrompt?.Close();
                     return true;
                 }
@@ -540,7 +540,7 @@ public class DeathPrompt
     {
         if (takeOverBotPanelFrame is GUIComponent frame)
         {
-            GUIMessageBox.MessageBoxes.Remove(frame.Parent);
+            GUIMessageBox.RemoveMessageBox(frame.Parent);
             frame.Parent?.RemoveChild(frame);
         }
         takeOverBotPanelFrame = null;

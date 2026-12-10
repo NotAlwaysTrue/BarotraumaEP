@@ -587,7 +587,7 @@ namespace Barotrauma
                     OnClicked = (GUIButton button, object obj) =>
                     {
                         GameMain.MainMenuScreen.Select();
-                        GUIMessageBox.MessageBoxes.Remove(roundSummary.Frame);
+                        GUIMessageBox.RemoveMessageBox(roundSummary.Frame);
                         return true;
                     }
                 };
@@ -597,7 +597,7 @@ namespace Barotrauma
                     OnClicked = (GUIButton button, object obj) =>
                     {
                         GameMain.GameSession.LoadPreviousSave();
-                        GUIMessageBox.MessageBoxes.Remove(roundSummary.Frame);
+                        GUIMessageBox.RemoveMessageBox(roundSummary.Frame);
                         return true;
                     }
                 };

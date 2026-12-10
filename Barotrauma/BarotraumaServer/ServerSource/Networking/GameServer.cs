@@ -476,7 +476,7 @@ namespace Barotrauma.Networking
                     {
                         //create network event immediately to ensure the character is revived client-side
                         //before the client gains control of it (normally status events are created periodically)                        
-                        character.Revive(removeAfflictions: false, createNetworkEvent: true);
+                        character.Revive(removeAllInjuries: false, createNetworkEvent: true);
                         SetClientCharacter(owner, character);
                     }
                 }
@@ -746,27 +746,27 @@ namespace Barotrauma.Networking
                         foreach (Client c in sendTickClients)
                         {
                             if (c.Connection.Status != NetworkConnectionStatus.Connected) { continue; }
-                            try
-                            {
-                                ClientWrite(c);
-                            }
-                            catch (Exception e)
-                            {
-                                DebugConsole.ThrowError("Failed to write a network message for the client \"" + c.Name + "\"!", e);
-
-                                string errorMsg = "Failed to write a network message for a client! (MidRoundSyncing: " + c.NeedsMidRoundSync + ")\n"
-                                    + e.Message + "\n" + e.StackTrace.CleanupStackTrace();
-                                if (e.InnerException != null)
-                                {
-                                    errorMsg += "\nInner exception: " + e.InnerException.Message + "\n" + e.InnerException.StackTrace.CleanupStackTrace();
-                                }
-
-                                GameAnalyticsManager.AddErrorEventOnce(
-                                    "GameServer.Update:ClientWriteFailed" + e.StackTrace.CleanupStackTrace(),
-                                    GameAnalyticsManager.ErrorSeverity.Error,
-                                    errorMsg);
-                            }
+                        try
+                        {
+                            ClientWrite(c);
                         }
+                        catch (Exception e)
+                        {
+                            DebugConsole.ThrowError("Failed to write a network message for the client \"" + c.Name + "\"!", e);
+
+                            string errorMsg = "Failed to write a network message for a client! (MidRoundSyncing: " + c.NeedsMidRoundSync + ")\n"
+                                + e.Message + "\n" + e.StackTrace.CleanupStackTrace();
+                            if (e.InnerException != null)
+                            {
+                                errorMsg += "\nInner exception: " + e.InnerException.Message + "\n" + e.InnerException.StackTrace.CleanupStackTrace();
+                            }
+
+                            GameAnalyticsManager.AddErrorEventOnce(
+                                "GameServer.Update:ClientWriteFailed" + e.StackTrace.CleanupStackTrace(),
+                                GameAnalyticsManager.ErrorSeverity.Error,
+                                errorMsg);
+                        }
+                    }
                     }
                     finally
                     {
@@ -850,6 +850,8 @@ namespace Barotrauma.Networking
 
         private readonly DoSProtection dosProtection = new();
 
+        public DoSProtection DoSProtection => dosProtection;
+
         private void ReadDataMessage(NetworkConnection sender, IReadMessage inc)
         {
             var connectedClient = connectedClients.Find(c => c.Connection == sender);
@@ -861,6 +863,33 @@ namespace Barotrauma.Networking
                 dosProtection.AddProcessingTime(connectedClient, readOnlyMessage.DecompressionTime);
             }
 
+            try
+            {
+                ReadDataMessageInternal(sender, inc, connectedClient);
+            }
+            catch (Exception e) when (e is not MalformedDataException)
+            {
+                // Handle the exception here, inside the region measured by the DoS protection, since throwing logging
+                // exceptions is expensive, so if a client keeps sending messages that make the server throw, the time it takes counts
+                // towards the client's slowdown strikes and they eventually get kicked. MalformedData exceptions are ignored since
+                // they get handled higher up and just directly kick the client.
+                LogClientReadException(connectedClient, e);
+            }
+        }
+
+        private static void LogClientReadException(Client sender, Exception e)
+        {
+            string errorMsg = $"Server failed to read an incoming message from {(sender == null ? "an unknown client" : ClientLogName(sender))}. {{{e}}}\n{e.StackTrace.CleanupStackTrace()}";
+            GameAnalyticsManager.AddErrorEventOnce($"GameServer.ReadDataMessage:ClientReadException{e.TargetSite}", GameAnalyticsManager.ErrorSeverity.Error, errorMsg);
+#if DEBUG
+            DebugConsole.ThrowError(errorMsg);
+#else
+            if (GameSettings.CurrentConfig.VerboseLogging) { DebugConsole.ThrowError(errorMsg); }
+#endif
+        }
+
+        private void ReadDataMessageInternal(NetworkConnection sender, IReadMessage inc, Client connectedClient)
+        {
             ClientPacketHeader header = (ClientPacketHeader)inc.ReadByte();
             switch (header)
             {
@@ -2170,6 +2199,7 @@ namespace Barotrauma.Networking
             outmsg.WriteByte((byte)ServerPacketHeader.UPDATE_INGAME);
             outmsg.WriteSingle((float)NetTime.Now);
             outmsg.WriteSingle(EndRoundTimeRemaining);
+            outmsg.WriteSingle(GameMain.GameSession?.RoundDuration ?? 0.0f);
 
             using (var segmentTable = SegmentTableWriter<ServerNetSegment>.StartWriting(outmsg))
             {
@@ -2210,18 +2240,18 @@ namespace Barotrauma.Networking
                     ReadWriteMessage tempBuffer;
                     try
                     {
-                        if (entity is not IServerPositionSync entityPositionSync ||
-                            entity.Removed ||
-                            (entity is Item item && float.IsInfinity(item.PositionUpdateInterval)) ||
-                            (clientSecondsBehindOnEvents > 0.0f && entity.SpawnTime > Timing.TotalTime - clientSecondsBehindOnEvents))
-                        {
-                            c.PendingPositionUpdates.Dequeue();
-                            continue;
-                        }
+                    if (entity is not IServerPositionSync entityPositionSync ||
+                        entity.Removed ||
+                        (entity is Item item && float.IsInfinity(item.PositionUpdateInterval)) ||
+                        (clientSecondsBehindOnEvents > 0.0f && entity.SpawnTime > Timing.TotalTime - clientSecondsBehindOnEvents))
+                    {
+                        c.PendingPositionUpdates.Dequeue();
+                        continue;
+                    }
 
                         tempBuffer = new ReadWriteMessage();
                         tempBuffer.WriteNetSerializableStruct(EntityPositionHeader.FromEntity(entity));
-                        entityPositionSync.ServerWritePosition(tempBuffer, c);
+                    entityPositionSync.ServerWritePosition(tempBuffer, c);
                     }
                     catch (Exception e)
                     {
@@ -2270,6 +2300,7 @@ namespace Barotrauma.Networking
                 outmsg.WriteByte((byte)ServerPacketHeader.UPDATE_INGAME);
                 outmsg.WriteSingle((float)NetTime.Now);
                 outmsg.WriteSingle(EndRoundTimeRemaining);
+                outmsg.WriteSingle(GameMain.GameSession?.RoundDuration ?? 0.0f);
 
                 using (var segmentTable = SegmentTableWriter<ServerNetSegment>.StartWriting(outmsg))
                 {
@@ -2644,7 +2675,7 @@ namespace Barotrauma.Networking
             {
                 selectedSub = GameMain.NetLobbyScreen.SelectedSub;
                 SubmarineInfo enemySub = GameMain.NetLobbyScreen.SelectedEnemySub ?? GameMain.NetLobbyScreen.SelectedSub;
-
+                
                 // Option throws an exception if the value is null, prevent that
                 if (enemySub != null)
                 {
@@ -2669,7 +2700,7 @@ namespace Barotrauma.Networking
 
             return TryStartGameResult.Success;
         }
-
+       
         private bool CheckIfAnyPerksAreIncompatible(SubmarineInfo team1Sub, SubmarineInfo team2Sub, GameModePreset preset, out PerkCollection incompatiblePerks)
         {
             var incompatibleTeam1Perks = ImmutableArray.CreateBuilder<DisembarkPerkPrefab>();
@@ -3476,6 +3507,8 @@ namespace Barotrauma.Networking
                 msg.WriteByte((byte)transitionType);
                 msg.WriteBoolean(wasSaved);
                 msg.WriteInt32(forceWorldStepCount ?? -1);
+                //the final round duration, so the clients' round summaries show the same amount of elapsed work shifts as what the server processed
+                msg.WriteSingle(GameMain.GameSession?.RoundDuration ?? 0.0f);
                 msg.WriteString(endMessage);
                 msg.WriteByte((byte)missions.Count());
                 foreach (Mission mission in missions)
@@ -3814,13 +3847,13 @@ namespace Barotrauma.Networking
             serverPeer.Disconnect(client.Connection, peerDisconnectPacket);
 
             KarmaManager.OnClientDisconnected(client);
-
+            
             // Notify plugins that the client has disconnected
             foreach (var clientDisconnected in PluginData.GetHooks<PluginClientDisconnectedDelegate>())
             {
                 clientDisconnected(client);
             }
-
+            
             // A player disconnecting might impact PvP team assignments if still in the lobby
             if (!GameStarted)
             {

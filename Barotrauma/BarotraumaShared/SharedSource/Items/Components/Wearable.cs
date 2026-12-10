@@ -622,7 +622,7 @@ namespace Barotrauma.Items.Components
                     {
                         limbJoint.IsSevered = false;
                     }
-                    connectedLimb.HiddenByProsthesis = true;
+                    connectedLimb.ReplacedByProsthesis = true;
                     connectedLimb.IsSevered = false;
                     connectedLimb.body.ResetDynamics();
                 }
@@ -657,12 +657,12 @@ namespace Barotrauma.Items.Components
 #if SERVER
             GameMain.NetworkMember?.CreateEntityEvent(character, new Character.CharacterStatusEventData(forceAfflictionData: false, forceLimbSeveringData: true, disableSeverEffects: true));
 #endif
-            return true;
+            return true;        
         }
 
         private void UnequipProsthetic(Character character)
         {
-            //create a new list out of prostheticForLimbs because it can get modified as a result of unequipping prosthetics inside the loop
+            //create a new list out of prostheticForLimbs because it can get modified as a result of unequipping prosthetics inside the loop 
             foreach (var limbWithProsthetic in prostheticForLimbs.ToList())
             {
                 //only "re-sever" the limb if there's no other prostheses worn on it
@@ -673,7 +673,7 @@ namespace Barotrauma.Items.Components
                     DebugConsole.NewMessage($"Re-severing limb {limbWithProsthetic.type}, no other prostheses on limb", Color.Orange);
                     foreach (var connectedLimb in character.AnimController.GetConnectedLimbsFurtherFromMainLimb(limbWithProsthetic))
                     {
-                        connectedLimb.HiddenByProsthesis = false;
+                        connectedLimb.ReplacedByProsthesis = false;
                         connectedLimb.IsSevered = true;
                         connectedLimb.SkipSeveredFadeOutTimer();
                     }
@@ -689,7 +689,7 @@ namespace Barotrauma.Items.Components
             prostheticForLimbs.Clear();
 
 #if SERVER
-            GameMain.NetworkMember?.CreateEntityEvent(character, new Character.CharacterStatusEventData(forceAfflictionData: false, forceLimbSeveringData: true, disableSeverEffects: true));
+            GameMain.NetworkMember?.CreateEntityEvent(character, new Character.CharacterStatusEventData(forceAfflictionData: false, forceLimbSeveringData: true, disableSeverEffects: true));            
 #endif
         }
 
@@ -709,7 +709,7 @@ namespace Barotrauma.Items.Components
             if (picker == null) { return; }
 
             bool isProsthesis = prostheticForLimbs.Any();
-            UnequipProsthetic(character);
+            UnequipProsthetic(character);            
 
             for (int i = 0; i < wearableSprites.Length; i++)
             {

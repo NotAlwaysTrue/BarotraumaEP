@@ -875,6 +875,7 @@ namespace Barotrauma
             AssignRelayToServer("unbindkey", false);
             AssignRelayToServer("savebinds", false);
             AssignRelayToServer("spreadsheetexport", false);
+            AssignRelayToServer("gameversion", false);
 #if DEBUG
             AssignRelayToServer("startgchelper", true);
             AssignRelayToServer("gcprint", true);
@@ -2021,15 +2022,15 @@ namespace Barotrauma
             {
                 if (args.Length != 2) { return; }
 
-                IEnumerable<MapEntity> entities =
-                    Screen.Selected == GameMain.SubEditorScreen ?
+                IEnumerable<MapEntity> entities = 
+                    Screen.Selected == GameMain.SubEditorScreen ? 
                     MapEntity.SelectedList :
                     new List<MapEntity> { Character.Controlled?.SelectedItem };
 
                 foreach (MapEntity me in entities)
                 {
                     bool propertyFound = false;
-                    if (me is not ISerializableEntity serializableEntity) { continue; }
+                    if (me is not ISerializableEntity serializableEntity) { continue; }                    
                     if (serializableEntity.SerializableProperties == null) { continue; }
 
                     if (serializableEntity.SerializableProperties.TryGetValue(args[0].ToIdentifier(), out SerializableProperty property))

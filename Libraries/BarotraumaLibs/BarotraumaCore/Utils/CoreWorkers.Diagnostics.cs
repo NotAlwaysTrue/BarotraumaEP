@@ -15,27 +15,12 @@ internal sealed partial class CoreWorkers
 
     private sealed partial class Lane
     {
-        [ThreadStatic] private static long batchStarted;
-
-        /// <summary>Batches this lane's thread was woken for (it may find no work left).</summary>
+        /// <summary>Batches this core's compute threads were woken for (they may find no work left).</summary>
         internal long Batches;
-        /// <summary>Loop iterations this lane's thread ran.</summary>
+        /// <summary>Loop iterations this core's compute threads ran.</summary>
         internal long Iterations;
-        /// <summary>Stopwatch ticks this lane's thread spent in batches.</summary>
+        /// <summary>Stopwatch ticks this core's compute threads spent in batches, summed over its threads.</summary>
         internal long BusyTicks;
-
-        partial void BatchStarting()
-        {
-            batchStarted = Stopwatch.GetTimestamp();
-            iterationsOnThread = 0;
-        }
-
-        partial void BatchFinished()
-        {
-            Interlocked.Increment(ref Batches);
-            Interlocked.Add(ref Iterations, iterationsOnThread);
-            Interlocked.Add(ref BusyTicks, Stopwatch.GetTimestamp() - batchStarted);
-        }
 
         internal void ResetStatistics()
         {
@@ -45,6 +30,24 @@ internal sealed partial class CoreWorkers
         }
     }
 
+    // A core can run more than one compute thread (one per hyperthread); each adds to its core's Lane.
+    private sealed partial class ComputeWorker
+    {
+        [ThreadStatic] private static long batchStarted;
+
+        partial void BatchStarting()
+        {
+            batchStarted = Stopwatch.GetTimestamp();
+            iterationsOnThread = 0;
+        }
+
+        partial void BatchFinished()
+        {
+            Interlocked.Increment(ref Lane.Batches);
+            Interlocked.Add(ref Lane.Iterations, iterationsOnThread);
+            Interlocked.Add(ref Lane.BusyTicks, Stopwatch.GetTimestamp() - batchStarted);
+        }
+    }
     internal void ResetStatistics()
     {
         foreach (Lane lane in lanes) { lane.ResetStatistics(); }

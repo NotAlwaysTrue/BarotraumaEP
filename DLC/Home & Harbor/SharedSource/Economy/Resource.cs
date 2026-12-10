@@ -23,10 +23,10 @@ namespace HomeAndHarbor
             Dictionary<Identifier, SerializableProperty> dictionary = SerializableProperty.GetProperties(resource);
             foreach (var (name, value) in Properties)
             {
-                if (!dictionary.TryGetValue(name, out SerializableProperty? property))
-                {
+                if (!dictionary.TryGetValue(name, out SerializableProperty? property)) 
+                { 
                     DebugConsole.ThrowError($"Failed to override property \"{name}\" in resource \"{resource.Identifier}\".");
-                    continue;
+                    continue; 
                 }
                 property.TrySetValue(resource, value);
             }
@@ -46,7 +46,7 @@ namespace HomeAndHarbor
             foreach (XAttribute attr in element.Attributes())
             {
                 Identifier name = attr.NameAsIdentifier();
-                if (name == locationAttributeName || name == factionAttributeName || name == excludedLocationAttributeName)
+                if (name == locationAttributeName || name == factionAttributeName || name == excludedLocationAttributeName) 
                 {
                     continue;
                 }
@@ -180,7 +180,7 @@ namespace HomeAndHarbor
         {
             return MatchesDestination(thisLocation, thisLocation);
         }
-
+        
         internal bool MatchesDestination(Location thisLocation, Location destination)
         {
             var thisResourceManager = PersistentOutpostData.GetPersistentOutpostData(thisLocation)?.ResourceManager;
@@ -464,7 +464,7 @@ namespace HomeAndHarbor
         public readonly ImmutableList<(Identifier ResourceIdentifier, PassiveGenerationParams Generation)> GenerationOnTrigger;
 
         /// <summary>
-        /// Resource generation that triggers on the destination when the mission is triggered
+        /// Resource generation that triggers on the destination when the mission is triggered 
         /// (e.g. subtracting money from the destination outpost when a cargo mission departs).
         /// The key is the identifier of the destination outpost resource to modify.
         /// </summary>
@@ -504,7 +504,7 @@ namespace HomeAndHarbor
         /// Maximum distance between this location and the destination of the mission.
         /// </summary>
         public int MaxDistanceFromDestinationOutpost;
-
+        
         /// <summary>
         /// Disallow triggering the mission if there's a mission of any of these types in the path.
         /// </summary>
@@ -530,6 +530,12 @@ namespace HomeAndHarbor
         /// If true, neither the origin nor the destination can belong to a faction that's hostile towards the player.
         /// </summary>
         public bool RequireNonHostileToPlayer;
+
+        /// <summary>
+        /// Can the destination be a gate location between biomes? Should be disabled on missions that can change the faction of the destination,
+        /// because each biome boundary should have a gate for each faction.
+        /// </summary>
+        public bool AllowBiomeGateDestination;
 
         /// <summary>
         /// Content package this trigger is defined in, only used for logging purposes.
@@ -558,6 +564,7 @@ namespace HomeAndHarbor
             AllowedPreviousFactions = element.GetAttributeIdentifierImmutableHashSet(nameof(AllowedPreviousFactions), ImmutableHashSet<Identifier>.Empty);
             MarkLocationAsDiscovered = element.GetAttributeBool(nameof(MarkLocationAsDiscovered), false);
             RequireNonHostileToPlayer = element.GetAttributeBool(nameof(RequireNonHostileToPlayer), false);
+            AllowBiomeGateDestination = element.GetAttributeBool(nameof(AllowBiomeGateDestination), true);
 
             DisallowIfMissionsOfTypeInPath = element.GetAttributeIdentifierImmutableHashSet(nameof(DisallowIfMissionsOfTypeInPath), ImmutableHashSet<Identifier>.Empty);
 
@@ -604,6 +611,8 @@ namespace HomeAndHarbor
         {
             int distanceToDestination = Map.GetDistanceToClosestLocationOrConnection(thisLocation, MaxDistanceFromDestinationOutpost, (Location otherLocation) => otherLocation == destination);
             if (distanceToDestination > MaxDistanceFromDestinationOutpost) { return false; }
+
+            if (!AllowBiomeGateDestination && destination.IsGateBetweenBiomes) { return false; }
 
             if (RequireEnteringLocation && GameMain.GameSession?.GameMode is CampaignMode campaign &&
                 campaign.CurrentLocation != destination)
@@ -726,7 +735,7 @@ namespace HomeAndHarbor
         }
 
         /// <summary>
-        /// If set to a non-negative value, forces the <see cref="Amount"/> to always stay at this specific value.
+        /// If set to a non-negative value, forces the <see cref="Amount"/> to always stay at this specific value. 
         /// Useful for e.g. forcing a resource stay at a given value in an NPC outpost where it's not supposed to be simulated.
         /// </summary>
         [Serialize(-1f, IsPropertySaveable.No, description: "")]
@@ -977,8 +986,8 @@ namespace HomeAndHarbor
                         {
                             EconomySource.RelatedResource => EconomyLogEntryGeneric.Create(LogType.NaturalGenerationWithRelated, resourceToLog, oldAmount, resourceToLog.Amount,
                                 relatedResource: Manager.GetResource(passiveGeneration.RelatedResource)),
-                            EconomySource.SoftCap => EconomyLogEntryGeneric.Create(LogType.NaturalGenerationSoftCap, resourceToLog, oldAmount, resourceToLog.Amount),
-                            _ => EconomyLogEntryGeneric.Create(LogType.NaturalGeneration, resourceToLog, oldAmount, resourceToLog.Amount)
+                            EconomySource.SoftCap         => EconomyLogEntryGeneric.Create(LogType.NaturalGenerationSoftCap, resourceToLog, oldAmount, resourceToLog.Amount),
+                            _                             => EconomyLogEntryGeneric.Create(LogType.NaturalGeneration, resourceToLog, oldAmount, resourceToLog.Amount)
                         };
                     }
 
@@ -1026,7 +1035,7 @@ namespace HomeAndHarbor
             foreach (var missionTrigger in missionTriggers)
             {
                 ProcessMissionTrigger(missionTrigger, currentWorldStep);
-            }
+            }            
         }
 
         public void TryTriggerEvents()
@@ -1249,7 +1258,7 @@ namespace HomeAndHarbor
                             generation.RelatedResource.IsEmpty ? null : resource.Manager.GetResource(generation.RelatedResource)));
             }
         }
-
+        
         private void ProcessEventTrigger(EventTrigger eventTrigger)
         {
             if (Rand.Range(0.0f, 1.0f) > eventTrigger.Probability) { return; }
@@ -1312,7 +1321,7 @@ namespace HomeAndHarbor
             {
                 return;
             }
-            Amount = rand.Next((int)DefaultAmount.X, (int)DefaultAmount.Y);
+            Amount = rand.Next((int)DefaultAmount.X, (int)DefaultAmount.Y);            
         }
 
         public void OnChanged(EconomyLogEntry log) => Manager.OutpostData.StoreResourceChangeEvent(log);
@@ -1347,7 +1356,7 @@ namespace HomeAndHarbor
     }
 
     /// <summary>
-    /// A type of resource that cannot be modified directly.
+    /// A type of resource that cannot be modified directly. 
     /// Note that a resource can be <see cref="ResourcePrefab.Readonly">read only</see> even if it doesn't inherit from this class, e.g. if a LinkedResource displays the value of some readonly property.
     /// </summary>
     /// <param name="element">An XML element we're loading the resource from (= a resource from a campaign save). Note that if you're looking for values defined in the resource prefab, you should be using <see cref="ResourcePrefab.OriginalElement"/>.</param>

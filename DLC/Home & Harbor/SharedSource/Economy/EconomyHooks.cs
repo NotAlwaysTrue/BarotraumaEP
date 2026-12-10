@@ -148,6 +148,14 @@ namespace HomeAndHarbor
 
                 TaxOutpost(data);
             }
+
+            // Finally, re-validate that the active research still meets its prerequisites, that may no longer be the case after the above changes.
+            // Deliberately only validated at world step changes, so in-round changes like reassigning the researcher etc. don't instantly reset the selection.
+            if (GameMain.NetworkMember is not { IsClient: true } && // clients get this from the server
+                ResearchManager.TryGetResearchManagerForCampaign(campaign, out ResearchManager? researchManager))
+            {
+                researchManager.ValidateActiveResearch();
+            }
         }
 
         private static void TaxOutpost(PersistentOutpostData data)
@@ -250,13 +258,16 @@ namespace HomeAndHarbor
         {
             PersistentOutpostData outpostData = PersistentOutpostData.GetPersistentOutpostData(mode.CurrentLocation);
             outpostLeftAtRoundEnd = outpostData;
-            if (outpostData.ResourceManager == null) { return; }
-
-            foreach (var resource in outpostData.ResourceManager.Resources)
+            if (outpostData.ResourceManager != null)
             {
-                resource.OnOutpostExited(Level.Loaded.StartOutpost, outpostData);
+                foreach (var resource in outpostData.ResourceManager.Resources)
+                {
+                    resource.OnOutpostExited(Level.Loaded.StartOutpost, outpostData);
+                }
+                RefreshResourceGenerators(Level.Loaded.StartOutpost, outpostData);
             }
-            RefreshResourceGenerators(Level.Loaded.StartOutpost, outpostData);
+            // From here on, the resource system simulates the outpost until it is actually loaded again
+            outpostData.DetachFromTheLiveOutpost(Level.Loaded.StartOutpost);
 
             if (outpostData.PendingWealthGainToLog != 0f && GameMain.NetworkMember is not { IsClient: true }
                 && outpostData.ResourceManager != null && outpostData.ResourceManager.TryGetResource(new Identifier("wealth"), out Resource? wealthResource))
@@ -284,8 +295,8 @@ namespace HomeAndHarbor
                     {
                         itemResource.FixEmptiedContainers(outpost);
                     }
-                }
-                //update resource status indicators even though resources also do it in OnOutpostEntered
+                }                
+                //update resource status indicators even though resources also do it in OnOutpostEntered 
                 //some of them may depend on other resource status indicators (e.g. happiness and its indicator "miserable" is affected by "insufficientlighting"),
                 //and doing this 2nd pass ensures the order in which we process the indicators doesn't matter (unless there's some cyclical dependency, but that would be a design bug :barodev:)
                 foreach (var resource in outpostData.ResourceManager.Resources)
@@ -299,7 +310,7 @@ namespace HomeAndHarbor
                 }
             }
 
-            outpostData.OutpostFacilities = Option.Some(OutpostFacilityManager.ConstructFromOutpost(outpost));
+            outpostData.OutpostFacilities = Option.Some(OutpostFacilityManager.ConstructFromOutpost(outpost));            
 
             RefreshResourceGenerators(outpost, outpostData);
         }
@@ -310,6 +321,8 @@ namespace HomeAndHarbor
             ArgumentNullException.ThrowIfNull(outpost);
 
             PersistentOutpostData outpostData = PersistentOutpostData.GetPersistentOutpostData(location);
+            // NPC changes in the outpost that was already left mustn't overwrite the offline state, they're already logged
+            if (outpostData.IsDetachedFromTheLiveOutpost) { return; }
             if (outpostData.ResourceManager != null)
             {
                 foreach (var resource in outpostData.ResourceManager.Resources.OrderBy(r => r.Prefab.SpawnOrder))
@@ -321,13 +334,13 @@ namespace HomeAndHarbor
                 }
             }
 
-            outpostData.OutpostFacilities = Option.Some(OutpostFacilityManager.ConstructFromOutpost(outpost));
+            outpostData.OutpostFacilities = Option.Some(OutpostFacilityManager.ConstructFromOutpost(outpost));            
 
             RefreshResourceGenerators(outpost, outpostData);
         }
 
         /// <summary>
-        /// Make the <see cref="PersistentOutpostData.ResourceGenerators">resource generators in the outpost data</see>
+        /// Make the <see cref="PersistentOutpostData.ResourceGenerators">resource generators in the outpost data</see> 
         /// match the actual outpost generator items currently present in the loaded outpost.
         /// Called on outpost entry and exit so the list is up-to-date for worldstep ticks while the player is away.
         /// </summary>

@@ -138,24 +138,24 @@ internal class OutpostManagementUI : IDisposable
             AbsoluteSpacing = 1
         };
 
-        new GUIFrame(new RectTransform(new Point(verticalLayout.Rect.Width, HUDLayoutSettings.ButtonAreaTop.Height), verticalLayout.RectTransform)
+        new GUIFrame(new RectTransform(new Point(verticalLayout.Rect.Width, HUDLayoutSettings.ButtonAreaTop.Height), verticalLayout.RectTransform) 
         { IsFixedSize = true },
             style: null);
 
-        var topFrame = new GUIFrame(new RectTransform(new Vector2(1.0f, 0.15f), verticalLayout.RectTransform, Anchor.Center)
-        { MaxSize = new Point(int.MaxValue, GUI.IntScale(65)) }, style: null);
+        var topFrame = new GUIFrame(new RectTransform(new Vector2(1.0f, 0.15f), verticalLayout.RectTransform, Anchor.Center) 
+            { MaxSize = new Point(int.MaxValue, GUI.IntScale(65)) }, style: null);
         topFrameContents = new GUILayoutGroup(new RectTransform(new Vector2(1.0f, 0.9f), topFrame.RectTransform, Anchor.Center), isHorizontal: true, childAnchor: Anchor.CenterRight)
         {
             AbsoluteSpacing = GUI.IntScale(10)
         };
 
-        string locationNameLabel =
+        string locationNameLabel = 
             //show the name of the location if we're currently at a player-owned outpost or if there's only one player-owned outpost we can be showing in the UI
-            IsPlayerOwned || PersistentOutpostData.GetOwnedLocations().Count() == 1 ?
-                location.DisplayName.Value :
+            IsPlayerOwned || PersistentOutpostData.GetOwnedLocations().Count() == 1 ? 
+                location.DisplayName.Value : 
                 TextManager.Get("outpostbuilderui.title").Value;
 
-        var locationNameBox = new GUITextBox(new RectTransform(new Vector2(0.3f, 1.0f), topFrameContents.RectTransform),
+        var locationNameBox = new GUITextBox(new RectTransform(new Vector2(0.3f, 1.0f), topFrameContents.RectTransform), 
                                              locationNameLabel, font: GUIStyle.LargeFont, textAlignment: Alignment.CenterLeft, style: "GUITextBoxNoBorder", createPenIcon: true)
         {
             Color = Color.Transparent,
@@ -254,7 +254,7 @@ internal class OutpostManagementUI : IDisposable
         outpostBuilderUI?.RecreateMiniMap();
 
         var bottomFrame = new GUIFrame(new RectTransform(new Point(verticalLayout.Rect.Width, HUDLayoutSettings.ButtonAreaTop.Height), verticalLayout.RectTransform, Anchor.BottomCenter)
-        { IsFixedSize = true },
+            { IsFixedSize = true },
             style: null);
 
         verticalLayout.Recalculate();
@@ -265,7 +265,7 @@ internal class OutpostManagementUI : IDisposable
             AbsoluteSpacing = GUI.IntScale(10)
         };
 
-        saveAndReloadLevelButton = new GUIButton(new RectTransform(new Vector2(0.2f, 1.0f), bottomFrameContents.RectTransform), TextManager.Get("outpostbuilderui.SaveAndReloadLevel"),
+        saveAndReloadLevelButton = new GUIButton(new RectTransform(new Vector2(0.2f, 1.0f), bottomFrameContents.RectTransform), TextManager.Get("outpostbuilderui.SaveAndReloadLevel"), 
             style: "OutpostManagementBlankButton")
         {
             ToolTip = TextManager.Get("outpostbuilderui.SaveAndReloadLevel.tooltip"),
@@ -530,7 +530,7 @@ internal class OutpostManagementUI : IDisposable
                     {
                         SetOpen(!isOpen);
                         return true;
-                    }
+                    }                    
                 };
 
                 toggleUIButtonNotification = GameSession.CreateNotificationIcon(toggleUIButton);
@@ -561,7 +561,7 @@ internal class OutpostManagementUI : IDisposable
         if (saveAndReloadLevelButton is { } reloadBtn)
         {
             if (Level.IsLoadedOutpost &&
-                Level.Loaded.StartLocation is { } startLocation &&
+                Level.Loaded.StartLocation is { } startLocation && 
                 PersistentOutpostData.GetPersistentOutpostData(startLocation) is { IsPlayerOwned: true } outpostData)
             {
                 reloadBtn.Visible = true;
@@ -585,17 +585,6 @@ internal class OutpostManagementUI : IDisposable
                 reloadBtn.Visible = false;
             }
         }
-        if (toggleUIButtonNotification != null &&
-            ResearchManager.TryGetResearchManagerForCampaign(GameMain.GameSession?.Campaign, out ResearchManager? researchManager) &&
-            researchPointsResource != null &&
-            GetResourceGenerationForResource(researchPointsResource).Increase > 0)
-        {
-            if (researchManager.ActiveResearch == null || researchManager.ActiveResearch.IsFinished)
-            {
-                toggleUIButtonNotification.Visible = tabs[Tab.Research].NotificationButton.Visible = true;
-                toggleUIButtonNotification.ToolTip = tabs[Tab.Research].NotificationButton.ToolTip = TextManager.Get("outpostbuilderui.researchnotselected");
-            }
-        }
 
         if (isOpen)
         {
@@ -613,6 +602,17 @@ internal class OutpostManagementUI : IDisposable
         }
         else
         {
+            if (toggleUIButtonNotification != null &&
+                ResearchManager.TryGetResearchManagerForCampaign(GameMain.GameSession?.Campaign, out ResearchManager? researchManager) &&
+                researchPointsResource != null &&
+                GetResourceGenerationForResource(researchPointsResource).Increase > 0)
+            {
+                if (researchManager.ActiveResearch == null || researchManager.ActiveResearch.IsFinished)
+                {
+                    toggleUIButtonNotification.Visible = tabs[Tab.Research].NotificationButton.Visible = true;
+                    toggleUIButtonNotification.ToolTip = tabs[Tab.Research].NotificationButton.ToolTip = TextManager.Get("outpostbuilderui.researchnotselected");
+                }
+            }
             UpdateResourceIndicatorVisibilities();
             resourceGeneratorCheckTimer = 0f;
         }
@@ -662,7 +662,7 @@ internal class OutpostManagementUI : IDisposable
             foreach ((Tab tab, TabUI tabUI) in tabs)
             {
                 //only overview and research tabs are available "remotely" (when not in a player-owned outpost)
-                SetLock(tabUI.Button, tabEnabled: tab is Tab.Overview or Tab.Research,
+                SetLock(tabUI.Button, tabEnabled: tab is Tab.Overview or Tab.Research, 
                     lockTooltip: "outpostbuilderui.unavailablewhennotinoutpost".ToIdentifier());
             }
             return;
@@ -806,6 +806,7 @@ internal class OutpostManagementUI : IDisposable
             float[] applicableGeneratedAmounts = activeGenerators
                              .SelectMany(rg => rg.ProducedResourcesList.Select(producedResource => (Generator: rg, ProducedResource: producedResource)))
                              .Where(g => g.ProducedResource.Identifier == resource.Identifier && g.ProducedResource.MatchesLocation(resourceLocation))
+                             .Where(g => g.ProducedResource.IsBelowMaxItemCount(mainResource.Manager, useLoadedOutpost: true))
                              .Select(gp => gp.ProducedResource.GetScaledAmount(gp.Generator.AssignedSkillLevel, mainResource.Manager)
                                            * gp.Generator.GetDiminishingReturnMultiplier(mainResource.Manager.OutpostData))
                              .ToArray();
@@ -814,10 +815,10 @@ internal class OutpostManagementUI : IDisposable
             increase += applicableGeneratedAmounts.Where(static a => a > 0f).Sum(static a => MathF.Abs(a));
 
             var conversions = activeGenerators
-                                .SelectMany(static rg =>
+                                .SelectMany(static rg => 
                                     rg.ConvertedItemsList.Where(ci => rg.IsConversionEnabled(ci))
                                 .Select(ci => (rg, Conversion: ci)))
-                                .Where(g =>
+                                .Where(g => 
                                     g.Conversion.HasRequiredConsumedItems(outpostData?.ResourceManager, g.rg.AssignedSkillLevel) &&
                                     g.Conversion.MeetsRequirement(outpostData?.ResourceManager));
 

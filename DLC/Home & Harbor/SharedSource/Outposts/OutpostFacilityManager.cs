@@ -30,6 +30,8 @@ namespace HomeAndHarbor
                 if (item.GetRootInventoryOwner() is Character ownerCharacter) { continue; }
                 //plants only count when planted and alive (not e.g. seeds in a cabinet, or dead plants)
                 if (item.GetComponent<Growable>() is { } growable && !IsLivingPlant(item, growable)) { continue; }
+                //attachable devices (e.g. grow lights) only count when installed, not when stored in a container or lying loose
+                if (item.GetComponent<Holdable>() is { Attachable: true, Attached: false }) { continue; }
                 builder.TryGetValue(item.Prefab, out int itemCount);
                 builder[item.Prefab] = ++itemCount;
             }
@@ -48,13 +50,13 @@ namespace HomeAndHarbor
                 if (itemElement.NameAsIdentifier() == nameof(Item))
                 {
                     Identifier itemIdentifier = itemElement.GetAttributeIdentifier("identifier", Identifier.Empty);
-                    if (!ItemPrefab.Prefabs.TryGet(itemIdentifier, out ItemPrefab? result))
+                    if (!ItemPrefab.Prefabs.TryGet(itemIdentifier, out ItemPrefab? result)) 
                     {
                         DebugConsole.ThrowError($"Error while loading an {nameof(OutpostFacilityManager)} for {debugLogName}: could not find the item {itemIdentifier}.");
                         continue;
                     }
 
-                    if (itemElement.GetAttributeBool(nameof(Item.NonInteractable), false) ||
+                    if (itemElement.GetAttributeBool(nameof(Item.NonInteractable), false) || 
                         itemElement.GetAttributeBool(nameof(Item.HiddenInGame), false))
                     {
                         continue;

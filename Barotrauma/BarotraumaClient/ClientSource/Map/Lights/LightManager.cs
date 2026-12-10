@@ -236,10 +236,10 @@ namespace Barotrauma.Lights
                 }
 
                 try
-                {
+                    {
                     using var update = ThreadManager.Instance.EnterParallelUpdate();
-                    task.Calculate();
-                }
+                        task.Calculate();
+                    }
                 finally
                 {
                     lock (pendingRayCasts) { scheduledRayCasts.Remove(task.LightSource); }
@@ -358,7 +358,7 @@ namespace Barotrauma.Lights
             {
                 if (light.IsBackground || light.CurrentBrightness <= 0.0f) { continue; }
                 //draw limb lights at this point, because they were skipped over previously to prevent them from being obstructed
-                if (light.ParentBody?.UserData is Limb limb && !limb.Hide) { light.DrawSprite(spriteBatch, cam); }
+                if (light.ParentBody?.UserData is Limb limb && !limb.HideSprite) { light.DrawSprite(spriteBatch, cam); }
             }
             spriteBatch.End();
 

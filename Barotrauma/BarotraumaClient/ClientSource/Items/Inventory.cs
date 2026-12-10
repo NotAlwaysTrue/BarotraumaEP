@@ -224,7 +224,7 @@ namespace Barotrauma
 
             return character?.AnimController.HasIntactLimb(limbType) ?? false;
         }
-
+        
         public class SlotReference
         {
             public readonly Inventory ParentInventory;
@@ -278,7 +278,7 @@ namespace Barotrauma
                         }
                         Tooltip = RichString.Rich(Tooltip);
                     }
-                    return;
+                    return; 
                 }
                 IEnumerable<Item> itemsInSlot = null;
                 if (ParentInventory != null && Item != null)
@@ -440,10 +440,18 @@ namespace Barotrauma
             get
             {
                 return Character.Controlled != null &&
-                  !Character.Controlled.HasSelectedAnyItem &&
+                  (!Character.Controlled.HasSelectedAnyItem || IsOnlyPlanterPanelOpen(Character.Controlled)) &&
                   CharacterHealth.OpenHealthWindow == null &&
                   DraggingItems.Any();
             }
+        }
+
+        private static bool IsOnlyPlanterPanelOpen(Character character)
+        {
+            return
+                character.SelectedSecondaryItem == null &&
+                character.SelectedItem is { } selectedItem &&
+                selectedItem.ActiveHUDs.Any(hud => hud is Planter);
         }
 
         public static readonly List<Item> doubleClickedItems = new List<Item>();
@@ -702,9 +710,9 @@ namespace Barotrauma
             }
 
             IEnumerable<Item> interactableItems = slots[slotIndex].Items;
-            if (Screen.Selected == GameMain.GameScreen)
-            {
-                interactableItems = interactableItems.Where(static it => it.IsInteractable(Character.Controlled) && !it.IsStuckInHandSlot);
+            if (Screen.Selected == GameMain.GameScreen) 
+            { 
+                interactableItems = interactableItems.Where(static it => it.IsInteractable(Character.Controlled) && !it.IsStuckInHandSlot); 
             }
             if (interactableItems.None()) { return; }
 
@@ -939,7 +947,7 @@ namespace Barotrauma
         }
 
         /// <summary>
-        /// Is the cursor currently on any inventory element? This includes all inventory elements
+        /// Is the cursor currently on any inventory element? This includes all inventory elements 
         /// (the character's normal inventory slots, inventory slots in item UIs, the hovering subinventories)
         /// </summary>
         public static bool IsMouseOnInventory
@@ -948,7 +956,7 @@ namespace Barotrauma
         }
 
         /// <summary>
-        /// Is the cursor currently on a subinventory element
+        /// Is the cursor currently on a subinventory element 
         /// (= the hovering inventory that pops up when you bring your cursor over e.g. a toolbelt or some other item you can put things inside)?
         /// </summary>
         public static bool IsMouseOnSubInventoryHoverArea
@@ -990,7 +998,7 @@ namespace Barotrauma
             if (CrewManager.IsCommandInterfaceOpen) { return false; }
             if (CharacterHUD.HideHUD) { return false; }
             if (Character.Controlled == null) { return false; }
-            if (GUIMessageBox.MessageBoxes.Any(mb => mb.CanBeFocused && mb.MouseRect.Contains(PlayerInput.MousePosition))) { return false; }
+            if (MessageBoxInput.BlocksPointer(PlayerInput.MousePosition)) { return false; }
 
             foreach (SlotReference highlightedSubInventorySlot in highlightedSubInventorySlots)
             {
@@ -1137,7 +1145,7 @@ namespace Barotrauma
             {
                 VisualSlot slot = inv.visualSlots[i];
                 Item item = inv.slots[i].FirstOrDefault();
-                if (slot.EquipButtonRect.Contains(PlayerInput.MousePosition) &&
+                if (slot.EquipButtonRect.Contains(PlayerInput.MousePosition) && 
                     item != null && item.AllowedSlots.Contains(InvSlotType.Any) &&
                     inv.slots[i].ShowEquipButton)
                 {
@@ -1289,8 +1297,6 @@ namespace Barotrauma
                 {
                     if (selectedPlanter.TryPlantItem(DraggingItems.First(), Character.Controlled))
                     {
-                        // Close the panel so the picking coroutine isn't immediately cancelled (same as with uprooting)
-                        Character.Controlled.SelectedItem = null;
                         SoundPlayer.PlayUISound(GUISoundType.PickItem);
                     }
                     // Either way, claim the drop so an incompatible item is "returned" back where it came from instead of dropping on the floor
@@ -1691,7 +1697,7 @@ namespace Barotrauma
                 {
                     DrawToolTip(spriteBatch, slotIconTooltip, slotRect);
                 }
-                else if (selectedSlot.Tooltip != null &&
+                else if (selectedSlot.Tooltip != null && 
                     !selectedSlot.Tooltip.SanitizedString.IsNullOrWhiteSpace())
                 {
                     DrawToolTip(spriteBatch, selectedSlot.Tooltip, slotRect);

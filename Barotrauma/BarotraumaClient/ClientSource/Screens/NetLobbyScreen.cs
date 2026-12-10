@@ -5601,7 +5601,7 @@ namespace Barotrauma
                     Stretch = true,
                     RelativeSpacing = 0.02f
                 };
-
+                
                 var dragIndicator = new GUIButton(new RectTransform(new Vector2(0.5f, 0.5f), frameContent.RectTransform, scaleBasis: ScaleBasis.BothHeight), style: "GUIDragIndicator")
                 {
                     CanBeFocused = false
@@ -5796,7 +5796,14 @@ namespace Barotrauma
                                    onUpdate: (f, component) =>
                                    {
                                        TimeSpan difference = waitUntilTime.ToUtcValue() - DateTime.UtcNow;
-                                       float seconds = (float)difference.TotalSeconds;
+                                       float seconds = Math.Max((float)difference.TotalSeconds, 0.0f);
+
+                                       //AFK clients don't join the round, so nothing else would close the warning when the round starts
+                                       if (seconds <= 0.0f && AFKSelected)
+                                       {
+                                           messageBox.Close();
+                                           return;
+                                       }
 
                                        progress.BarSize = seconds / (float)differenceFromStart.TotalSeconds;
 

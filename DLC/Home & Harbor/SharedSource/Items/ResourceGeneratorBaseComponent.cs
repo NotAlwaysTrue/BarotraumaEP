@@ -161,9 +161,9 @@ namespace HomeAndHarbor
             // Make sure the clients know about the state of the resource generator
             CoroutineManager.Invoke(CoroutineThread.Simulation, () =>
             {
-                if (item.FullyInitialized && !item.Removed)
-                {
-                    item.CreateServerEvent(this);
+                if (item.FullyInitialized && !item.Removed) 
+                { 
+                    item.CreateServerEvent(this); 
                 }
             }, delay: 0.1f);
 #endif
@@ -200,6 +200,7 @@ namespace HomeAndHarbor
         public void RefreshIsActive(bool forceNetworkEvent = false)
         {
             if (GameMain.NetworkMember is { IsClient: true }) { return; }
+            if (PersistentOutpostData.IsTheLoadedOutpostDetached) { return; } // the resource system handles the simulation
 
             bool shouldBeActive = ShouldResourceGeneratorBeActive();
 #if SERVER
@@ -207,8 +208,17 @@ namespace HomeAndHarbor
             {
                 item.CreateServerEvent(this);
             }
+#elif CLIENT
+            bool activityChanged = shouldBeActive != ResourceGenerator.IsActive;
 #endif
             ResourceGenerator.IsActive = shouldBeActive;
+#if CLIENT
+            // Single player equivalent of the refresh in ClientEventRead, the research tiers depend on which generators are active
+            if (activityChanged)
+            {
+                OutpostManagementUI.Instance?.TechnologyUIs.ForEach(techUi => techUi.RecreateFramesAndTierLabels());
+            }
+#endif
         }
 
         protected virtual bool ShouldResourceGeneratorBeActive()

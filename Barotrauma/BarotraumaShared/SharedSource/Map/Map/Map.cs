@@ -687,7 +687,8 @@ namespace Barotrauma
                     leftMostLocation.IsGateBetweenBiomes = true;
                     Connections[i].Locked = true;
 
-                    if (leftMostLocation.Type.HasOutpost && campaign != null && gateFactions.Any())
+                    //assigned to non-outpost gates too: they're changed to outposts later, and ChangeType keeps the existing faction
+                    if (campaign != null && gateFactions.Any())
                     {
                         leftMostLocation.Faction = gateFactions[connectionsBetweenZones[leftZone].IndexOf(Connections[i]) % gateFactions.Count];
                     }
@@ -760,7 +761,7 @@ namespace Barotrauma
                     //(a mod might have some special "biome gate" location types that are meant just for the gate locations)
                     potentialGateLocationTypes.Where(lt => lt.AreaSettings.None(areaSettings => areaSettings.Commonness > 0.0f || areaSettings.HasCounts)).GetRandom(Rand.RandSync.ServerAndClient);
 
-                if (gateLocation == null)
+                if (gateLocationType == null)
                 {
                     DebugConsole.ThrowError($"Failed to find a suitable location type for a gate location at the end of the biome {gateLocation.Biome}.");
                     continue;
@@ -831,7 +832,7 @@ namespace Barotrauma
             mapLocationTypeGenerator.AssignLocationTypesBasedOnCount(gateLocations, locations: locationsToAssign);
 
             foreach (LocationConnection connection in Connections) 
-            {
+            { 
                 connection.LevelData = new LevelData(connection, this);
             }
 
@@ -1041,7 +1042,7 @@ namespace Barotrauma
                 Location connectTo = null;
                 foreach (Location location in Locations)
                 {
-                    if (!location.Biome.IsEndBiome && location != previousToEndLocation &&
+                    if (!location.Biome.IsEndBiome && location != previousToEndLocation && 
                         (connectTo == null || location.MapPosition.X > connectTo.MapPosition.X))
                     {
                         connectTo = location;
@@ -1719,10 +1720,10 @@ namespace Barotrauma
             return int.MaxValue;
         }
 
-        /// <summary>
+        /// <summary>  
         /// Get the path from the start location to a destination location. Uses a simple flood fill algorithm.
-        /// </summary>
-        /// <returns>The path as a list of locations, or an empty list if no path is found.</returns>
+        /// </summary>  
+        /// <returns>The path as a list of locations, or an empty list if no path is found.</returns>  
         /// <param name="connectionFilter">Optional filter that determines whether a connection can be traversed.</param>
         public static List<Location> GetPathToLocation(Location startLocation, Location destination, int maxDistance, Func<LocationConnection, bool> connectionFilter = null)
         {
@@ -1980,12 +1981,12 @@ namespace Barotrauma
                         break;
                     case "radiation":
                         Radiation = new Radiation(this, generationParams.RadiationParams, subElement);
-
+                        
                         if (DetermineRadiationDisabledByPlugin())
                         {
                             Radiation.Enabled = false;
                         }
-
+                        
                         break;
                     case "discovered":
                         bool trackedVisitedEmptyLocations = subElement.GetAttributeBool("trackedvisitedemptylocations", false);

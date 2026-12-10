@@ -14,7 +14,7 @@ namespace Barotrauma.Items.Components
             public readonly CustomInterfaceElement BtnElement;
 
             public readonly Character User;
-
+            
             public EventData(CustomInterfaceElement btnElement, Character user)
             {
                 BtnElement = btnElement;
@@ -234,6 +234,14 @@ namespace Barotrauma.Items.Components
             set;
         }
 
+        [Serialize(false, IsPropertySaveable.No, description: "Should the interface be disabled for other characters when someone is operating the item (= is the user of a Controller component of the item)? " +
+            "Can be used to prevent others from messing with the interface while e.g. a gunner is using a periscope.")]
+        public bool DisableWhenOperatedByOther
+        {
+            get;
+            set;
+        }
+
         private readonly List<CustomInterfaceElement> customInterfaceElementList = new List<CustomInterfaceElement>();
 
         public IEnumerable<InputType> GetKeyBinds
@@ -387,12 +395,35 @@ namespace Barotrauma.Items.Components
 #endif
         }
 
+        /// <summary>
+        /// Can the character interact with the elements of the interface?
+        /// </summary>
+        private bool CanInteract(Character character)
+        {
+            if (!IsEnabled) { return false; }
+            if (DisableWhenOperatedByOther && IsOperatedByOther(character)) { return false; }
+            return true;
+        }
+
+        /// <summary>
+        /// Is some other character currently operating the item (= is the user of one of the item's Controllers)?
+        /// </summary>
+        private bool IsOperatedByOther(Character character)
+        {
+            foreach (Controller controller in item.GetComponents<Controller>())
+            {
+                if (controller.User is not { Removed: false } user) { continue; }
+                if (user != character && user.IsAnySelectedItem(item)) { return true; }
+            }
+            return false;
+        }
+
         partial void UpdateLabelsProjSpecific();
 
         partial void UpdateSignalsProjSpecific();
 
-        partial void InitProjSpecific();
-
+        partial void InitProjSpecific();     
+        
         private void ButtonClicked(CustomInterfaceElement btnElement, Character user)
         {
             if (btnElement == null) { return; }

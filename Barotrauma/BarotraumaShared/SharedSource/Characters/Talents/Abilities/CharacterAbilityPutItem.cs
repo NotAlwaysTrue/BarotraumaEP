@@ -1,4 +1,4 @@
-﻿namespace Barotrauma.Abilities
+namespace Barotrauma.Abilities
 {
     class CharacterAbilityPutItem : CharacterAbility
     {
@@ -36,7 +36,7 @@
             {
                 if (GameMain.GameSession?.RoundEnding ?? true)
                 {
-                    Item item = new Item(itemPrefab, Character.WorldPosition, Character.Submarine);
+                    Item item = Item.Create(itemPrefab, Character.WorldPosition, Character.Submarine);
                     if (!Character.Inventory.TryPutItem(item, Character, item.AllowedSlots))
                     {
                         foreach (Item containedItem in Character.Inventory.AllItemsMod)

@@ -11,9 +11,9 @@ partial class SingularityReactor : ReactorBase
 {
     //the rate at which the reactor is being run on (higher rate -> higher temperature)
     private float feedingRate;
-
+    
     private float containmentRate;
-
+    
     private float? signalControlledTargetFeedingRate, signalControlledTargetContainmentRate;
     private double lastReceivedFeedingRateSignalTime, lastReceivedContainmentRateSignalTime;
 
@@ -64,6 +64,28 @@ partial class SingularityReactor : ReactorBase
 
     private float containmentFieldMatchError;
 
+    /// <summary>
+    /// <see cref="containmentFieldMatchError"/> smoothed over time. Used for calculating the instability, so it doesn't jump abruptly
+    /// when the match error changes suddenly (e.g. when switching automatic control on or off, or when receiving a correction from the server).
+    /// </summary>
+    private float smoothedContainmentFieldMatchError;
+
+    /// <summary>
+    /// How fast <see cref="smoothedContainmentFieldMatchError"/> follows <see cref="containmentFieldMatchError"/> (units per second, the error is in the range of 0-1).
+    /// </summary>
+    private const float ContainmentFieldMatchErrorSmoothingSpeed = 0.25f;
+
+    /// <summary>
+    /// Minimum degree of success a bot needs to be able to adjust the containment field.
+    /// </summary>
+    private const float MinDegreeOfSuccessToAdjustContainmentField = 0.25f;
+
+    /// <summary>
+    /// Is the reactor on automatic control? If so, the match error is determined in <see cref="UpdateAutoTemp"/> (based on the operating bot's skill, if any) instead of the graph.
+    /// In multiplayer, only the server determines it (clients don't know which bot is operating the reactor).
+    /// </summary>
+    private bool IsContainmentFieldMatchErrorAutomatic => PowerOn && AutoTemp;
+
     private LightComponent? feedingRateLight, containmentRateLight;
     private Color feedingRateLightColor, containmentRateLightColor;
 
@@ -101,15 +123,15 @@ partial class SingularityReactor : ReactorBase
     private readonly List<Pump> stabilizers = [];
 
     public bool SingularityUnstable => currentInstability > SingularityEscapeMinInstability / 100.0f;
-
+                    
     [Serialize(0.0f, IsPropertySaveable.Yes, description: "Current feeding rate of the reactor (0% - 100%). Intended to be used by StatusEffect conditionals (setting the value from XML is not recommended).")]
     public float FeedingRate
     {
         get { return feedingRate; }
-        set
+        set 
         {
             if (!MathUtils.IsValid(value)) return;
-            feedingRate = MathHelper.Clamp(value, 0.0f, 100.0f);
+            feedingRate = MathHelper.Clamp(value, 0.0f, 100.0f); 
         }
     }
 
@@ -182,6 +204,11 @@ partial class SingularityReactor : ReactorBase
     protected override float PowerGenerationRate { get => FeedingRate; set => FeedingRate = value; }
     protected override float TargetPowerGenerationRate { get => TargetFeedingRate; set => TargetFeedingRate = value; }
 
+    /// <summary>
+    /// The reactor collapses when it breaks, so bots should repair it before it gets that far.
+    /// </summary>
+    protected override float AIRepairConditionThreshold => 10.0f;
+
     protected override float OutputControlRate { get => 100.0f - ContainmentRate; set => ContainmentRate = 100.0f - value; }
     protected override float TargetOutputControlRate { get => 100.0f - TargetContainmentRate; set => TargetContainmentRate = 100.0f - value; }
 
@@ -230,7 +257,7 @@ partial class SingularityReactor : ReactorBase
             {
                 GameServer.Log(GameServer.CharacterLogName(lastUser) + " adjusted reactor settings: " +
                         "Singularity strength: " + (int)((Singularity?.NormalizedStrength ?? 0.0f) * 100.0f) +
-                        ", Singularity instability: " + (int)(Singularity == null ? 0 : currentInstability) + "%" +
+                        ", Singularity instability: " + (int)(Singularity == null ? 0 : (currentInstability * 100.0f)) + "%" +
                         ", Feeding rate: " + (int)TargetFeedingRate +
                         ", Containment rate: " + (int)ContainmentRate +
                         (AutoTemp ? ", Autotemp ON" : ", Autotemp OFF"),
@@ -284,10 +311,10 @@ partial class SingularityReactor : ReactorBase
 
             if (!stabilizer.Item.InWater && stabilizer.IsOn && stabilizer.FlowPercentage < 0.0f)
             {
-                stabilizer.Item.Condition -= MathHelper.Lerp(MinStabilizerDamage, MaxStabilizerDamage, TargetContainmentRate) * deltaTime;
+                stabilizer.Item.Condition -= MathHelper.Lerp(MinStabilizerDamage, MaxStabilizerDamage, TargetContainmentRate / 100.0f) * deltaTime;
             }
         }
-
+        
         TargetContainmentRate = Math.Min(maxContainmentRate, TargetContainmentRate);
 
         float maxPowerOut = GetMaxOutput();
@@ -296,7 +323,7 @@ partial class SingularityReactor : ReactorBase
         {
             TargetFeedingRate = AdjustValueWithoutOverShooting(TargetFeedingRate, signalControlledTargetFeedingRate.Value, deltaTime * SignalControlledAdjustmentSpeed);
 #if CLIENT
-            FeedingRateScrollBar.BarScroll = TargetFeedingRate / 100.0f;
+            FeedingRateScrollBar.BarScroll = TargetFeedingRate / 100.0f;                
 #endif
         }
         else
@@ -318,9 +345,7 @@ partial class SingularityReactor : ReactorBase
         UpdateSingularity(deltaTime);
 
         UpdateFailures(deltaTime);
-#if CLIENT
-        UpdateGraphs(deltaTime);
-#endif
+        //note: graphs are updated in ReactorBase.Update, no need to call UpdateGraphs here
         AvailableFuel = 0.0f;
     }
 
@@ -351,14 +376,14 @@ partial class SingularityReactor : ReactorBase
             }
         }
 
-        if (!PowerOn)
-        {
+        if (!PowerOn) 
+        { 
             //can't turn the reactor off when in critical condition
             if (Singularity != null && InCriticalCondition)
             {
                 PowerOn = true;
             }
-            return;
+            return; 
         }
 
         if (Level.Loaded is not { Generating: true } &&
@@ -417,9 +442,9 @@ partial class SingularityReactor : ReactorBase
                 * MathHelper.Lerp(2.0f, 0.5f, MathF.Sqrt(NormalizedContainmentRate));
             const float MinStrengthAdjustmentSpeed = 10.0f;
             const float MaxStrengthAdjustmentSpeed = 100.0f;
-            Singularity.Strength = AdjustValueWithoutOverShooting(Singularity.Strength, targetStrength,
+            Singularity.Strength = AdjustValueWithoutOverShooting(Singularity.Strength, targetStrength, 
                 speed: MathHelper.Lerp(MinStrengthAdjustmentSpeed, MaxStrengthAdjustmentSpeed, NormalizedFeedingRate) * deltaTime);
-
+            
             if (Singularity.Item.body is { } body)
             {
                 Vector2 singularityTargetPos = item.WorldPosition;
@@ -433,7 +458,7 @@ partial class SingularityReactor : ReactorBase
                 {
                     Singularity.Item.SetTransform(item.SimPosition + ConvertUnits.ToSimUnits(transformedOffset), rotation: 0.0f);
                     Singularity.Item.CurrentHull = item.CurrentHull;
-                    Singularity.Item.Submarine = body.Submarine = item.Submarine;
+                    Singularity.Item.Submarine = body.Submarine =  item.Submarine;
                     body.LinearVelocity = Vector2.Zero;
                 }
                 else
@@ -478,6 +503,8 @@ partial class SingularityReactor : ReactorBase
 
     private void UpdateContainmentField(float deltaTime)
     {
+        smoothedContainmentFieldMatchError = AdjustValueWithoutOverShooting(smoothedContainmentFieldMatchError, containmentFieldMatchError,
+            speed: ContainmentFieldMatchErrorSmoothingSpeed * deltaTime);
         currentInstability = GetInstability();
 
         //server handles updating the containment field
@@ -507,7 +534,7 @@ partial class SingularityReactor : ReactorBase
             }
 
             if (changeOffset)
-            {
+            { 
                 float maxChange = MathHelper.Lerp(0.0f, 2.0f, graphInstability);
                 containmentFieldTargetOffset = MathHelper.Clamp(containmentFieldTargetOffset + Rand.Range(-maxChange, maxChange), MinContainmentFieldOffset, MaxContainmentFieldOffset);
             }
@@ -532,9 +559,7 @@ partial class SingularityReactor : ReactorBase
         float generatedPower = GetGeneratedPower();
         minUpdatePowerOut = Math.Max(0, generatedPower * (1.0f - tolerance));
         maxUpdatePowerOut = Math.Max(minUpdatePowerOut, generatedPower * (1.0f + tolerance));
-
-        float maxPowerOut = GetMaxOutput();
-        return new PowerRange(0.0f, GetGeneratedPower(), maxPowerOut);
+        return new PowerRange(minUpdatePowerOut, maxUpdatePowerOut, GetMaxOutput());
     }
 
     private float GetSingularityStrengthFluctuation(float deltaTime)
@@ -592,7 +617,7 @@ partial class SingularityReactor : ReactorBase
         //matching containment field manually reduces instability
         const float InstabilityAtBestGraphMatch = 0.05f;
         const float InstabilityAtWorstGraphMatch = 2.5f;
-        instability *= MathHelper.Lerp(InstabilityAtBestGraphMatch, InstabilityAtWorstGraphMatch, MathF.Pow(containmentFieldMatchError, 2.0f));
+        instability *= MathHelper.Lerp(InstabilityAtBestGraphMatch, InstabilityAtWorstGraphMatch, MathF.Pow(smoothedContainmentFieldMatchError, 2.0f));
         instability = MathHelper.Max(0.0f, instability);
 
         return instability;
@@ -611,7 +636,7 @@ partial class SingularityReactor : ReactorBase
     /// <summary>
     /// Do we need more fuel to generate enough power to match the current load.
     /// </summary>
-    /// <param name="minimumOutputRatio">How low we allow the output/load ratio to go before loading more fuel.
+    /// <param name="minimumOutputRatio">How low we allow the output/load ratio to go before loading more fuel. 
     /// 1.0 = always load more fuel when maximum output is too low, 0.5 = load more if max output is 50% of the load</param>
     protected override bool NeedMoreFuel(float minimumOutputRatio, float minCondition = 0)
     {
@@ -632,7 +657,7 @@ partial class SingularityReactor : ReactorBase
     private void UpdateFailures(float deltaTime)
     {
         item.SendSignal(InCriticalCondition ? "1" : "0", "collapse_warning");
-        item.SendSignal(IsSingularityEscaping ? "1" : "0", "escape_warning");
+        item.SendSignal(IsSingularityEscaping ? "1" : "0", "escape_warning");        
     }
 
     public override void UpdateAutoTemp(float speed, float deltaTime, Character operatingCharacter)
@@ -642,12 +667,13 @@ partial class SingularityReactor : ReactorBase
         float desiredContainmentRate = 70.0f;
 
         //almost at the instability threshold, reduce feeding rate and increase containment
-        bool closeToEscapeThreshold =
-            currentInstability > SingularityEscapeMinInstability / 100.0f * 0.95f ||
+        bool closeToEscapeThreshold = 
+            currentInstability > SingularityEscapeMinInstability / 100.0f - 0.05f ||
+            SingularityStrength > SingularityStrengthDamageThreshold - 1.0f ||
             escapeContainmentTimer > EscapeContainmentDelay / 2.0f;
         if (closeToEscapeThreshold)
         {
-            TargetFeedingRate -= speed * 5 * deltaTime;
+            TargetFeedingRate -= speed * 10 * deltaTime;
         }
         else if (Math.Abs(Load - generatedPower) > 1.0f)
         {
@@ -670,26 +696,46 @@ partial class SingularityReactor : ReactorBase
         }
 
         float containmentRateDiff = desiredContainmentRate - TargetContainmentRate;
-        TargetContainmentRate += containmentRateDiff * 0.1f * speed * deltaTime;
+        TargetContainmentRate += containmentRateDiff * 0.1f * speed * deltaTime; 
         if (closeToEscapeThreshold)
         {
-            TargetContainmentRate += speed * 5 * deltaTime;
+            TargetContainmentRate += speed * 10 * deltaTime;
         }
-        if (operatingCharacter != null)
+        else
+        {
+            //move the containment rate back down, but always keeping it above 20% to be on the safe side
+            TargetContainmentRate = Math.Max(20.0f, TargetContainmentRate - speed * 5.0f * deltaTime);
+        }
+
+        //arbitrary number chosen by experimentation, makes the autopilot and low-skill bots able to push the reactor to about 75% of the max output
+        float lowSkillContainmentFieldMatchError = 0.4f;
+
+        if (operatingCharacter != null && degreeOfSuccess > MinDegreeOfSuccessToAdjustContainmentField)
         {
             //higher level characters can also adjust the containment field
-            if (degreeOfSuccess > 0.25f)
-            {
-                containmentFieldAmplitude = adjustValueWithoutOverShooting(containmentFieldAmplitude, containmentFieldTargetAmplitude, speed * degreeOfSuccess * deltaTime);
-                containmentFieldOffset = adjustValueWithoutOverShooting(containmentFieldOffset, containmentFieldTargetOffset, speed * degreeOfSuccess * deltaTime);
+            //"fake" how well the bots are playing the containment field minigame: the higher their skill, the smaller the error.
+            containmentFieldMatchError =
+                MathHelper.Lerp(lowSkillContainmentFieldMatchError, 0.05f, MathHelper.Clamp(degreeOfSuccess, 0.0f, 1.0f));
+            float targetAmplitude = containmentFieldTargetAmplitude;
+            float targetOffset = containmentFieldTargetOffset;
 #if CLIENT
-                if (ContainmentFieldAmplitudeScrollBar != null)
-                {
-                    ContainmentFieldAmplitudeScrollBar.BarScrollValue = containmentFieldAmplitude;
-                    ContainmentFieldOffsetScrollBar.BarScrollValue = -containmentFieldOffset;
-                }
+            //match the target values at the center of the graph (where they're compared against), not the latest ones at the right edge
+            (targetAmplitude, targetOffset) = GetContainmentFieldTargetAtGraphCenter();
 #endif
+            containmentFieldAmplitude = adjustValueWithoutOverShooting(containmentFieldAmplitude, targetAmplitude, speed * degreeOfSuccess * deltaTime);
+            containmentFieldOffset = adjustValueWithoutOverShooting(containmentFieldOffset, targetOffset, speed * degreeOfSuccess * deltaTime);
+#if CLIENT
+            if (ContainmentFieldAmplitudeScrollBar != null)
+            {
+                ContainmentFieldAmplitudeScrollBar.BarScrollValue = containmentFieldAmplitude;
+                ContainmentFieldOffsetScrollBar.BarScrollValue = -containmentFieldOffset;
             }
+#endif            
+        }
+        else if (GameMain.NetworkMember is not { IsClient: true })
+        {
+            //clients receive the match error from the server (bots are only ever the operatingCharacter server-side, so clients can't determine it themselves)
+            containmentFieldMatchError = lowSkillContainmentFieldMatchError;
         }
 
 #if CLIENT
@@ -747,9 +793,9 @@ partial class SingularityReactor : ReactorBase
                     }
                 }
             }
-        }
+        }        
 
-        item.Condition = 0.0f;
+        item.Condition = 0.0f; 
         BreakContainedItems();
 #if SERVER
         GameServer.Log("Singularity reactor collapse!", ServerLog.MessageType.ItemInteraction);

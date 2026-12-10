@@ -147,7 +147,7 @@ namespace Barotrauma
         }
 
         /// <summary>
-        /// Info of all gaps that exist (or have existed) in the module.
+        /// Info of all gaps that exist (or have existed) in the module. 
         /// Some of these may have been <see cref="MapEntity.IsDisabled">disabled</see> because they ended up being unused (not connected to any module) during outpost generation.
         /// </summary>
         public readonly List<GapInfo> AllGaps = [];
@@ -174,7 +174,7 @@ namespace Barotrauma
         }
 
         #region DLC / code mod features
-
+        
         /// <summary>
         /// Currently only used for purchasable modules in the DLC. Defined in xml.
         /// </summary>
@@ -251,10 +251,10 @@ namespace Barotrauma
 
         /// <summary>
         /// Handles initialization that needs to be done after all the modules and entities of an outpost have been loaded from XML
-        /// (e.g. linking modules to each other and the entities they consist of).
+        /// (e.g. linking modules to each other and the entities they consist of). 
         /// Note that this is not necessary to call on procedurally generated outpost or modules loaded with <see cref="OutpostGenerator.LoadModule(Submarine, PlacedModule, int, OutpostGenerationParams, ref int, Rectangle?, Gap)"/>,
         /// but only on outposts that are loaded from XML using some kind of custom outpost saving/loading logic.
-        ///
+        /// 
         /// Not used by the vanilla game, but can be used by DLCs or code mods.
         /// </summary>
         public static void InitializeLoadedModules(IEnumerable<PlacedModule> modules, IEnumerable<MapEntity> entities, IdRemap idRemap)
@@ -355,8 +355,8 @@ namespace Barotrauma
             HallwayEntities.RemoveAll(static e => e.Removed);
 
             var moduleElement = new XElement(nameof(PlacedModule),
-                new XAttribute(nameof(EntityIds), string.Join(",", Entities.Select(e => e.ID))),
-                new XAttribute(nameof(HallwayEntityIds), string.Join(",", HallwayEntities.Select(e => e.ID))),
+                new XAttribute(nameof(EntityIds), string.Join(",", Entities.Where(static e => e is not LinkedSubmarine).Select(e => e.ID))),
+                new XAttribute(nameof(HallwayEntityIds), string.Join(",", HallwayEntities.Where(static e => e is not LinkedSubmarine).Select(e => e.ID))),
                 new XAttribute(nameof(Category), Category),
                 new XAttribute(nameof(SubmarineInfo), Info.Name));
             SerializableProperty.SerializeProperties(this, moduleElement);
@@ -406,6 +406,8 @@ namespace Barotrauma
             }
 
             Submarine sub = null;
+            //true if we're about to use a pre-built outpost because generating from modules failed (as opposed to the params explicitly requesting a pre-built one)
+            bool isFallbackOutpost = false;
             if (generationParams.OutpostTag.IsEmpty &&
                 generationParams.OutpostFilePath.IsNullOrEmpty())
             {
@@ -416,7 +418,7 @@ namespace Barotrauma
                     {
                         return sub;
                     }
-                    DebugConsole.NewMessage($"No outpost returned by {nameof(Location.LoadOutpost)}. Generating the outpost instead...");
+                    DebugConsole.NewMessage($"No outpost returned by {nameof(Location.LoadOutpost)}. Generating the outpost instead...");                    
                 }
 
                 var forceOutpostModule = GameMain.GameSession?.ForceOutpostModule;
@@ -430,12 +432,14 @@ namespace Barotrauma
                     //failed to force the module, abort
                     return null;
                 }
+                isFallbackOutpost = true;
             }
 
             var prebuiltOutpostInfo = ChooseOutpost(generationParams);
-            prebuiltOutpostInfo.Type = SubmarineType.Outpost;            
+            prebuiltOutpostInfo.Type = SubmarineType.Outpost;
             sub = new Submarine(prebuiltOutpostInfo);
             sub.Info.OutpostGenerationParams = generationParams;
+            sub.Info.IsFallbackOutpost = isFallbackOutpost;
             location?.RemoveTakenItems();
             EnableFactionSpecificEntities(sub, location);
             return sub;
@@ -499,7 +503,7 @@ namespace Barotrauma
             if (GameMain.NetworkMember?.ServerSettings is { } serverSettings &&
                 serverSettings.SelectedOutpostName != "Random")
             {
-                if (serverSettings.SelectedOutpostName == Tags.ProcedurallyGeneratedOutpostTag &&
+                if (serverSettings.SelectedOutpostName == Tags.ProcedurallyGeneratedOutpostTag && 
                     allowProcedurallyGeneratedOutposts)
                 {
                     //return nothing -> the outpost will be generated instead of loading a pre-made one
@@ -736,7 +740,7 @@ namespace Barotrauma
                     locationType,
                     allowDifferentLocationType: remainingOutpostGenerationTries == 1);
 
-                if (GameMain.GameSession?.ForceOutpostModule != null &&
+                if (GameMain.GameSession?.ForceOutpostModule != null && 
                     usedForceOutpostModule == null)
                 {
                     if (remainingOutpostGenerationTries > 0)
@@ -833,7 +837,7 @@ namespace Barotrauma
                     {
                         LoadModule(sub, selectedModules[i], i, generationParams, ref idOffset);
                     }
-                    catch (Exception e)
+                    catch (Exception e) 
                     {
                         DebugConsole.ThrowError(e.Message);
                         generationFailed = true;
@@ -981,7 +985,7 @@ namespace Barotrauma
             }
         }
 
-        /// <param name="useGapWithRect">If not null, a gap with this rectangle is chosen as the gap to attach to the previous module.
+        /// <param name="useGapWithRect">If not null, a gap with this rectangle is chosen as the gap to attach to the previous module. 
         /// We're using the rect instead of e.g. an ID or an index, because otherwise it would be tricky to map the non-instantiated gaps in a pending module to the actual instantiated gaps.</param>
         /// <param name="forcePreviousGap">If not null, the module is forced to attach to this gap.</param>
         public static void LoadModule(Submarine sub, PlacedModule selectedModule, int moduleIndex, OutpostGenerationParams generationParams, ref int idOffset,
@@ -1239,7 +1243,7 @@ namespace Barotrauma
                 //try appending to the current module if possible
                 if (currentModule.Info.OutpostModuleInfo.GapPositions.HasFlag(gapPosition))
                 {
-                    newModule = AppendModule(currentModule, GetOpposingGapPosition(gapPosition), availableModules, pendingModules, selectedModules, locationType,
+                    newModule = AppendModule(currentModule, GetOpposingGapPosition(gapPosition), availableModules, pendingModules, selectedModules, locationType, 
                         allowDifferentLocationType,
                         allowIgnoringAllowAttachTo: false);
                 }
@@ -1275,8 +1279,8 @@ namespace Barotrauma
                         if (newModule != null) { break; }
                     }
                 }
-                if (pendingModules.Count == 0) { return true; }
-            }
+                if (pendingModules.Count == 0) { return true; }                    
+            }            
 
             //couldn't place a module anywhere, we're probably fucked!
             if (placedModules.Count == 0 && tryReplacingCurrentModule && currentModule.PreviousModule != null && !selectedModules.Any(m => m != currentModule && m.PreviousModule == currentModule))
@@ -1354,7 +1358,7 @@ namespace Barotrauma
                 .OrderByDescending(moduleCount => currentModule?.Info?.OutpostModuleInfo.AllowAttachToModules.Contains(moduleCount.Identifier) ?? false))
             {
                 flagToPlace = moduleCount.Identifier;
-                nextModule = GetRandomModule(currentModule?.Info?.OutpostModuleInfo, availableModules, flagToPlace, gapPosition, locationType,
+                nextModule = GetRandomModule(currentModule?.Info?.OutpostModuleInfo, availableModules, flagToPlace, gapPosition, locationType, 
                     allowDifferentLocationType, allowIgnoringAllowAttachTo);
                 selectedModuleCount = moduleCount;
                 if (nextModule != null) { break; }
@@ -1386,7 +1390,7 @@ namespace Barotrauma
         }
 
         /// <summary>
-        /// Attaches the pending modules to the edges of the outpost. <see cref="OutpostGenerationParams.ModuleCount.OutpostSideToAttachTo"/> must be set to something else than None on the modules.
+        /// Attaches the pending modules to the edges of the outpost. <see cref="OutpostGenerationParams.ModuleCount.OutpostSideToAttachTo"/> must be set to something else than None on the modules. 
         /// </summary>
         /// <param name="pendingModules">The modules that should be attached to the outpost.</param>
         /// <param name="selectedModules">The modules we've already selected to be used in the outpost.</param>
@@ -1443,7 +1447,7 @@ namespace Barotrauma
                     DebugConsole.ThrowError($"Failed to determine the side the module {pendingModule.Name} is supposed to attach to on {moduleToAttachTo.Name}.");
                 }
 
-                var moduleToAttach =
+                var moduleToAttach = 
                     GetRandomModule(moduleToAttachTo.Info.OutpostModuleInfo, availableModules, pendingModule.Identifier, gapPosition, locationType,
                         allowDifferentLocationType, allowIgnoringAllowAttachTo: false) ??
                     //if the 1st try fails, try again, now allowing ignoring the "allow attach to" setting
@@ -1467,27 +1471,27 @@ namespace Barotrauma
             {
                 float priority = 0;
                 bool isHorizontal = false;
-                if (gapPosition.HasFlag(OutpostModuleInfo.GapPosition.Left) &&
+                if (gapPosition.HasFlag(OutpostModuleInfo.GapPosition.Left) && 
                     HasSuitableGap(module, OutpostModuleInfo.GapPosition.Left) &&
                     module.Offset.X == minX)
                 {
-                    priority += 1;
+                    priority += 1; 
                     isHorizontal = true;
                 }
-                if (gapPosition.HasFlag(OutpostModuleInfo.GapPosition.Right) &&
+                if (gapPosition.HasFlag(OutpostModuleInfo.GapPosition.Right) && 
                     HasSuitableGap(module, OutpostModuleInfo.GapPosition.Right) &&
                     module.Offset.X == maxX)
                 {
                     priority += 1;
                     isHorizontal = true;
                 }
-                if (gapPosition.HasFlag(OutpostModuleInfo.GapPosition.Top) &&
+                if (gapPosition.HasFlag(OutpostModuleInfo.GapPosition.Top) && 
                     HasSuitableGap(module, OutpostModuleInfo.GapPosition.Top) &&
                     module.Offset.Y == maxY)
                 {
                     priority += 1;
                 }
-                if (gapPosition.HasFlag(OutpostModuleInfo.GapPosition.Bottom) &&
+                if (gapPosition.HasFlag(OutpostModuleInfo.GapPosition.Bottom) && 
                     HasSuitableGap(module, OutpostModuleInfo.GapPosition.Bottom) &&
                     module.Offset.Y == minY)
                 {
@@ -1633,8 +1637,8 @@ namespace Barotrauma
 
                     Vector2 gapPos1 = GetGapOffset(otherModule) + otherModule.ThisGap.Position + gapEdgeOffset;
                     Vector2 gapPos2 = GetGapOffset(otherModule.PreviousModule) + otherModule.PreviousGap.Position + gapEdgeOffset;
-                    if (Submarine.RectContains(rect, gapPos1) ||
-                        Submarine.RectContains(rect, gapPos2) ||
+                    if (Submarine.RectContains(rect, gapPos1) || 
+                        Submarine.RectContains(rect, gapPos2) || 
                         MathUtils.GetLineWorldRectangleIntersection(gapPos1, gapPos2, rect, out _))
                     {
                         return true;
@@ -1649,7 +1653,7 @@ namespace Barotrauma
                     }
                 }
             }
-
+            
             return false;
         }
 
@@ -1711,7 +1715,7 @@ namespace Barotrauma
                     {
                         movedModule.TemporaryMoveOffset = currentMove;
                     }
-                    if (!ModulesOverlap(module1, module2) &&
+                    if (!ModulesOverlap(module1, module2) && 
                         !AnyModuleOverlapsWithModuleConnections(allmodules) &&
                         currentMove.LengthSquared() < shortestMove.LengthSquared())
                     {
@@ -1794,7 +1798,7 @@ namespace Barotrauma
 
                 //apply the offset calculated above
                 turretModule.Offset += turretModule.TemporaryMoveOffset;
-                turretModule.TemporaryMoveOffset = Vector2.Zero;
+                turretModule.TemporaryMoveOffset = Vector2.Zero;                
             }
         }
 
@@ -1839,7 +1843,7 @@ namespace Barotrauma
 
         /// <param name="allowDifferentLocationType">Is it ok to ignore location type restrictions of the modules if no suitable module can be found otherwise?</param>
         /// <param name="allowIgnoringAllowAttachTo">Is it ok to ignore "allow attaching to" settings of the modules if no suitable module can be found otherwise?</param>
-        private static SubmarineInfo GetRandomModule(OutpostModuleInfo prevModule, IEnumerable<SubmarineInfo> modules, Identifier moduleFlag, OutpostModuleInfo.GapPosition gapPosition, LocationType locationType,
+        private static SubmarineInfo GetRandomModule(OutpostModuleInfo prevModule, IEnumerable<SubmarineInfo> modules, Identifier moduleFlag, OutpostModuleInfo.GapPosition gapPosition, LocationType locationType, 
             bool allowDifferentLocationType,
             bool allowIgnoringAllowAttachTo)
         {
@@ -2076,7 +2080,7 @@ namespace Barotrauma
                     for (int i = 0; i < thisJunctionBox.Connections.Count && i < previousJunctionBox.Connections.Count; i++)
                     {
                         var wirePrefab = MapEntityPrefab.FindByIdentifier((thisJunctionBox.Connections[i].IsPower ? "redwire" : "bluewire").ToIdentifier()) as ItemPrefab;
-                        var wire = new Item(wirePrefab, thisJunctionBox.Item.Position, sub).GetComponent<Wire>();
+                        var wire = Item.Create(wirePrefab, thisJunctionBox.Item.Position, sub).GetComponent<Wire>();
 
                         if (!thisJunctionBox.Connections[i].TryAddLink(wire))
                         {
@@ -2142,7 +2146,7 @@ namespace Barotrauma
                     bool disable = hallwayLength <= MinTwoDoorHallwayLength;
                     gapToDisable.ConnectedDoor?.Item.linkedTo.ForEachMod(lt => (lt as Structure)?.SetDisabled(disable));
                     //enable ladders
-                    gapToDisable.ConnectedDoor?.Item.linkedTo.ForEachMod(lt =>
+                    gapToDisable.ConnectedDoor?.Item.linkedTo.ForEachMod(lt => 
                     {
                         if (lt is Item { IsLadder: true } ladder)
                         {
@@ -2194,11 +2198,11 @@ namespace Barotrauma
                         }
                     }
 
-                    gapToDisable.ConnectedDoor?.Item.SetDisabled(disable);
+                    gapToDisable.ConnectedDoor?.Item.SetDisabled(disable);                    
                     if (hallwayLength <= 1.0f)
                     {
                         gapToDisable.SetDisabled(disable);
-                    }
+                    }                    
                 }
 
                 if (hallwayLength <= 1.0f) { continue; }
@@ -2363,7 +2367,7 @@ namespace Barotrauma
                     startWaypoint.SetDisabled(false);
                     endWaypoint.SetDisabled(false);
 
-                    //if the hallway is longer than 100 pixels, generate some waypoints inside it and make sure
+                    //if the hallway is longer than 100 pixels, generate some waypoints inside it and make sure 
                     //for vertical hallways this isn't necessarily, it's done as a part of the ladder generation in AlignLadders
                     const float distanceBetweenWaypoints = 100.0f;
                     if (hallwayLength > distanceBetweenWaypoints)
@@ -2393,7 +2397,7 @@ namespace Barotrauma
                             for (float y = bottom + distanceBetweenWaypoints; y < top - distanceBetweenWaypoints; y += distanceBetweenWaypoints)
                             {
                                 var newWayPoint = new WayPoint(new Vector2(startWaypoint.Position.X, y), SpawnType.Path, sub);
-                                firstNewWayPoint ??= newWayPoint;
+                                firstNewWayPoint ??= newWayPoint; 
                                 prevWayPoint.ConnectTo(newWayPoint);
                                 prevWayPoint = newWayPoint;
                                 lastNewWayPoint = newWayPoint;
@@ -2519,7 +2523,7 @@ namespace Barotrauma
                         if (door != null && DockingPort.List.Any(d => Submarine.RectContains(d.Item.WorldRect, door.Item.WorldPosition))) { continue; }
 
                         //between two hulls of the same module -> don't disable
-                        if (gap.linkedTo.Count == 2 &&
+                        if (gap.linkedTo.Count == 2 && 
                             module.Entities.Contains(gap.linkedTo[0]) &&
                             module.Entities.Contains(gap.linkedTo[1]))
                         {
@@ -2629,7 +2633,7 @@ namespace Barotrauma
                     }
                     gap = linkedItem.GetComponent<Door>()?.LinkedGap;
                 }
-                linkedEntity.SetDisabled(disabled);
+                linkedEntity.SetDisabled(disabled); 
                 if (gap != null && disabled)
                 {
                     //remove links to other modules from the gap (so a disabled/unused gap at the edge of the hull doesn't get linked to another nearby module,
@@ -2816,8 +2820,8 @@ namespace Barotrauma
                     if (ladder == null) { continue; }
                     if (ladder.Item.WorldRect.Right < topGap.WorldRect.X || ladder.Item.WorldPosition.X > topGap.WorldRect.Right) { continue; }
 
-                    var topLadder = topModule.Entities.Find(e =>
-                        (e as Item)?.GetComponent<Ladder>() != null &&
+                    var topLadder = topModule.Entities.Find(e => 
+                        (e as Item)?.GetComponent<Ladder>() != null && 
                         Math.Abs(e.WorldPosition.X - me.WorldPosition.X) < horizontalTolerance);
 
                     //the lowest point on the top ladder (or the topmost module's hulls, if there's no ladder), in world coordinates
@@ -2862,8 +2866,8 @@ namespace Barotrauma
                             //remove existing waypoints before creating new ones
                             foreach (WayPoint waypoint in waypoints)
                             {
-                                if (waypoint.Ladders == ladder &&
-                                    waypoint != startWaypoint &&
+                                if (waypoint.Ladders == ladder && 
+                                    waypoint != startWaypoint && 
                                     waypoint != endWaypoint &&
                                     waypoint.Position.Y < topGap.Position.Y &&
                                     waypoint.Position.Y > bottomGap.Position.Y)
@@ -2930,8 +2934,8 @@ namespace Barotrauma
         public static void SpawnNPCs(Location location, Submarine outpost, bool spawnNPCsEvenIfDisallowedByOutpostGenerationParameters = false)
         {
             if (outpost?.Info?.OutpostGenerationParams is not { } outpostGenerationParams) { return; }
-            if (!spawnNPCsEvenIfDisallowedByOutpostGenerationParameters &&
-                !outpostGenerationParams.SpawnNPCs)
+            if (!spawnNPCsEvenIfDisallowedByOutpostGenerationParameters && 
+                !outpostGenerationParams.SpawnNPCs) 
             {
                 //if the outpost generator is not set to spawn npcs and there are none of them atm,
                 //we can safely assume the population and initial population are 0
@@ -2941,7 +2945,7 @@ namespace Barotrauma
                 {
                     location.BasePopulation = location.InitialPopulation = 0;
                 }
-                return;
+                return; 
             }
 
             if (Level.Loaded != null)
@@ -2968,8 +2972,8 @@ namespace Barotrauma
                 var characterInfo = humanPrefab.CreateCharacterInfo(Rand.RandSync.ServerAndClient);
                 int characterId = characterInfo.GetIdentifier();
                 generatedCharacterIds.Add(characterId);
-                if (location != null &&
-                    location.KilledCharacters.FirstOrDefault(character => character.Identifier == characterId) is { } killedCharacter)
+                if (location != null && 
+                    location.KilledCharacters.FirstOrDefault(character => character.Identifier == characterId) is { } killedCharacter) 
                 {
                     //replace killed characters, except if they died recently or if the population of the outpost has dropped too low
                     if (killedCharacter.WorldStepsSinceKilled < location.Type.ReplaceKilledCharactersAfter ||
@@ -2987,7 +2991,7 @@ namespace Barotrauma
                             characterInfo = replacementCharacterInfo;
                             break;
                         }
-                    }
+                    }                    
                 }
                 selectedCharacters.Add((humanPrefab, characterInfo));
                 if (selectedCharacters.Count() >= location.BasePopulation) { break; }

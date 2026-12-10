@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -44,7 +44,7 @@ namespace Barotrauma
 #if SERVER
                     NotifyUnlock(connection);
 #else
-                    GameMain.RunWorldUI(static () => new GUIMessageBox(string.Empty, TextManager.Get("pathunlockedgeneric"),
+                    GameMain.PostInterfaceNotification(static () => new GUIMessageBox(string.Empty, TextManager.Get("pathunlockedgeneric"),
                         Array.Empty<LocalizedString>(), type: GUIMessageBox.Type.InGame, iconStyle: "UnlockPathIcon", relativeSize: new Vector2(0.3f, 0.15f), minSize: new Point(512, 128)));
 #endif
                 }

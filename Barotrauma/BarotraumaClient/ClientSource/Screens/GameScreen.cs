@@ -34,8 +34,11 @@ namespace Barotrauma
             internal WorldRenderPoses Poses { get; } = new();
             internal Camera.RenderState Camera;
             internal ClientSimulationTick? Tick;
-            internal WorldEffects Effects;
+            internal WorldSnapshot<WorldEffects> Effects;
             internal Vector2? ListenerTarget;
+            internal readonly CharacterHealth.WindowView[] HealthWindows = new CharacterHealth.WindowView[4];
+            internal CharacterHealth.WindowIntent HealthWindowIntent;
+            internal Character SelectedHealthTarget;
 
             internal float InterpolationAlpha()
             {
@@ -56,8 +59,25 @@ namespace Barotrauma
         private static PresentationFrameBuffer<PresentationFrame> NewPresentation() =>
             new(static () => new PresentationFrame());
 
-        private void ResetPresentation() => Volatile.Write(ref presentationFrames, NewPresentation());
+        private PresentationFrame interfaceFrame;
 
+        private PresentationFrame ReadPresentation()
+        {
+            if (GameMain.HasGameplaySimulation && interfaceFrame != null)
+            {
+                return interfaceFrame;
+            }
+            interfaceFrame = null;
+            return Volatile.Read(ref presentationFrames).ReadLatest();
+        }
+
+        private void ResetPresentation()
+        {
+            interfaceFrame = null;
+            Volatile.Write(ref presentationFrames, NewPresentation());
+        }
+
+        [SimulationThread]
         internal void CapturePresentation(ClientSimulationTick? tick = null)
         {
             var frames = Volatile.Read(ref presentationFrames);
@@ -65,8 +85,22 @@ namespace Barotrauma
             frame.Tick = tick;
             Rectangle view = cam.GetSimulationView();
             frame.Camera = cam.CaptureRenderState();
-            frame.Effects = CaptureWorldEffects();
             Character controlled = Character.Controlled;
+            frame.HealthWindowIntent = CharacterHealth.PendingWindow;
+            var selected = controlled?.SelectedCharacter;
+            frame.SelectedHealthTarget = selected?.Inventory != null && controlled.Params.CanInteract &&
+                !controlled.IsIncapacitated && controlled.Stun <= 0.0f ? selected : null;
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                controlled?.CharacterHealth.UpdateScreenEffects((float)Timing.Step);
+                frame.SelectedHealthTarget?.CharacterHealth.UpdateScreenEffects((float)Timing.Step);
+            }
+            frame.HealthWindows[0] = CharacterHealth.WindowView.Capture(controlled, controlled);
+            frame.HealthWindows[1] = CharacterHealth.WindowView.Capture(selected, controlled);
+            frame.HealthWindows[2] = CharacterHealth.WindowView.Capture(controlled?.FocusedCharacter, controlled);
+            var requested = frame.HealthWindowIntent is { } intent && intent.World.IsCurrent ? intent.Target : CharacterHealth.OpenHealthWindow;
+            frame.HealthWindows[3] = CharacterHealth.WindowView.Capture(requested?.Character, controlled);
+            frame.Effects = new(GameMain.WorldStamp.Capture(), CaptureWorldEffects());
             frame.ListenerTarget = (controlled?.ViewTarget ?? controlled)?.WorldPosition;
             Submarine.CullEntitiesInView(view);
             frame.Poses.Capture();
@@ -110,7 +144,7 @@ namespace Barotrauma
 
         internal void UpdateWorldAudio(float deltaTime)
         {
-            var presentation = Volatile.Read(ref presentationFrames).ReadLatest();
+            var presentation = ReadPresentation();
             float alpha = presentation?.InterpolationAlpha() ?? 1.0f;
             Camera camera = PrepareRenderCamera(presentation, alpha);
             using var poses = new WorldRenderPoses.DrawScope(presentation?.Poses, alpha, camera);
@@ -121,7 +155,7 @@ namespace Barotrauma
 
         internal void UpdateWorldInterface(float deltaTime)
         {
-            var presentation = Volatile.Read(ref presentationFrames).ReadLatest();
+            var presentation = ReadPresentation();
             float alpha = presentation?.InterpolationAlpha() ?? 1.0f;
             Camera camera = PrepareRenderCamera(presentation, alpha);
             using var poses = new WorldRenderPoses.DrawScope(presentation?.Poses, alpha, camera);
@@ -131,7 +165,16 @@ namespace Barotrauma
                 selected?.UpdateHUD(camera, controlled, deltaTime);
                 foreach (Item item in equipped) { item.UpdateHUD(camera, controlled, deltaTime); }
             }
-            if (Character.Controlled is { } character)
+            if (presentation != null)
+            {
+                CharacterHealth.ApplyWindowIntent(presentation.HealthWindows, controlled, presentation.HealthWindowIntent);
+                controlled?.CharacterHealth.UpdateHUD(deltaTime);
+                if (!CharacterHUD.IsCampaignInterfaceOpen)
+                {
+                    presentation.SelectedHealthTarget?.CharacterHealth.UpdateHUD(deltaTime);
+                }
+            }
+            else if (Character.Controlled is { } character)
             {
                 // The health HUD cannot run on the simulation thread.
                 character.CharacterHealth.UpdateHUD(deltaTime);
@@ -271,6 +314,7 @@ namespace Barotrauma
             if (GameMain.HasGameplaySimulation && !WorldRenderPoses.HasFrame)
             {
                 var frame = Volatile.Read(ref presentationFrames).ReadLatest();
+                interfaceFrame = frame;
                 using var poses = new WorldRenderPoses.DrawScope(frame?.Poses, frame?.InterpolationAlpha() ?? 1.0f);
                 AddGameplayToGUIUpdateList();
                 return;
@@ -321,7 +365,7 @@ namespace Barotrauma
         
         public override void Draw(double deltaTime, GraphicsDevice graphics, SpriteBatch spriteBatch)
         {
-            var presentation = Volatile.Read(ref presentationFrames).ReadLatest();
+            var presentation = ReadPresentation();
             float alpha = presentation?.InterpolationAlpha() ?? (float)Timing.Alpha;
             Camera cam = PrepareRenderCamera(presentation, alpha);
             using var drawPoses = new WorldRenderPoses.DrawScope(presentation?.Poses, alpha, cam);
@@ -562,7 +606,7 @@ namespace Barotrauma
             var state = mapDrawState;
             var presentation = state.HasValue
                 ? state.Value.Frame
-                : Volatile.Read(ref presentationFrames).ReadLatest();
+                : ReadPresentation();
             float alpha = state?.Alpha ?? presentation?.InterpolationAlpha() ?? (float)Timing.Alpha;
             Camera cam = state.HasValue ? Cam : PrepareRenderCamera(presentation, alpha);
             using var drawPoses = new WorldRenderPoses.DrawScope(presentation?.Poses, alpha, cam);
@@ -577,7 +621,9 @@ namespace Barotrauma
 
             var water = presentation?.Water;
             var characters = presentation?.Poses.Characters ?? Character.CharacterList;
-            WorldEffects effects = presentation?.Effects ?? CaptureWorldEffects();
+            WorldEffects effects = presentation is { } captured
+                ? captured.Effects.ReadCurrent()
+                : GameMain.HasGameplaySimulation ? default : CaptureWorldEffects();
             if (presentation == null) { GameMain.ParticleManager.UpdateTransforms(); }
 
             void DrawParticles(bool inWater, bool? inSub, ParticleBlendState blend)

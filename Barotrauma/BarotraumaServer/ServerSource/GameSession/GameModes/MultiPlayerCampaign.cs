@@ -461,7 +461,7 @@ namespace Barotrauma
             }
 
             Map.ProgressWorld(this, transitionType, GameMain.GameSession.RoundDuration, roundLocation, missions);
-
+                        
             //--------------------------------------
 
             if (success)
@@ -597,7 +597,7 @@ namespace Barotrauma
 
             if (Level.Loaded != null)
             {
-                var transitionType = GetAvailableTransition(out _, out Submarine leavingSub);
+                var transitionType = GetAvailableTransition(out _, out Submarine leavingSub); 
                 if (transitionType == TransitionType.TeleportToLocation)
                 {
                     LoadNewLevel();
@@ -1087,7 +1087,7 @@ namespace Barotrauma
                         }
                         int availableQuantity = map.CurrentLocation.Stores[store.Key].Stock.Find(s => s.ItemPrefab == item.ItemPrefab)?.Quantity ?? 0;
                         int alreadyPurchasedQuantity = 
-                            CargoManager.GetBuyCrateItem(store.Key, item.ItemPrefab)?.Quantity ?? 0 +
+                            (CargoManager.GetBuyCrateItem(store.Key, item.ItemPrefab)?.Quantity ?? 0) +
                             CargoManager.GetPurchasedItemCount(store.Key, item.ItemPrefab);
                         item.Quantity = MathHelper.Clamp(item.Quantity, 0, availableQuantity - alreadyPurchasedQuantity);
                         CargoManager.ModifyItemQuantityInBuyCrate(store.Key, item.ItemPrefab, item.Quantity, sender);

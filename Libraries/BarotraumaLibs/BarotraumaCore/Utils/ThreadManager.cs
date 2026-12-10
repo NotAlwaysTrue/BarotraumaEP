@@ -36,10 +36,15 @@ public sealed class ThreadManager : IDisposable
     private ThreadManager(string[] args, bool reserveClientCores, Func<Action<int>, bool>? parallelWorkAllowed)
     {
         this.parallelWorkAllowed = parallelWorkAllowed;
-        var (cores, automatic) = PhysicalCore.Select(args, out string? warning);
+        var (cores, option) = PhysicalCore.Select(args, out string? warning);
         StartupWarning = warning;
         if (warning != null) { Console.Error.WriteLine($"Warning: {warning}"); }
-        if (cores.Length > 0) { workers = new CoreWorkers(cores, automatic, reserveClientCores); }
+        if (cores.Length > 0)
+        {
+            bool enableHyperthreading = (option is null or "-forceusephysiccore") &&
+                args.Contains("-enablehyperthreading", StringComparer.OrdinalIgnoreCase);
+            workers = new CoreWorkers(cores, option == null, reserveClientCores, enableHyperthreading);
+        }
         patches = new ParallelPatchExecutor(workers);
         Process = CreateScope("Process");
     }

@@ -202,7 +202,7 @@ namespace Barotrauma.Networking
             activeTransfers = new List<FileTransferIn>();
             finishedTransfers = new List<(int transferId, double finishedTime)>();
         }
-
+        
         public void ReadMessage(IReadMessage inc, GameClient client)
         {
             ArgumentNullException.ThrowIfNull(client);
@@ -321,7 +321,7 @@ namespace Barotrauma.Networking
                         }
                         activeTransfers.Add(newTransfer);
 
-                        client.UpdateFileTransfer(newTransfer, 0, 0); //send acknowledgement packet
+                        client.UpdateFileTransfer(newTransfer, 0, 0); //send acknowledgement packet                        
                     }
                     break;
                 case (byte)FileTransferMessageType.TransferOnSameMachine:
@@ -423,7 +423,7 @@ namespace Barotrauma.Networking
                             return;
                         }
 
-                        client.UpdateFileTransfer(activeTransfer, activeTransfer.Received, activeTransfer.LastSeen, reliable: activeTransfer.Status == FileTransferStatus.Finished);
+                        client.UpdateFileTransfer(activeTransfer, activeTransfer.Received, activeTransfer.LastSeen,  reliable: activeTransfer.Status == FileTransferStatus.Finished);
                         if (activeTransfer.Status == FileTransferStatus.Finished)
                         {
                             activeTransfer.Dispose();
@@ -494,6 +494,21 @@ namespace Barotrauma.Networking
                     if (Path.GetExtension(fileName) != ".save")
                     {
                         errorMessage = "Wrong file extension ''" + Path.GetExtension(fileName) + "''! (Expected .save)";
+                        return false;
+                    }
+                    break;
+                case (byte)FileTransferType.Mod:
+                    if (!fileName.EndsWith(ModReceiver.Extension, StringComparison.OrdinalIgnoreCase))
+                    {
+                        errorMessage = $"Wrong file extension in ''{fileName}''! (Expected {ModReceiver.Extension})";
+                        return false;
+                    }
+                    // The mod is extracted into a folder named after the file (minus the extension), so names like "...barodir.gz"
+                    // would make the mod name be just "..", which would cause it to be extracted into "TempMods_Download/..", allowing
+                    // you to overwrite game files! Disallow this by throwing an error if the mod name ends up being just dots.
+                    if (fileName.RemoveFromEnd(ModReceiver.Extension, StringComparison.OrdinalIgnoreCase).All(c => c == '.' || char.IsWhiteSpace(c)))
+                    {
+                        errorMessage = $"Invalid mod file name ''{fileName}''";
                         return false;
                     }
                     break;

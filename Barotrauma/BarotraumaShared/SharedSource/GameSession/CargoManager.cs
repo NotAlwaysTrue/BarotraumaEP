@@ -146,6 +146,45 @@ namespace Barotrauma
 
         public const int MaxQuantity = 100;
 
+        /// <summary>
+        /// Maximum number of stores a client can include in a single purchase/sell list.
+        /// </summary>
+        public const int MaxStoresPerItemList = 32;
+
+        /// <summary>
+        /// Maximum total number of entries a client can include in a single purchase list (across all stores).
+        /// </summary>
+        public const int MaxPurchasedItemEntriesPerList = 5000;
+
+        /// <summary>
+        /// Maximum total number of sold items a client can include in a single sold item list (across all stores).
+        /// </summary>
+        public const int MaxSoldItemsPerList = 10000;
+
+        /// <summary>
+        /// Checks whenever the current cargo item lists are within the limits for what the server accepts
+        /// </summary>
+        private static bool CanAddEntries<T>(Dictionary<Identifier, List<T>> items, Identifier storeIdentifier, int maxEntries, int newEntryCount = 1)
+        {
+#if CLIENT
+            if (GameMain.Client == null) 
+            { 
+                return true; 
+            }
+
+            bool isNewStore = !items.ContainsKey(storeIdentifier);
+            if (isNewStore && items.Count >= MaxStoresPerItemList)
+            {
+                return false;
+            }
+
+            int currentEntryCount = items.Values.Sum(storeItems => storeItems.Count);
+            return currentEntryCount + newEntryCount <= maxEntries;
+#else
+            return true;
+#endif
+        }
+
         public Dictionary<Identifier, List<PurchasedItem>> ItemsInBuyCrate { get; } = new Dictionary<Identifier, List<PurchasedItem>>();
         public Dictionary<Identifier, List<PurchasedItem>> ItemsInSellCrate { get; } = new Dictionary<Identifier, List<PurchasedItem>>();
         public Dictionary<Identifier, List<PurchasedItem>> ItemsInSellFromSubCrate { get; } = new Dictionary<Identifier, List<PurchasedItem>>();
@@ -274,6 +313,7 @@ namespace Barotrauma
             }
             else if (changeInQuantity > 0)
             {
+                if (!CanAddEntries(ItemsInBuyCrate, storeIdentifier, MaxPurchasedItemEntriesPerList)) { return; }
                 GetBuyCrateItems(storeIdentifier, create: true).Add(new PurchasedItem(itemPrefab, changeInQuantity, client));
             }
             OnItemsInBuyCrateChanged?.Invoke(this);
@@ -281,6 +321,16 @@ namespace Barotrauma
 
         public void ModifyItemQuantityInSubSellCrate(Identifier storeIdentifier, ItemPrefab itemPrefab, int changeInQuantity, Client client = null)
         {
+            if (changeInQuantity > 0 && 
+                !CanAddEntries(
+                    items: SoldItems, 
+                    storeIdentifier: storeIdentifier, 
+                    maxEntries: MaxSoldItemsPerList, 
+                    newEntryCount: ItemsInSellFromSubCrate.Values.Sum(storeItems => storeItems.Sum(item => item.Quantity)) + changeInQuantity)) 
+            { 
+                return; 
+            }
+            
             if (GetSubCrateItem(storeIdentifier, itemPrefab) is { } item)
             {
                 item.Quantity += changeInQuantity;
@@ -291,6 +341,7 @@ namespace Barotrauma
             }
             else if (changeInQuantity > 0)
             {
+                if (!CanAddEntries(ItemsInSellFromSubCrate, storeIdentifier, MaxPurchasedItemEntriesPerList)) { return; }
                 GetSubCrateItems(storeIdentifier, create: true).Add(new PurchasedItem(itemPrefab, changeInQuantity, client));
             }
             OnItemsInSellFromSubCrateChanged?.Invoke(this);
@@ -300,6 +351,8 @@ namespace Barotrauma
         {
             var store = Location?.GetStore(storeIdentifier);
             if (store == null) { return; }
+            if (!CanAddEntries(PurchasedItems, storeIdentifier, MaxPurchasedItemEntriesPerList, itemsToPurchase.Count)) { return; }
+
             var itemsPurchasedFromStore = GetPurchasedItems(storeIdentifier, create: true);
             // Check all the prices before starting the transaction to make sure the modifiers stay the same for the whole transaction
             var buyValues = GetBuyValuesAtCurrentLocation(storeIdentifier, itemsToPurchase.Select(i => i.ItemPrefab));
@@ -566,11 +619,11 @@ namespace Barotrauma
                 .Select(it => it.GetComponent<ItemContainer>())
                 .Where(c => c != null);
 
-        public static ItemContainer GetOrCreateCargoContainerFor(ItemPrefab item, ISpatialEntity cargoRoomOrSpawnPoint, ref List<ItemContainer> availableContainers,
+        public static ItemContainer GetOrCreateCargoContainerFor(ItemPrefab item, ISpatialEntity cargoRoomOrSpawnPoint, ref List<ItemContainer> availableContainers, 
             out bool wasNewContainerSpawned)
         {
             ItemContainer itemContainer = null;
-            wasNewContainerSpawned = false;
+                wasNewContainerSpawned = false;
             if (!string.IsNullOrEmpty(item.CargoContainerIdentifier))
             {
                 itemContainer = availableContainers.Find(ac =>
@@ -592,7 +645,7 @@ namespace Barotrauma
 
                     Hull cargoRoom = cargoRoomOrSpawnPoint as Hull;
                     Vector2 containerPosition = cargoRoom != null ? GetCargoPos(cargoRoom, containerPrefab) : cargoRoomOrSpawnPoint.Position;
-                    Item containerItem = new Item(containerPrefab, containerPosition, cargoRoomOrSpawnPoint.Submarine);
+                    Item containerItem = Item.Create(containerPrefab, containerPosition, cargoRoomOrSpawnPoint.Submarine);
 
                     wasNewContainerSpawned = true;
                     itemContainer = containerItem.GetComponent<ItemContainer>();
@@ -689,7 +742,7 @@ namespace Barotrauma
 
             var connectedSubs = sub.GetConnectedSubs().Where(s => s.Info.Type == sub.Info.Type);
             var cargoRooms = FindCargoRooms(connectedSubs).ToHashSet();
-            //add the room of the waypoint we chose as a potential cargo room in case the sub/outpost doesn't have any actual cargo rooms
+            //add the room of the waypoint we chose as a potential cargo room in case the sub/outpost doesn't have any actual cargo rooms 
             //otherwise we'd fail to find crates we've already spawned, and end up spawning each cargo item in a separate crate
             cargoRooms.Add(cargoRoom);
             List<ItemContainer> availableContainers = FindReusableCargoContainers(connectedSubs, cargoRooms).ToList();
@@ -701,7 +754,7 @@ namespace Barotrauma
                 Vector2 position = GetCargoPos(cargoRoom, pi.ItemPrefab);
                 for (int i = 0; i < pi.Quantity; i++)
                 {
-                    var item = new Item(pi.ItemPrefab, position, wp.Submarine);
+                    var item = Item.Create(pi.ItemPrefab, position, wp.Submarine);
                     var itemContainer = GetOrCreateCargoContainerFor(pi.ItemPrefab, cargoRoom, ref availableContainers, out bool wasNewContainerSpawned);
                     itemContainer?.Inventory.TryPutItem(item, user: null);
                     if (wasNewContainerSpawned)
@@ -733,7 +786,7 @@ namespace Barotrauma
                 pi.Delivered = true;
                 for (int i = 0; i < pi.Quantity; i++)
                 {
-                    var item = new Item(pi.ItemPrefab, character.Position, character.Submarine);
+                    var item = Item.Create(pi.ItemPrefab, character.Position, character.Submarine);
 #if SERVER
                     Entity.Spawner?.CreateNetworkEvent(new EntitySpawner.SpawnEntity(item));
 #endif

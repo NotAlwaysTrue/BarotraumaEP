@@ -361,7 +361,7 @@ namespace Barotrauma
                     midPos += Vector2.Transform(new Vector2(-0.3f * Dir, -0.2f), torsoTransform);
                     if (rightHand != null)
                     {
-                        rightHand.Disabled = true;
+                        rightHand.Disabled = true; 
                         HandIK(rightHand, midPos, CurrentAnimationParams.ArmIKStrength, CurrentAnimationParams.HandIKStrength);
                     }
                     if (leftHand != null)
@@ -422,6 +422,8 @@ namespace Barotrauma
                 cprPumpTimer = 0.0f;
             }
 
+            UpdateTimedPickReach();
+
             switch (Anim)
             {
                 case Animation.Climbing:
@@ -448,20 +450,18 @@ namespace Barotrauma
                         swimming = inWater;
                         swimmingStateLockTimer = 0.5f;
                     }
-                    if (character.SelectedItem?.Prefab is { GrabWhenSelected: true } && 
+                    // Note: During a timed pick, UpdateTimedPickReach handles the hands (heh) instead
+                    if (character.PickingItem == null &&
+                        character.SelectedItem?.Prefab is { GrabWhenSelected: true } &&
                         character.SelectedItem.ParentInventory == null &&
                         character.SelectedItem.body is not { Enabled: true } &&
                         character.SelectedItem.GetComponent<Repairable>()?.CurrentFixer != character)
                     {
-                        bool moving = character.IsKeyDown(InputType.Left) || character.IsKeyDown(InputType.Right);
-                        moving |= (character.InWater || character.IsClimbing) && (character.IsKeyDown(InputType.Up) || character.IsKeyDown(InputType.Down));
-                        if (!moving)
+                        if (!IsPlayerTryingToMove())
                         {
-                            Vector2 handPos = character.SelectedItem.WorldPosition - Vector2.UnitY * ConvertUnits.ToDisplayUnits(ArmLength / 2);
-                            handPos.Y = Math.Max(handPos.Y, character.SelectedItem.WorldRect.Y - character.SelectedItem.WorldRect.Height);
                             UpdateUseItem(
                                 allowMovement: false,
-                                handPos,
+                                GetGrabHandWorldPos(character.SelectedItem),
                                 handMoveAmount: Vector2.Zero);
                         }
                     }
@@ -529,11 +529,11 @@ namespace Barotrauma
 
             bool rightFootSevered = GetLimb(LimbType.RightFoot, excludeSevered: false) is { IsSevered: true };
             bool leftFootSevered = GetLimb(LimbType.LeftFoot, excludeSevered: false) is { IsSevered: true };
-            bool footSevered = rightFootSevered || leftFootSevered;
+            bool footSevered  = rightFootSevered || leftFootSevered;
 
-            float moveDownAmountBySeveredLegs =
-                legSevered ?
-                    lowerLegLength :
+            float moveDownAmountBySeveredLegs = 
+                legSevered ? 
+                    lowerLegLength : 
                     (footSevered ? lowerLegLength * 0.2f : 0.0f);
 
             bool onSlopeThatMakesSlow = Math.Abs(floorNormal.X) > SlowlyWalkableSlopeNormalX;
@@ -781,7 +781,7 @@ namespace Barotrauma
                             foot.DebugRefPos = colliderPos;
                             foot.DebugTargetPos = colliderPos + footPos;
                             MoveLimb(foot, colliderPos + footPos, currentGroundedParams.FootMoveStrength);
-                            FootIK(foot, colliderPos + footPos,
+                            FootIK(foot, colliderPos + footPos, 
                                 currentGroundedParams.LegBendTorque, currentGroundedParams.FootTorque, currentGroundedParams.FootAngleInRadians);
                         }
                     }
@@ -826,7 +826,7 @@ namespace Barotrauma
                     Vector2 footPos = colliderPos;
                     if (Crouching)
                     {
-                        footPos = new Vector2(Math.Sign(stepSize.X * i) * Dir * 0.35f, colliderPos.Y);
+                        footPos = new Vector2(Math.Sign(stepSize.X * i) * 0.35f, colliderPos.Y);
                         if (Math.Sign(footPos.X) != Math.Sign(Dir))
                         {
                             //lift the foot at the back up a bit
@@ -1541,9 +1541,9 @@ namespace Barotrauma
                             targetSimPos -= character.Submarine.SimPosition;
                         }
                         var body = Submarine.CheckVisibility(sourceSimPos, targetSimPos, ignoreSubs: true);
-                        if (body != null &&
-                            !(body.UserData is Item item &&
-                            item.GetComponent<SelectiveColliderComponent>() is { } selectiveCollider &&
+                        if (body != null && 
+                            !(body.UserData is Item item && 
+                            item.GetComponent<SelectiveColliderComponent>() is { } selectiveCollider && 
                             selectiveCollider.ColliderEnabled))
                         {
                             character.DeselectCharacter();

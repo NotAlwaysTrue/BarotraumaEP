@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -18,6 +18,9 @@ namespace Barotrauma.Plugins
         {
             registeredItemComponents.Add(typeof(T));
             PluginData.ItemComponents.Add(typeof(T));
+#if CLIENT
+            ItemPrefab.InvalidateComponentRoutes();
+#endif
         }
 
         public void RegisterItemComponents(params Type[] types)
@@ -31,6 +34,9 @@ namespace Barotrauma.Plugins
 
                 registeredItemComponents.Add(type);
                 PluginData.ItemComponents.Add(type);
+#if CLIENT
+                ItemPrefab.InvalidateComponentRoutes();
+#endif
             }
         }
 
@@ -49,6 +55,9 @@ namespace Barotrauma.Plugins
             if (!PluginData.AdditionalItemComponents.TryGetValue(identifierOrTag, out HashSet<ContentXElement> existingElements)) { existingElements = []; }
             existingElements.Add(element);
             PluginData.AdditionalItemComponents[identifierOrTag] = existingElements;
+#if CLIENT
+            ItemPrefab.InvalidateComponentRoutes();
+#endif
         }
 
         public void Dispose()
@@ -56,6 +65,9 @@ namespace Barotrauma.Plugins
             PluginData.ItemComponents.RemoveWhere(type => registeredItemComponents.Contains(type));
             registeredItemComponents.Clear();
             PluginData.AdditionalItemComponents.Clear();
+#if CLIENT
+            ItemPrefab.InvalidateComponentRoutes();
+#endif
         }
     }
 }

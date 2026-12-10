@@ -124,14 +124,29 @@ internal partial class OutpostDwellerManager : ISerializableEntity
     public string Name => nameof(OutpostDwellerManager);
 
     public int CurrentPopulation =>
-        IsCurrentLevel && !convertedThisRound ?
-            spawnedCharacters.Count(c => !c.Removed && !c.IsDead) :
-            dwellerInfos.Count;
+        IsLive ? Math.Max(LiveDwellerCount + pendingPopulationChange, 0) : dwellerInfos.Count;
 
-    public bool IsCurrentLevel =>
+    /// <summary>
+    /// Dwellers present in the live outpost instance, without <see cref="pendingPopulationChange"/>.
+    /// </summary>
+    private int LiveDwellerCount =>
+        convertedThisRound ? dwellerInfos.Count : spawnedCharacters.Count(c => c is { Removed: false, IsDead: false });
+
+    /// <summary>
+    /// Population change made while the outpost is live, applied to the dwellers when the outpost gets detached from its live instance at the end of the round.
+    /// Applying it to the <see cref="dwellerInfos"/> immediately would get overwritten, since detaching rebuilds them from the live characters (see <see cref="SaveCurrentOutpostNPCs"/>).
+    /// </summary>
+    private int pendingPopulationChange;
+
+    public bool IsCurrentLevel => 
         Level.Loaded is { Type: LevelData.LevelType.Outpost } &&
         Level.Loaded.StartLocation == location &&
         Level.Loaded.StartOutpost != null;
+
+    /// <summary>
+    /// Is the actual outpost level instance loaded and the dwellers spawned, and not yet left at the end of the round?
+    /// </summary>
+    public bool IsLive => IsCurrentLevel && !outpostData.IsDetachedFromTheLiveOutpost;
 
     private bool convertedThisRound;
 
@@ -194,11 +209,25 @@ internal partial class OutpostDwellerManager : ISerializableEntity
     public void SetLocationPlayerOwned(bool isPlayerOwned)
     {
         DebugConsole.NewMessage($"OutpostDwellerManager.SetLocationPlayerOwned({isPlayerOwned}) called for location {location.DisplayName}");
-
+        
         if (!isPlayerOwned)
         {
             DebugConsole.NewMessage($"Location {location.DisplayName} is no longer player-owned, clearing dweller data");
+            // Unassign dwellers before forgetting them, otherwise the workstations would keep acting staffed until the
+            // level unloads, including for the world step(s) at round end.
+            if (IsCurrentLevel)
+            {
+                foreach (Character character in spawnedCharacters)
+                {
+                    if (FindDwellerInfo(character) is { AssignedWorkstationId: not 0 })
+                    {
+                        // No need for network sync, all peers get this at ownership change
+                        AssignCharacterToWorkstation(character, 0, createNetworkEvent: false);
+                    }
+                }
+            }
             dwellerInfos.Clear();
+            pendingPopulationChange = 0;
             NPCSpawnStatus = NPCSpawnStatusType.GenerateNPCs;
             return;
         }
@@ -235,7 +264,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
                 //we need to find and initialize them at this point
                 if (outpostData.DwellerManager.spawnedCharacters.None())
                 {
-                    if (Level.Loaded.StartOutpost?.Info is { } outpostInfo)
+                    if (Level.Loaded.StartOutpost?.Info is { }  outpostInfo)
                     {
                         outpostData.DwellerManager.spawnedCharacters.AddRange(outpostInfo.OutpostNPCs.SelectMany(kvp => kvp.Value).Distinct());
                         outpostData.DwellerManager.InitSpawnedNPCs();
@@ -254,11 +283,8 @@ internal partial class OutpostDwellerManager : ISerializableEntity
                 }
 
                 //don't offer to claim the outpost at the start of the round if there's a mission to clear it first
-                if (!hasAbandonedOutpostMission &&
-                    location.IsBelowInsufficientPopulationThreshold &&
-                    outpostData.AllowClaimingWhenPopulationLow &&
-                    outpostData.AllowChangingOwnership &&
-                    GameMain.GameSession?.Campaign != null)
+                if (!hasAbandonedOutpostMission && 
+                    AllowClaimingWhenPopulationLow(location, outpostData))
                 {
                     TryTriggerOutpostClaimableEvent(eventManager);
                 }
@@ -272,6 +298,18 @@ internal partial class OutpostDwellerManager : ISerializableEntity
                 outpostData.DwellerManager.InitializeWorkstationInteractions();
             }
         }
+    }
+
+    /// <summary>
+    /// Is the location currently in a state that allows claiming it (low population, claiming allowed)
+    /// </summary>
+    private static bool AllowClaimingWhenPopulationLow(Location location, PersistentOutpostData outpostData)
+    {
+        return
+            location.IsBelowInsufficientPopulationThreshold &&
+            outpostData.AllowClaimingWhenPopulationLow &&
+            outpostData.AllowChangingOwnership &&
+            GameMain.GameSession?.Campaign != null;
     }
 
     private static readonly Identifier OutpostClaimableEventTag = "outpostclaimable".ToIdentifier();
@@ -294,8 +332,8 @@ internal partial class OutpostDwellerManager : ISerializableEntity
         {
             return;
         }
-        if (PersistentOutpostData.GetPersistentOutpostData(location) is not { IsPlayerOwned: false, AllowChangingOwnership: true }) { return; }
-
+        if (PersistentOutpostData.GetPersistentOutpostData(location) is not { IsPlayerOwned: false, AllowChangingOwnership: true } outpostData) { return; }
+        if (!AllowClaimingWhenPopulationLow(location, outpostData)) { return; }
         TryTriggerOutpostClaimableEvent(eventManager);
     }
 
@@ -365,6 +403,11 @@ internal partial class OutpostDwellerManager : ISerializableEntity
             {
                 if (spawnedCharacters.Count(c => !c.IsDead && !c.Removed) / (float)location.InitialPopulation < location.Type.InsufficientPopulationThreshold)
                 {
+                    //remember the outpost was conquered, so claiming it later (e.g. after letting the rest of the dwellers go) still counts as taking it by force
+                    if (outpostData != null)
+                    {
+                        outpostData.WasConquered = true;
+                    }
                     Identifier eventTag = "outpostconquered".ToIdentifier();
                     if (eventManager.FindTriggeredEvent(ev => ev.Prefab.Tags.Contains(eventTag)) != null)
                     {
@@ -376,10 +419,9 @@ internal partial class OutpostDwellerManager : ISerializableEntity
             }
         }
         //non-player-owned outposts don't keep track of the dwellers using the dweller manager, nor do they use workstations,
-        //so we don't need to unassign here (doing that would just cause a console error)
+        //so there's no dweller to remove or unassign
         if (outpostData is { IsPlayerOwned: true })
         {
-            AssignCharacterToWorkstation(character, 0);
             RemoveDweller(character, createNetworkEvent: true, fireUIEvents: true);
         }
         if (outpostData?.ResourceManager is ResourceManager resourceManager)
@@ -411,13 +453,13 @@ internal partial class OutpostDwellerManager : ISerializableEntity
     private void ConvertCurrentOutpostNPCsToPersistent(Submarine outpost)
     {
         DebugConsole.NewMessage($"ConvertCurrentOutpostNPCsToPersistent called for outpost {outpost.Info.Name}");
-
+        
         if (convertedThisRound)
         {
             DebugConsole.ThrowError("ConvertCurrentOutpostNPCsToPersistent called multiple times in the same round! This could lead to duplicated NPCs.");
             return;
         }
-
+        
         NPCSpawnStatus = NPCSpawnStatusType.UseCurrentOutpostNPCs;
 
         foreach (Character character in charactersSubscribedToOnKilled)
@@ -428,7 +470,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
         // Clear existing lists before converting, to avoid duplicates
         spawnedCharacters.Clear();
         dwellerInfos.Clear();
-
+        
         int convertedCount = 0;
         foreach (Character character in outpost.Info.OutpostNPCs.SelectMany(kvp => kvp.Value).Distinct())
         {
@@ -544,7 +586,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
             DebugConsole.NewMessage($"Converted character {character.DisplayName} to dweller, but they seem to be lacking a CharacterInfo?");
             return;
         }
-
+        
         Job originalJob = character.Info.Job;
 
         // Just to be sure, clear any existing job override first
@@ -552,7 +594,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
 
         // Clear any special title the NPC might have (like Outpost Manager etc)
         character.Info.Title = string.Empty;
-
+        
         // Clear the HumanPrefab reference so converted dwellers don't retain their original NPC job definition
         character.Info.HumanPrefabIds = default;
 
@@ -670,7 +712,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
         }
         spawnedCharacters.Add(character);
         dwellerInfos.Add(new OutpostDwellerInfo(character));
-
+        
         if (fireUIEvents)
         {
             OnDwellerAdded.Invoke(character);
@@ -685,12 +727,18 @@ internal partial class OutpostDwellerManager : ISerializableEntity
 
     public void RemoveDweller(Character character, bool createNetworkEvent = true, bool fireUIEvents = true)
     {
+        // Unassign before forgetting the dweller, the workstation would otherwise keep the character as its worker and stay active (=producing resources)
+        if (FindDwellerInfo(character) is { AssignedWorkstationId: not 0 })
+        {
+            AssignCharacterToWorkstation(character, 0, createNetworkEvent);
+        }
+
         character.OnDeath -= OnNPCKilled;
         spawnedCharacters.Remove(character);
         dwellerInfos.RemoveAll(dwellerInfo => dwellerInfo.CharacterInfo == character.Info);
 
         character.GrantsFriendlyAccess = false;
-
+        
         if (fireUIEvents)
         {
             OnDwellerRemoved.Invoke(character);
@@ -705,11 +753,17 @@ internal partial class OutpostDwellerManager : ISerializableEntity
 
     public void SpawnNPCs(Submarine outpost)
     {
+        // Population changes made in the live outpost instance get applied when detaching from it at the end of the round, so any leftover means a detach was missed
+        if (pendingPopulationChange != 0)
+        {
+            DebugConsole.ThrowError($"{location.DisplayName} had a pending population change of {pendingPopulationChange} left over when spawning the dwellers.");
+            pendingPopulationChange = 0;
+        }
         if (NPCSpawnStatus == NPCSpawnStatusType.GenerateNPCs)
         {
             OutpostGenerator.SpawnNPCs(GameMain.GameSession.StartLocation, outpost,
-                /*spawn the initial NPCs even if the playeroutpost type normally doesn't spawn any NPCs and uses the persistent NPCs instead -
-                 we don't have those persistent NPCs yet, we need to spawn something first*/
+                /*spawn the initial NPCs even if the playeroutpost type normally doesn't spawn any NPCs and uses the persistent NPCs instead - 
+                 we don't have those persistent NPCs yet, we need to spawn something first*/                
                 spawnNPCsEvenIfDisallowedByOutpostGenerationParameters: true);
             ConvertCurrentOutpostNPCsToPersistent(outpost);
         }
@@ -719,12 +773,12 @@ internal partial class OutpostDwellerManager : ISerializableEntity
             for (int i = 0; i < dwellerInfos.Count; i++)
             {
                 CharacterInfo characterInfo = dwellerInfos[i].CharacterInfo;
-                WayPoint? spawnPoint = SpawnAction.GetSpawnPos(SpawnAction.SpawnLocationType.Outpost,
+                WayPoint? spawnPoint = SpawnAction.GetSpawnPos(SpawnAction.SpawnLocationType.Outpost, 
                     SpawnType.Human,
                     characterInfo.HumanPrefab?.GetModuleFlags(),
                     characterInfo.HumanPrefab?.GetSpawnPointTags());
-                ISpatialEntity? spawnPos =
-                    spawnPoint as ISpatialEntity ??
+                ISpatialEntity? spawnPos = 
+                    spawnPoint as ISpatialEntity ?? 
                     outpost.GetHulls(true).GetRandom(Rand.RandSync.Unsynced);
                 if (spawnPos == null)
                 {
@@ -793,6 +847,24 @@ internal partial class OutpostDwellerManager : ISerializableEntity
         parentElement.Add(xmlElement);
     }
 
+    /// <summary>
+    /// Deactivates the persisted generator of the given workstation if no remaining dweller is assigned to it.
+    /// Without this a workstation whose assignees died after the snapshot state was stored would keep producing.
+    /// </summary>
+    private void DeactivateWorkstationGeneratorIfNobodyAssigned(int workstationId)
+    {
+        if (workstationId == 0) { return; }
+        if (IsLive) { return; } // live workstations handle themselves
+        if (dwellerInfos.Any(dwellerInfo => dwellerInfo.AssignedWorkstationId == workstationId)) { return; }
+
+        foreach (ResourceGenerator generator in outpostData.ResourceGenerators)
+        {
+            if (generator.UniqueId != workstationId || !generator.IsActive) { continue; }
+            generator.IsActive = false;
+            DebugConsole.NewMessage($"Deactivated workstation generator {workstationId} in {location.DisplayName}: no dwellers left assigned to it.");
+        }
+    }
+
     public void SetPopulation(int value)
     {
         if (value < 0)
@@ -801,11 +873,24 @@ internal partial class OutpostDwellerManager : ISerializableEntity
             return;
         }
         int oldPopulation = CurrentPopulation;
-        if (value < oldPopulation)
+        if (IsLive)
         {
-            for (int i = 0; i < oldPopulation - value && dwellerInfos.Any(); i++)
+            // Clients get the resulting dwellers in the save
+            if (GameMain.NetworkMember is { IsClient: true }) { return; }
+
+            pendingPopulationChange = value - LiveDwellerCount;
+            return;
+        }
+        if (value < oldPopulation) // we need to remove some dwellers
+        {
+            for (int i = 0; i < oldPopulation - value && dwellerInfos.Count != 0; i++)
             {
-                dwellerInfos.RemoveAt(0);
+                // Start with the dwellers who aren't assigned to workstations, so the workstations keep running as long as possible
+                int removedIndex = dwellerInfos.FindLastIndex(static dwellerInfo => dwellerInfo.AssignedWorkstationId == 0);
+                if (removedIndex < 0) { removedIndex = dwellerInfos.Count - 1; } // no unassigned ones left, so just remove the next in line
+                OutpostDwellerInfo removedDwellerInfo = dwellerInfos[removedIndex];
+                dwellerInfos.RemoveAt(removedIndex);
+                DeactivateWorkstationGeneratorIfNobodyAssigned(removedDwellerInfo.AssignedWorkstationId);
             }
         }
         else if (value > oldPopulation)
@@ -816,6 +901,25 @@ internal partial class OutpostDwellerManager : ISerializableEntity
                 dwellerInfos.Add(new OutpostDwellerInfo(character));
             }
         }
+    }
+
+    /// <summary>
+    /// Applies <see cref="pendingPopulationChange"/> to the saved dwellers. Must be called after the outpost has been detached from the live instance,
+    /// so the change is processed the way population changes should be processed when the simulation handles them rather than the live outpost.
+    /// </summary>
+    public void ApplyPendingPopulationChange()
+    {
+        if (IsLive)
+        {
+            DebugConsole.ThrowError($"{nameof(ApplyPendingPopulationChange)} called while {location.DisplayName} is still live, which makes no sense as the change would just be deferred again.");
+            return;
+        }
+        if (pendingPopulationChange == 0) { return; }
+
+        int newPopulation = Math.Max(dwellerInfos.Count + pendingPopulationChange, 0);
+        pendingPopulationChange = 0;
+        // This also updates the base game's Location population
+        outpostData.BasePopulation = newPopulation;
     }
 
     private static CharacterInfo CreateNewCharacter()
@@ -948,7 +1052,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
             }
         }
     }
-
+    
     public void AssignCharacterToWorkstation(Character character, int newWorkstationId, bool createNetworkEvent = true, Client? client = null)
     {
 #if CLIENT
@@ -1010,10 +1114,10 @@ internal partial class OutpostDwellerManager : ISerializableEntity
             // Displace/replace/oust an existing worker if workstation capacity would be exceeded
             if (newWorkstation.AssignedNPCCount >= newWorkstation.MaxAssignedNPCs)
             {
-                var dwellerToDisplace = dwellerInfos.FirstOrDefault(displaced =>
+                var dwellerToDisplace = dwellerInfos.FirstOrDefault(displaced => 
                     displaced.AssignedWorkstationId == newWorkstationId);
 
-                if (dwellerToDisplace != null &&
+                if (dwellerToDisplace != null && 
                     spawnedCharacters.FirstOrDefault(c =>
                         c.Info == dwellerToDisplace.CharacterInfo) is Character displacedCharacter)
                 {
@@ -1152,7 +1256,7 @@ internal partial class OutpostDwellerManager : ISerializableEntity
         }
         else
         {
-            // Find all skills tied for the highest level (round using truncation the same way as when displaying the skills, so it's clear for the player which one gets used)
+            // Find all skills tied for the highest level (round using truncation the same way as when displaying the skills, so it's clear for the player which one gets used) 
             int highestLevel = (int)skills.Max(s => s.Level);
             var tiedSkills = skills.Where(s => (int)s.Level == highestLevel);
 

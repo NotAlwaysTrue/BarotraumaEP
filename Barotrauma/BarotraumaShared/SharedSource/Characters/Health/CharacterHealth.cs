@@ -20,7 +20,7 @@ namespace Barotrauma
             public Rectangle HighlightArea;
 
             public readonly LocalizedString Name;
-
+                        
 #if CLIENT
             private ContentXElement deferredIndicator;
             private ContentXElement deferredHighlight;
@@ -531,6 +531,22 @@ namespace Barotrauma
             return 1 - ((1 - resistance) * abilityResistanceMultiplier);
         }
 
+        /// <summary>
+        /// Total damage of the afflictions in the attack result after the resistances provided by afflictions and talents (see <see cref="GetResistance"/>).
+        /// <see cref="AttackResult.Damage"/> only takes the limb's and armor's damage modifiers into account, because the resistances are applied when the afflictions get added to the character.
+        /// </summary>
+        public float GetDamageAfterResistances(AttackResult attackResult, LimbType limbType)
+        {
+            if (attackResult.Afflictions == null) { return attackResult.Damage; }
+            float damage = 0.0f;
+            foreach (Affliction affliction in attackResult.Afflictions)
+            {
+                float resistance = GetResistance(affliction.Prefab, limbType);
+                damage += affliction.GetVitalityDecrease(null, affliction.Strength * (1.0f - resistance));
+            }
+            return damage;
+        }
+
         public float GetStatValue(StatTypes statType)
         {
             float value = 0f;
@@ -988,7 +1004,7 @@ namespace Barotrauma
                             Character.AnimController.Limbs.LastOrDefault(l => l.HealthIndex == healthIndex && !l.IsSevered && !l.Hidden) ??
                             Character.AnimController.MainLimb;
                     }
-
+                    
                     affliction.Update(this, targetLimb, deltaTime);
                     CheckKarmaThreshold(affliction);
                     affliction.DamagePerSecondTimer += deltaTime;
@@ -1277,16 +1293,20 @@ namespace Barotrauma
         }
 
         private readonly List<Affliction> allAfflictions = new List<Affliction>();
-        private IEnumerable<Affliction> GetAllAfflictions(bool mergeSameAfflictions, Func<Affliction, bool> predicate = null)
+        private IEnumerable<Affliction> GetAllAfflictions(bool mergeSameAfflictions, Func<Affliction, bool> predicate = null) =>
+            CollectAfflictions(afflictions.Keys, allAfflictions, mergeSameAfflictions, predicate);
+
+        private static IEnumerable<Affliction> CollectAfflictions(Dictionary<Affliction, LimbHealth>.KeyCollection source,
+            List<Affliction> allAfflictions, bool mergeSameAfflictions, Func<Affliction, bool> predicate)
         {
             allAfflictions.Clear();
             if (!mergeSameAfflictions)
             {
-                allAfflictions.AddRange(predicate  == null ? afflictions.Keys : afflictions.Keys.Where(predicate));
+                allAfflictions.AddRange(predicate == null ? source : source.Where(predicate));
             }
             else
             {
-                foreach (Affliction affliction in afflictions.Keys)
+                foreach (Affliction affliction in source)
                 {
                     if (predicate != null && !predicate(affliction)) { continue; }
                     var existingAffliction = allAfflictions.Find(a => a.Prefab == affliction.Prefab);
@@ -1559,8 +1579,8 @@ namespace Barotrauma
                 }
             }
 
-            healthElement.Add(new XAttribute("severedjoints",
-                string.Join(',', Character.AnimController.LimbJoints.Where(l => l.IsSevered || l.LimbA.HiddenByProsthesis || l.LimbB.HiddenByProsthesis).Select(l => Character.AnimController.LimbJoints.IndexOf(l)))));
+            healthElement.Add(new XAttribute("severedjoints", 
+                string.Join(',', Character.AnimController.LimbJoints.Where(l => l.IsSevered || l.LimbA.ReplacedByProsthesis || l.LimbB.ReplacedByProsthesis).Select(l => Character.AnimController.LimbJoints.IndexOf(l)))));
 
         }
 

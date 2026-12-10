@@ -263,8 +263,7 @@ namespace Barotrauma
                 }
             };
 
-            GUIMessageBox.MessageBoxes.Remove(msgBox);
-            GUIMessageBox.MessageBoxes.Insert(0, msgBox);
+            GUIMessageBox.MoveMessageBoxToFront(msgBox);
 
             GUILayoutGroup mainLayout = new GUILayoutGroup(new RectTransform((1f, 1f), msgBox.Content.RectTransform, Anchor.Center))
             {

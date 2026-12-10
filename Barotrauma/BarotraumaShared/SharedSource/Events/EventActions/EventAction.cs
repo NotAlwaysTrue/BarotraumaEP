@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -89,7 +89,7 @@ namespace Barotrauma
 
             public void Reset(bool shouldEndConversations = true)
             {
-                Actions.ForEach(a => a.Reset(shouldEndConversations));
+                Actions.ForEach(a => a.ResetScheduledAction(shouldEndConversations));
                 currentSubAction = 0;
             }
 
@@ -97,7 +97,7 @@ namespace Barotrauma
             {
                 if (currentSubAction < Actions.Count)
                 {
-                    Actions[currentSubAction].Update(deltaTime);
+                    Actions[currentSubAction].UpdateOnOwningThread(deltaTime);
                 }
             }
         }
@@ -154,6 +154,14 @@ namespace Barotrauma
 
         public abstract void Reset(bool shouldEndConversations = true);
 
+        internal void ResetScheduledAction(bool shouldEndConversations)
+        {
+#if CLIENT
+            CancelPendingWorldUIAction();
+#endif
+            Reset(shouldEndConversations);
+        }
+
         public virtual bool CanBeFinished()
         {
             return true;
@@ -162,6 +170,21 @@ namespace Barotrauma
         public virtual IEnumerable<EventAction> GetSubActions()
         {
             return Enumerable.Empty<EventAction>();
+        }
+
+#if CLIENT
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Type, MethodInfo> updateMethods = new();
+#endif
+        internal void UpdateOnOwningThread(float deltaTime)
+        {
+#if CLIENT
+            if (ThreadManager.IsClientSimulationThread && GetType().Assembly != typeof(EventAction).Assembly)
+            {
+                var method = updateMethods.GetValue(GetType(), static type => type.GetMethod(nameof(Update), [typeof(float)]));
+                if (GameMode.CallsGui(method) && DeferWorldUIAction(() => Update(deltaTime))) { return; }
+            }
+#endif
+            Update(deltaTime);
         }
 
         public virtual void Update(float deltaTime) { }

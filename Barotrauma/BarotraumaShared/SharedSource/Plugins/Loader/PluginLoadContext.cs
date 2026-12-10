@@ -13,8 +13,8 @@ namespace Barotrauma.Plugins
         private readonly PluginInfoFile pluginInfoFile;
 
         /// <summary>
-        /// The assembly dependency resolver is a special class provided by dotnet that is used to do
-        /// most of the heavy lifting of dependency resolution, having all the logic that locates the
+        /// The assembly dependency resolver is a special class provided by dotnet that is used to do 
+        /// most of the heavy lifting of dependency resolution, having all the logic that locates the 
         /// right versions of dependencies that need to be loaded.
         /// You can read more on <see href="https://learn.microsoft.com/en-us/dotnet/core/tutorials/creating-app-with-plugin-support"/>
         /// </summary>
@@ -29,7 +29,7 @@ namespace Barotrauma.Plugins
             // 2. Call overriden Load()
             // 3. Look in the default ALC context
             // 4. Resolving event
-
+            
             resolver = new AssemblyDependencyResolver(pluginInfoFile.MainPluginInfo.AssemblyPath.FullPath);
 
             Resolving += OnResolving;
@@ -45,6 +45,11 @@ namespace Barotrauma.Plugins
             string? assemblyPath = resolver.ResolveAssemblyToPath(assemblyName);
             if (assemblyPath != null)
             {
+                if (!PluginLoader.IsAllowedAssemblyPath(pluginInfoFile, assemblyPath)) 
+                { 
+                    return null; 
+                }
+
                 return LoadFromAssemblyPath(assemblyPath);
             }
 
@@ -56,6 +61,11 @@ namespace Barotrauma.Plugins
             string? libraryPath = resolver.ResolveUnmanagedDllToPath(unmanagedDllName);
             if (libraryPath != null)
             {
+                if (!PluginLoader.IsAllowedNativeLibraryPath(pluginInfoFile, libraryPath)) 
+                { 
+                    return IntPtr.Zero; 
+                }
+
                 return LoadUnmanagedDllFromPath(libraryPath);
             }
 

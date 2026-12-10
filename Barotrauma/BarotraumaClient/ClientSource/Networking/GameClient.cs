@@ -394,7 +394,7 @@ namespace Barotrauma.Networking
                 GameMain.ServerListScreen.Select();
             }
 
-            GUIMessageBox.MessageBoxes.Clear();
+            GUIMessageBox.CloseAll();
 
             return true;
         }
@@ -949,6 +949,11 @@ namespace Barotrauma.Networking
                     CampaignMode.TransitionType transitionType = (CampaignMode.TransitionType)inc.ReadByte();
                     bool save = inc.ReadBoolean();
                     int forceElapsedWorldSteps = inc.ReadInt32();
+                    float finalRoundDuration = inc.ReadSingle();
+                    if (GameStarted && GameMain.GameSession != null)
+                    {
+                        GameMain.GameSession.RoundDuration = finalRoundDuration;
+                    }
                     string endMessage = string.Empty;
 
                     endMessage = inc.ReadString();
@@ -1261,7 +1266,7 @@ namespace Barotrauma.Networking
                 }
 
                 ChildServerRelay.AttemptGracefulShutDown();
-                GUIMessageBox.MessageBoxes.RemoveAll(c => c?.UserData is RoundSummary);
+                GUIMessageBox.RemoveMessageBoxes(c => c?.UserData is RoundSummary);
 
                 characterInfo?.Remove();
 
@@ -1513,7 +1518,7 @@ namespace Barotrauma.Networking
             //don't show the "permissions changed" popup if the client owns the server
             if (!IsServerOwner)
             {
-                GUIMessageBox.MessageBoxes.RemoveAll(mb => mb.UserData as string == "permissions");
+                GUIMessageBox.RemoveMessageBoxes(mb => mb.UserData as string == "permissions");
                 GUIMessageBox msgBox = new GUIMessageBox("", "") { UserData = "permissions" };
                 msgBox.Content.ClearChildren();
                 msgBox.Content.RectTransform.RelativeSize = new Vector2(0.95f, 0.9f);
@@ -2036,7 +2041,7 @@ namespace Barotrauma.Networking
             }
         }
 
-        public IEnumerable<CoroutineStatus> EndGame(string endMessage,
+        public IEnumerable<CoroutineStatus> EndGame(string endMessage, 
             CampaignMode.TransitionType transitionType = CampaignMode.TransitionType.None, TraitorManager.TraitorResults? traitorResults = null,
             int? forceWorldStepCount = null)
         {
@@ -2496,6 +2501,12 @@ namespace Barotrauma.Networking
 
             EndRoundTimeRemaining = inc.ReadSingle();
 
+            float serverRoundDuration = inc.ReadSingle();
+            if (GameStarted && GameMain.GameSession != null)
+            {
+                GameMain.GameSession.RoundDuration = serverRoundDuration;
+            }
+
             SegmentTableReader<ServerNetSegment>.Read(inc,
             segmentDataReader: (segment, inc) =>
             {
@@ -2617,7 +2628,7 @@ namespace Barotrauma.Networking
                             message.BitPosition = 0;
                             if (ReadIngameWorldSegment(segment, message, sendingTime, entities)
                                 == SegmentTableReader<ServerNetSegment>.BreakSegmentReading.Yes) { break; }
-                        }
+        }
                     }
                     catch (Exception error) when (ThreadManager.IsClientSimulationThread)
                     {
@@ -3176,7 +3187,7 @@ namespace Barotrauma.Networking
             GameMain.StopGameplaySimulation();
             ClientPeer?.Close(PeerDisconnectPacket.WithReason(DisconnectReason.Disconnected));
             
-            GUIMessageBox.MessageBoxes.RemoveAll(c => c?.UserData is RoundSummary);
+            GUIMessageBox.RemoveMessageBoxes(c => c?.UserData is RoundSummary);
         }
 
         public void SendCharacterInfo(string newName = null)
@@ -3296,14 +3307,14 @@ namespace Barotrauma.Networking
             if (ThreadManager.IsClientSimulationThread)
             {
                 ThreadManager.Instance.TryPostToMainThread(AddToChat);
-            }
-            else
-            {
+                }
+                else
+                {
                 AddToChat();
             }
 
             void ShowSpeechBubble()
-            {
+                    {
                 if (message.SenderCharacter is { Removed: false, IsDead: false } sender)
                 {
                     sender.ShowSpeechBubble(message.Color, message.Text);
@@ -3314,9 +3325,9 @@ namespace Barotrauma.Networking
             void AddToChat()
             {
                 if (!ReferenceEquals(GameMain.Client, this)) { return; }
-                GameMain.NetLobbyScreen.NewChatMessage(message);
-                chatBox.AddMessage(message);
-            }
+            GameMain.NetLobbyScreen.NewChatMessage(message);
+            chatBox.AddMessage(message);
+        }
         }
 
         public override void KickPlayer(string kickedName, string reason)

@@ -28,6 +28,7 @@ namespace Barotrauma
         private GUIImage listBackground;
         private GUITickBox transferItemsTickBox;
         private GUITextBlock itemTransferInfoBlock;
+        private GUITextBlock noSubsAvailableText;
 
         private readonly List<SubmarineInfo> subsToShow;
         private readonly SubmarineDisplayContent[] submarineDisplays = new SubmarineDisplayContent[submarinesPerPage];
@@ -133,7 +134,7 @@ namespace Barotrauma
             };
 
             content = new GUILayoutGroup(new RectTransform(new Point(background.Rect.Width - HUDLayoutSettings.Padding * 4, background.Rect.Height - HUDLayoutSettings.Padding * 4), background.RectTransform, Anchor.Center)) { AbsoluteSpacing = (int)(HUDLayoutSettings.Padding * 1.5f) };
-            GUITextBlock header = new GUITextBlock(new RectTransform(new Vector2(1f, 0.0f), content.RectTransform),
+            GUITextBlock header = new GUITextBlock(new RectTransform(new Vector2(1f, 0.0f), content.RectTransform), 
                 string.Empty, font: GUIStyle.LargeFont)
             {
                 TextGetter = () => { return transferService ? TextManager.Get("switchsubmarineheader") : TextManager.GetWithVariable("outpostshipyard", "[location]", GameMain.GameSession.Map.CurrentLocation.DisplayName); }
@@ -223,7 +224,7 @@ namespace Barotrauma
                     textAlignment: Alignment.Center, textColor: GUIStyle.Orange)
                 {
                     Visible = false
-                };
+                };                
                 submarineDisplayElement.MiddleTextBlock = new GUITextBlock(new RectTransform(new Vector2(0.8f, 1f), submarineDisplayElement.Background.RectTransform, Anchor.Center), string.Empty, textAlignment: Alignment.Center);
                 submarineDisplayElement.SubmarineName = new GUITextBlock(new RectTransform(new Vector2(0.95f, 0.1f), submarineDisplayElement.Background.RectTransform, Anchor.TopCenter) { AbsoluteOffset = new Point(0, HUDLayoutSettings.Padding) }, string.Empty, textAlignment: Alignment.Center, font: GUIStyle.SubHeadingFont);
                 submarineDisplayElement.SubmarineFee = new GUITextBlock(new RectTransform(new Vector2(1f, 0.1f), submarineDisplayElement.Background.RectTransform, Anchor.BottomCenter) { AbsoluteOffset = new Point(0, HUDLayoutSettings.Padding) }, string.Empty, textAlignment: Alignment.Center, font: GUIStyle.SubHeadingFont);
@@ -237,11 +238,36 @@ namespace Barotrauma
                 };
                 submarineDisplayElement.SubmarineClass = new GUITextBlock(new RectTransform(new Vector2(1f, 0.1f), submarineDisplayElement.Background.RectTransform, Anchor.TopCenter) { AbsoluteOffset = new Point(HUDLayoutSettings.Padding, HUDLayoutSettings.Padding + (int)GUIStyle.Font.MeasureString(submarineDisplayElement.SubmarineName.Text).Y) }, string.Empty, textAlignment: Alignment.Left);
                 submarineDisplayElement.SubmarineTier = new GUITextBlock(new RectTransform(new Vector2(0.5f, 0.1f), submarineDisplayElement.Background.RectTransform, Anchor.TopRight) { AbsoluteOffset = new Point(HUDLayoutSettings.Padding, HUDLayoutSettings.Padding + (int)GUIStyle.Font.MeasureString(submarineDisplayElement.SubmarineName.Text).Y) }, string.Empty, textAlignment: Alignment.Right);
-
+                
                 submarineDisplays[i] = submarineDisplayElement;
             }
 
             selectedSubmarineIndicator = new GUICustomComponent(new RectTransform(Point.Zero, submarineHorizontalGroup.RectTransform), onDraw: (sb, component) => DrawSubmarineIndicator(sb, component.Rect)) { IgnoreLayoutGroups = true, CanBeFocused = false };
+
+            noSubsAvailableText = new GUITextBlock(new RectTransform(Vector2.One, submarineHorizontalGroup.RectTransform, Anchor.Center),
+                TextManager.Get("shipyardnosubsavailable"),
+                font: GUIStyle.SubHeadingFont,
+                textAlignment: Alignment.Center,
+                wrap: true)
+            {
+                IgnoreLayoutGroups = true,
+                CanBeFocused = false
+            };
+            UpdateNoSubsAvailableText();
+        }
+
+        private void UpdateNoSubsAvailableText()
+        {
+            bool noSubsToShow = purchaseService && subsToShow.Count == 0;
+            if (noSubsAvailableText != null)
+            {
+                noSubsAvailableText.Visible = noSubsToShow;
+            }
+            foreach (var display in submarineDisplays)
+            {
+                if (display.Background == null) { continue; }
+                display.Background.Visible = !noSubsToShow;
+            }
         }
 
         private void UpdatePaging()
@@ -357,7 +383,8 @@ namespace Barotrauma
             for (int i = 0; i < submarineDisplays.Length; i++)
             {
                 SubmarineInfo subToDisplay = GetSubToDisplay(submarineIndex);
-                SubmarineDisplayContent display = submarineDisplays[i];
+                //ref, because SubmarineDisplayContent is a struct: modifying a copy wouldn't update DisplayedSubmarine in the array
+                ref SubmarineDisplayContent display = ref submarineDisplays[i];
                 if (subToDisplay == null)
                 {
                     display.SubmarineImage.Sprite = null;
@@ -399,9 +426,9 @@ namespace Barotrauma
                     };
 
                     display.SubmarineName.Text = ToolBox.LimitString(subToDisplay.DisplayName, display.SubmarineName.Font, (int)(display.SubmarineName.Rect.Width - display.SubmarineName.Padding.X - display.SubmarineName.Padding.Z));
-
+                    
                     display.SubmarineClass.Text = TextManager.GetWithVariable("submarineclass.classsuffixformat", "[type]", TextManager.Get($"submarineclass.{subToDisplay.SubmarineClass}"));
-                    display.SubmarineClass.ToolTip = TextManager.Get("submarineclass.description") + "\n\n" + TextManager.Get($"submarineclass.{subToDisplay.SubmarineClass}.description");
+                    display.SubmarineClass.ToolTip = TextManager.Get("submarineclass.description") + "\n\n" + TextManager.Get($"submarineclass.{subToDisplay.SubmarineClass}.description"); 
 
                     display.SubmarineTier.Text = TextManager.Get($"submarinetier.{subToDisplay.Tier}");
                     display.SubmarineTier.ToolTip = TextManager.Get("submarinetier.description");
@@ -421,7 +448,7 @@ namespace Barotrauma
                         display.SubmarineImage.Color = sufficientRepToBuy ? Color.White : Color.Gray;
                         display.InsufficientRepWarning.Visible = !sufficientRepToBuy;
                         display.InsufficientRepWarning.TextColor = GUIStyle.Orange;
-                        display.InsufficientRepWarning.Text =
+                        display.InsufficientRepWarning.Text = 
                             TextManager.GetWithVariables("reputationrequirementforsubpurchase",
                                 ("[value]", subToDisplay.MinReputationToBuy.ToString()),
                                 ("[faction]", GameMain.GameSession.Campaign?.CurrentLocation?.Faction?.Prefab.Name ?? "null"));
@@ -430,7 +457,7 @@ namespace Barotrauma
                     {
                         if (subToDisplay.Name != CurrentOrPendingSubmarine().Name)
                         {
-                            display.SubmarineFee.Text = string.Empty;
+                            display.SubmarineFee.Text = string.Empty;                            
                         }
                         else
                         {
@@ -465,6 +492,8 @@ namespace Barotrauma
 
                 submarineIndex++;
             }
+
+            UpdateNoSubsAvailableText();
 
             if (subsToShow.Count == 0)
             {
@@ -709,8 +738,9 @@ namespace Barotrauma
             SelectSubmarine(null, Rectangle.Empty);
             if (pageChangeDirection < 0 && currentPage > 1) currentPage--;
             if (pageChangeDirection > 0 && currentPage < pageCount) currentPage++;
-            browseLeftButton.Enabled = currentPage > 1;
-            browseRightButton.Enabled = currentPage < pageCount;
+            //browse buttons don't exist if there's only one page
+            if (browseLeftButton != null) { browseLeftButton.Enabled = currentPage > 1; }
+            if (browseRightButton != null) { browseRightButton.Enabled = currentPage < pageCount; }
 
             RefreshSubmarineDisplay(false);
         }
@@ -800,7 +830,7 @@ namespace Barotrauma
 
             if (!selectedSubmarine.SufficientReputationToBuyFrom(GameMain.GameSession.Campaign?.CurrentLocation))
             {
-                new GUIMessageBox(TextManager.Get("purchasesubmarineheader"),
+                new GUIMessageBox(TextManager.Get("purchasesubmarineheader"), 
                     TextManager.Get("notenoughreputationforsubpurchase") + '\n' + TextManager.GetWithVariables("reputationrequirementforsubpurchase",
                         ("[value]", selectedSubmarine.MinReputationToBuy.ToString()),
                         ("[faction]", GameMain.GameSession.Campaign?.CurrentLocation?.Faction?.Prefab.Name ?? "null")));

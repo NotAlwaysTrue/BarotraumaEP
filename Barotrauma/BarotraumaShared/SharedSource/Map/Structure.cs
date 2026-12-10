@@ -112,7 +112,7 @@ namespace Barotrauma
         }
         public bool HasBody
         {
-            get { return Prefab.Body && !DisableCollision; }
+            get { return Prefab.Body && !DisableCollision && !IsDisabled; }
         }
 
         /// <summary>
@@ -604,7 +604,7 @@ namespace Barotrauma
             }
 
             InsertToList();
-
+            
             foreach (MapEntity linkedEntity in linkedTo)
             {
                 HandleHidingLinkedEntity(linkedEntity);
@@ -1672,8 +1672,8 @@ namespace Barotrauma
         public override void SetDisabled(bool disabled)
         {
             base.SetDisabled(disabled);
-            DisableCollision = disabled;
-            if (Bodies == null && Prefab.Body && !disabled)
+            //note: don't touch DisableCollision here, it's a saved, user-configurable property (HasBody checks IsDisabled instead)
+            if (Bodies == null && HasBody)
             {
                 //bodies were not created (structure was initially disabled when loading),
                 //create them now that the structure is no longer disabled
@@ -1903,14 +1903,14 @@ namespace Barotrauma
                         new XAttribute("i", i),
                         new XAttribute("damage", Sections[i].damage));
 
-                if (Sections[i].OrderedToBeIgnored)
-                {
-                    sectionElement.Add(new XAttribute(nameof(WallSection.OrderedToBeIgnored), true));
+                if (Sections[i].OrderedToBeIgnored) 
+                { 
+                    sectionElement.Add(new XAttribute(nameof(WallSection.OrderedToBeIgnored), true)); 
                 }
 
                 element.Add(sectionElement);
             }
-
+            
             SaveLinkedEntities(element);
 
             SerializableProperty.SerializeProperties(this, element);

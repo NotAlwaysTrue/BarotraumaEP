@@ -24,8 +24,8 @@ namespace Barotrauma
 
         private const float UpdateInterval = 5.0f;
 
-        public override bool IsDuplicate<T>(T otherObjective) =>
-            otherObjective is AIObjectiveGardeningSpecificPlant gardeningObjective &&
+        public override bool IsDuplicate<T>(T otherObjective) => 
+            otherObjective is AIObjectiveGardeningSpecificPlant gardeningObjective && 
             objectiveManager.IsOrder(gardeningObjective) == objectiveManager.IsOrder(this);
 
         private readonly Planter targetPlanter;
@@ -46,20 +46,20 @@ namespace Barotrauma
             }
             else
             {
-                Priority =
+                Priority = 
                     AIObjectiveGardening.GetTargetPriority(targetPlanter.Item, character)
                     //devotion makes the NPC prefer sticking to the current objective
                     //without this, the bot might drop just a bit of water on a plant, then realize another plant has a tiny bit less water and switch to that one
-                    * MathUtils.Max(1.0f, CumulatedDevotion / MaxDevotion);
+                    * MathUtils.Max(1.0f, CumulatedDevotion / MaxDevotion); 
             }
             return Priority;
         }
 
         protected override void Act(float deltaTime)
-        {
+        { 
             updateDelay -= deltaTime;
-            if (updateDelay > 0.0f)
-            {
+            if (updateDelay > 0.0f) 
+            { 
                 character.AIController?.SteeringManager.Reset();
                 return;
             }
@@ -95,7 +95,7 @@ namespace Barotrauma
                 if (growable.Decayed)
                 {
                     //remove the decayed growable from the planter
-                    character.Speak(AIObjectiveGardening.GetDialogWithPlantName("dialoggardening.uproot", growable), identifier: $"dialoggardening.uproot{plantInstanceIdentifier}".ToIdentifier(),
+                    character.Speak(AIObjectiveGardening.GetDialogWithPlantName("dialoggardening.uproot", growable), identifier: $"dialoggardening.uproot{plantInstanceIdentifier}".ToIdentifier(), 
                         minDurationBetweenSimilar: 10.0f);
                     Item decayedSeed = growable.Item;
                     var upRootObjective = new AIObjectiveGetItem(character, decayedSeed, objectiveManager);
@@ -127,8 +127,8 @@ namespace Barotrauma
                             minimumCloseEnoughDistance: repairTool.CalculateReach(character) * 0.8f);
                         gotoObjective.Completed += () =>
                         {
-                            character.Speak(AIObjectiveGardening.GetDialogWithPlantName("dialoggardening.waterplant", growable),
-                                identifier: $"dialoggardening.waterplant{plantInstanceIdentifier}".ToIdentifier(),
+                            character.Speak(AIObjectiveGardening.GetDialogWithPlantName("dialoggardening.waterplant", growable), 
+                                identifier: $"dialoggardening.waterplant{plantInstanceIdentifier}".ToIdentifier(), 
                                 minDurationBetweenSimilar: 120.0f);
                         };
                         operateOrder.AddSubObjective(gotoObjective);
@@ -137,8 +137,8 @@ namespace Barotrauma
                     }
                     else
                     {
-                        character.Speak(TextManager.Get("dialoggardening.findwateringcan").Value, identifier:
-                            "dialoggardening.findwateringcan".ToIdentifier(),
+                        character.Speak(TextManager.Get("dialoggardening.findwateringcan").Value, identifier: 
+                            "dialoggardening.findwateringcan".ToIdentifier(), 
                             minDurationBetweenSimilar: 60.0f);
                         var getWateringCanObjective = new AIObjectiveGetItem(character, "wateringcan".ToIdentifier(), objectiveManager, equip: true);
                         getWateringCanObjective.Completed += () =>
@@ -163,8 +163,8 @@ namespace Barotrauma
                             minimumCloseEnoughDistance: repairTool.CalculateReach(character) * 0.8f);
                         gotoObjective.Completed += () =>
                         {
-                            character.Speak(AIObjectiveGardening.GetDialogWithPlantName("dialoggardening.fertilizeplant", growable),
-                                identifier: $"dialoggardening.fertilizeplant{plantInstanceIdentifier}".ToIdentifier(),
+                            character.Speak(AIObjectiveGardening.GetDialogWithPlantName("dialoggardening.fertilizeplant", growable), 
+                                identifier: $"dialoggardening.fertilizeplant{plantInstanceIdentifier}".ToIdentifier(), 
                                 minDurationBetweenSimilar: 120.0f);
                         };
                         operateOrder.AddSubObjective(gotoObjective);
@@ -173,12 +173,12 @@ namespace Barotrauma
                     }
                     else
                     {
-                        character.Speak(TextManager.Get("dialoggardening.findfertilizer").Value,
-                            identifier: "dialoggardening.findfertilizer".ToIdentifier(),
+                        character.Speak(TextManager.Get("dialoggardening.findfertilizer").Value, 
+                            identifier: "dialoggardening.findfertilizer".ToIdentifier(), 
                             minDurationBetweenSimilar: 60.0f);
-                        var getFertilizerObjective = new AIObjectiveGetItem(character, "fertilizer".ToIdentifier(), objectiveManager, equip: true)
-                        {
-                            SpeakIfFails = true
+                        var getFertilizerObjective = new AIObjectiveGetItem(character, "fertilizer".ToIdentifier(), objectiveManager, equip: true) 
+                        { 
+                            SpeakIfFails = true 
                         };
                         getFertilizerObjective.Completed += () =>
                         {
@@ -209,6 +209,8 @@ namespace Barotrauma
             if (character.IsOnPlayerTeam && item.Submarine.Info.IsOutpost) { return false; }
             if (!IsAllowedInSubmarine(item.Submarine, character, allowInAnySub: false, allowInFriendlySubs: false)) { return false; }
             if (!character.Submarine.IsEntityFoundOnThisSub(item, includingConnectedSubs: true, allowDifferentType: true)) { return false; }
+            //a planter in a sub but outside its hulls can't be reached (e.g. one that was left outside an outpost module, see OutpostBuilder.RefreshEntitiesInModules)
+            if (item.CurrentHull == null) { return false; }
 
             if (item.GetComponent<Planter>() is not Planter planter)
             {

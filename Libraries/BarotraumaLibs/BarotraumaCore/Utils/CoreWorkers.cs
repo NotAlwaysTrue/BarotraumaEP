@@ -14,6 +14,11 @@ internal sealed partial class CoreWorkers : IDisposable
     {
         internal readonly PhysicalCore Core = core;
         internal int Dedicated;
+    }
+
+    private sealed partial class ComputeWorker(Lane lane, int[] affinity)
+    {
+        internal readonly Lane Lane = lane;
         private SemaphoreSlim? wake;
         private Batch? pending;
         private Thread? thread;
@@ -33,7 +38,7 @@ internal sealed partial class CoreWorkers : IDisposable
             stopping = false;
             var worker = new Thread(() =>
             {
-                try { scheduler.TryBind(() => Core.Bind()); }
+                try { scheduler.TryBind(() => PhysicalCore.Bind(affinity)); }
                 catch (Exception error) { ready.SetException(error); return; }
                 onComputeWorker = true;
                 // UnsafeStart gives each lane a clean context for jobs submitted with flow suppressed.
@@ -51,7 +56,7 @@ internal sealed partial class CoreWorkers : IDisposable
             })
             {
                 IsBackground = true,
-                Name = $"EP compute (core {Core.Id})"
+                Name = $"EP compute (core {Lane.Core.Id})"
             };
             try
             {
@@ -175,7 +180,7 @@ internal sealed partial class CoreWorkers : IDisposable
     internal static bool IsComputeWorker => onComputeWorker;
     private readonly object gate = new();
     private readonly Lane[] lanes;
-    private readonly Lane[] computeCandidates;
+    private readonly ComputeWorker[] computeCandidates;
     private readonly Lane[] dedicatedLanes;
     private readonly bool spreadDedicated;
     private readonly bool automatic;
@@ -183,7 +188,7 @@ internal sealed partial class CoreWorkers : IDisposable
     private readonly bool dedicatedSharesComputeLanes;
     private readonly PhysicalCore? renderCore;
     private readonly PhysicalCore? simulationCore;
-    private Lane[] computeLanes;
+    private ComputeWorker[] computeWorkers;
     private int runningBatch;
     private sealed class DedicatedThread(int id, Lane lane)
     {
@@ -192,7 +197,7 @@ internal sealed partial class CoreWorkers : IDisposable
     }
     private readonly List<DedicatedThread> dedicated = new();
 
-    internal CoreWorkers(PhysicalCore[] cores, bool automatic, bool reserveClientCores = false)
+    internal CoreWorkers(PhysicalCore[] cores, bool automatic, bool reserveClientCores = false, bool enableHyperthreading = false)
     {
         this.automatic = automatic;
         lanes = cores.Select(c => new Lane(c)).ToArray();
@@ -211,16 +216,34 @@ internal sealed partial class CoreWorkers : IDisposable
             if (available.Length == 0) { available = new[] { render }; }
         }
 
-        computeCandidates = computeLanes = eligible;
+        // Give each physical core one worker before using any of its SMT siblings.
+        var candidates = new List<ComputeWorker>();
+        int maxSiblings = enableHyperthreading ? Math.Max(1, cores.Max(core => core.LogicalCpus.Length)) : 1;
+        for (int sibling = 0; sibling < maxSiblings; sibling++)
+        {
+            foreach (Lane lane in eligible)
+            {
+                int[] cpus = lane.Core.LogicalCpus;
+                if (enableHyperthreading && cpus.Length > 0)
+                {
+                    if (sibling < cpus.Length) { candidates.Add(new ComputeWorker(lane, [cpus[sibling]])); }
+                }
+                else if (sibling == 0)
+                {
+                    candidates.Add(new ComputeWorker(lane, cpus));
+                }
+            }
+        }
+        computeCandidates = computeWorkers = candidates.ToArray();
         Lane[] efficiencyLanes = hybrid
             ? available.Where(lane => lane.Core.Performance < fastest).ToArray()
             : Array.Empty<Lane>();
         spreadDedicated = efficiencyLanes.Length > 0;
         // Keep one candidate available for forward progress when the budget permits it.
-        Lane? protectedLane = computeCandidates.FirstOrDefault();
+        Lane? protectedLane = eligible.FirstOrDefault();
         Lane[] unprotected = available.Where(lane => lane != protectedLane).Reverse().ToArray();
         dedicatedLanes = spreadDedicated ? efficiencyLanes : unprotected.Length > 0 ? unprotected : available;
-        dedicatedSharesComputeLanes = dedicatedLanes.Any(lane => computeCandidates.Contains(lane) && lane != protectedLane);
+        dedicatedSharesComputeLanes = dedicatedLanes.Any(lane => eligible.Contains(lane) && lane != protectedLane);
     }
 
     private bool TryBind(Action bind)
@@ -326,7 +349,7 @@ internal sealed partial class CoreWorkers : IDisposable
     {
         if (dedicatedSharesComputeLanes)
         {
-            computeLanes = computeCandidates.Where((lane, index) => index == 0 || lane.Dedicated == 0).ToArray();
+            computeWorkers = computeCandidates.Where(worker => worker.Lane == computeCandidates[0].Lane || worker.Lane.Dedicated == 0).ToArray();
         }
     }
 
@@ -342,13 +365,13 @@ internal sealed partial class CoreWorkers : IDisposable
             Batch batch;
             lock (gate)
             {
-                int count = (int)Math.Min((long)end - start, computeLanes.Length);
+                int count = (int)Math.Min((long)end - start, computeWorkers.Length);
                 if (count == 0) { return false; }
-                for (int i = 0; i < count; i++) { computeLanes[i].Start(this); }
+                for (int i = 0; i < count; i++) { computeWorkers[i].Start(this); }
                 batch = new Batch(start, end, count, action, token, patches);
                 for (int i = 0; i < count && !batch.IsFinished; i++)
                 {
-                    computeLanes[i].Enqueue(batch);
+                    computeWorkers[i].Enqueue(batch);
                 }
             }
             batch.Wait();
@@ -362,6 +385,6 @@ internal sealed partial class CoreWorkers : IDisposable
 
     public void Dispose()
     {
-        foreach (Lane lane in lanes) { lane.Stop(); }
+        foreach (ComputeWorker worker in computeCandidates) { worker.Stop(); }
     }
 }

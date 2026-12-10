@@ -53,13 +53,13 @@ namespace Barotrauma
 
             var targets = ParentEvent.GetTargets(TargetTag);
 
-            LocalizedString messageToSay = TextManager.Get(Message).Fallback(Message);
+            LocalizedString messageToSay = TextManager.Get(Message).Fallback(LocalizedString.FromXmlText(Message));
             foreach (var target in targets)
             {
                 if (target != null && target is ISpeakable speakable)
                 {
-                    speakable.ForceSay(messageToSay,
-                        sayInRadio: SayInRadio,
+                    speakable.ForceSay(messageToSay, 
+                        sayInRadio: SayInRadio, 
                         ForceSayOptions);
                 }
             }

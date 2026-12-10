@@ -605,18 +605,18 @@ namespace Barotrauma
 
             if (PlayerInput.KeyHit(Keys.Escape))
             {
-                GUIMessageBox.MessageBoxes.RemoveAll(mb => mb.UserData is RoundSummary);
+                GUIMessageBox.RemoveMessageBoxes(mb => mb.UserData is RoundSummary);
             }
 #if DEBUG
             if (GUI.KeyboardDispatcher.Subscriber == null &&
                 PlayerInput.KeyHit(Keys.M) &&
                 PlayerInput.IsCtrlDown())
             {
-                if (GUIMessageBox.MessageBoxes.Any()) { GUIMessageBox.MessageBoxes.Remove(GUIMessageBox.MessageBoxes.Last()); }
+                if (GUIMessageBox.MessageBoxes.Any()) { GUIMessageBox.RemoveMessageBox(GUIMessageBox.MessageBoxes.Last()); }
 
                 GUIFrame summaryFrame = GameMain.GameSession.RoundSummary.CreateSummaryFrame(GameMain.GameSession, "");
-                GUIMessageBox.MessageBoxes.Add(summaryFrame);
-                GameMain.GameSession.RoundSummary.ContinueButton.OnClicked = (_, __) => { GUIMessageBox.MessageBoxes.Remove(summaryFrame); return true; };
+                GUIMessageBox.AddMessageBox(summaryFrame);
+                GameMain.GameSession.RoundSummary.ContinueButton.OnClicked = (_, __) => { GUIMessageBox.RemoveMessageBox(summaryFrame); return true; };
             }
 #endif
             if ((ShowCampaignUI || ForceMapUI) && CampaignUI is { } campaignUI)
@@ -666,7 +666,7 @@ namespace Barotrauma
             ShowCampaignUI = false;
             if (GUIMessageBox.VisibleBox is { UserData: RoundSummary { ContinueButton: { Visible: true } } } summaryBox)
             {
-                GUIMessageBox.MessageBoxes.Remove(summaryBox);
+                GUIMessageBox.RemoveMessageBox(summaryBox);
             }
         }
 

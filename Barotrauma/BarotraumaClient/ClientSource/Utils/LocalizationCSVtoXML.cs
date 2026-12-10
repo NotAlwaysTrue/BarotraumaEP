@@ -47,7 +47,7 @@ namespace Barotrauma
                         break;
                     case 2:
                         textFilePath = Path.Combine(infoTextPath, "EndGameTexts.csv");
-                        outputFileName = "VanillaEndGameTexts.xml";
+                        outputFileName = "VanillaEndGame.xml";
                         break;
                     case 3:
                         textFilePath = Path.Combine(infoTextPath, "FactionTexts.csv");
@@ -96,7 +96,7 @@ namespace Barotrauma
                 foreach (Identifier identifier in NPCConversationCollection.Collections[GameSettings.CurrentConfig.Language].Keys)
                 {
                     var collection = NPCConversationCollection.Collections[GameSettings.CurrentConfig.Language][identifier];
-                    TryConvertConversationCSV($"DLCConversations_{collection.Identifier}.csv", languages, outputConversationsDirectory);
+                    TryConvertConversationCSV($"DLCConversations_{collection.Identifier}.csv", languages, outputConversationsDirectory);                    
                 }
 
                 string conversationFilePath = Path.Combine(infoTextPath, "DLCConversations.csv");
@@ -123,7 +123,7 @@ namespace Barotrauma
             if (!File.Exists(conversationFilePath))
             {
                 DebugConsole.AddWarning($"No NPC conversation file found in {conversationFilePath}, skipping...");
-                return false;
+                return false; 
             }
             var conversationLinesAll = File.ReadAllLines(conversationFilePath, Encoding.UTF8);
             foreach (string language in languages)
@@ -420,6 +420,8 @@ namespace Barotrauma
                 string speakerTags = split[6].Replace("\"", "");
                 string minIntensity = split[7].Replace("\"", "").Replace(",", ".");
                 string maxIntensity = split[8].Replace("\"", "").Replace(",", ".");
+                string requireMetadataTrue = split[9].Replace("\"", "");
+                string requireMetadataFalse = split[10].Replace("\"", "");
 
                 string element =
                     $"{GetIndenting(depthIndex)}" +
@@ -429,7 +431,9 @@ namespace Barotrauma
                     $"{GetVariable("allowedjobs", allowedJobs)}" +
                     $"{GetVariable("speakertags", speakerTags)}" +
                     $"{GetVariable("minintensity", minIntensity)}" +
-                    $"{GetVariable("maxintensity", maxIntensity)}";
+                    $"{GetVariable("maxintensity", maxIntensity)}" +
+                    $"{GetVariable("requiremetadatatrue", requireMetadataTrue)}" +
+                    $"{GetVariable("requiremetadatafalse", requireMetadataFalse)}";
 
                 bool nextIsSubConvo = false;
                 int nextDepth = 999;

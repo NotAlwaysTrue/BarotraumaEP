@@ -20,7 +20,7 @@ namespace Barotrauma.Items.Components
         //(adjusts the fission rate and turbine output automatically to keep the
         //amount of power generated balanced with the load)
         private bool autoTemp;
-
+        
         private float fuelConsumptionRate;
 
         private float maxPowerOutput;
@@ -56,6 +56,11 @@ namespace Barotrauma.Items.Components
         /// </summary>
         protected virtual float OutputRateWhenPoweredDown { get => 0; }
 
+        /// <summary>
+        /// Bots operating the reactor prioritize repairing it when its condition percentage is at or below this value.
+        /// </summary>
+        protected virtual float AIRepairConditionThreshold { get => 0; }
+
         private bool _powerOn;
 
         [Serialize(defaultValue: false, isSaveable: IsPropertySaveable.Yes)]
@@ -67,7 +72,7 @@ namespace Barotrauma.Items.Components
                 if (_powerOn == value) { return; }
                 _powerOn = value;
 #if CLIENT
-                UpdateUIElementStates();
+                RefreshElementStates();
 #endif
             }
         }
@@ -109,7 +114,7 @@ namespace Barotrauma.Items.Components
             get => maxPowerOutput;
             set => maxPowerOutput = Math.Max(0.0f, value);
         }
-
+        
         [Serialize(0.2f, IsPropertySaveable.Yes, description: "How fast the condition of the contained fuel rods deteriorates per second."), Editable(0.0f, 1000.0f, decimals: 3)]
         public float FuelConsumptionRate
         {
@@ -125,15 +130,15 @@ namespace Barotrauma.Items.Components
         public bool AutoTemp
         {
             get { return autoTemp; }
-            set
-            {
+            set 
+            { 
                 autoTemp = value;
 #if CLIENT
-                UpdateUIElementStates();
+                RefreshElementStates();
 #endif
             }
         }
-
+        
         protected float prevAvailableFuel;
 
         [Serialize(0.0f, IsPropertySaveable.Yes)]
@@ -146,11 +151,27 @@ namespace Barotrauma.Items.Components
 
         public ReactorBase(Item item, ContentXElement element)
             : base(item, element)
-        {
+        {         
             IsActive = true;
         }
 
 #if CLIENT
+        private Action refreshElementStates;
+
+        private void RefreshElementStates()
+        {
+            if (GameplaySimulation.CurrentStep is { } simulation)
+            {
+                refreshElementStates ??= UpdateUIElementStates;
+                if (refreshElementStates.Method.Module != typeof(ReactorBase).Module && GameMode.CallsGui(refreshElementStates.Method))
+                {
+                    simulation.RunExclusive(refreshElementStates, componentUpdate: true);
+                    return;
+                }
+            }
+            UpdateUIElementStates();
+        }
+
         protected abstract void UpdateUIElementStates();
 
         protected abstract void UpdateGraphs(float deltaTime);
@@ -168,7 +189,7 @@ namespace Barotrauma.Items.Components
             {
                 if (LastAIUser.SelectedItem != item && LastAIUser.CanInteractWith(item))
                 {
-                    if (!lastUserWasTryingToBlowUpReactor) { AutoTemp = true; }
+                    if (!lastUserWasTryingToBlowUpReactor) { AutoTemp = true; }                   
                     if (GameMain.NetworkMember?.IsServer ?? false) { unsentChanges = true; }
                     lastUserWasTryingToBlowUpReactor = false;
                     LastAIUser = null;
@@ -207,8 +228,8 @@ namespace Barotrauma.Items.Components
                     if (!item.HasTag(Tags.ReactorFuel)) { continue; }
                     if (PowerGenerationRate > 0.0f)
                     {
-                        bool isConnectedToFriendlyOutpost = Level.IsLoadedOutpost &&
-                            Item.Submarine?.TeamID == CharacterTeamType.Team1 &&
+                        bool isConnectedToFriendlyOutpost = Level.IsLoadedOutpost && 
+                            Item.Submarine?.TeamID == CharacterTeamType.Team1 && 
                             Item.Submarine.GetConnectedSubs().Any(s => s.Info.IsOutpost && s.TeamID == CharacterTeamType.FriendlyNPC);
 
                         if (!isConnectedToFriendlyOutpost)
@@ -245,7 +266,7 @@ namespace Barotrauma.Items.Components
             item.SendSignal(((int)fuelLeft).ToString(), "fuel_percentage_left");
 
 #if CLIENT
-            UpdateGraphs(deltaTime);
+            UpdateReactorGraphs(deltaTime);
 #endif
             UpdateNetworkEvents(deltaTime);
         }
@@ -331,7 +352,7 @@ namespace Barotrauma.Items.Components
             {
                 newLoad = 0.0f;
             }
-
+            
             Load = newLoad;
             currPowerConsumption = -output;
             return output;
@@ -358,7 +379,7 @@ namespace Barotrauma.Items.Components
                 AvailableFuel = prevAvailableFuel;
             }
         }
-
+        
         public override void UpdateBroken(float deltaTime, Camera cam)
         {
             base.UpdateBroken(deltaTime, cam);
@@ -367,8 +388,8 @@ namespace Barotrauma.Items.Components
             TargetPowerGenerationRate = Math.Max(TargetPowerGenerationRate - deltaTime * 10.0f, 0.0f);
             TargetOutputControlRate = Math.Max(TargetOutputControlRate - deltaTime * 10.0f, 0.0f);
 #if CLIENT
-            SetScrollBarsToMatchRates();
-            UpdateGraphs(deltaTime);
+            RefreshRateControls();
+            UpdateReactorGraphs(deltaTime);
 #endif
             UpdateNetworkEvents(deltaTime);
         }
@@ -415,8 +436,21 @@ namespace Barotrauma.Items.Components
                         return false;
                     }
                     aiUpdateTimer = AIUpdateInterval;
+                    //repairing takes priority over fuel if the reactor is broken or about to break
+                    if (Item.ConditionPercentage <= AIRepairConditionThreshold && AIObjectiveRepairItems.IsValidTarget(Item, character, allowInAnySub: true))
+                    {
+                        if (Item.Repairables.Average(r => r.DegreeOfSuccess(character)) > 0.4f)
+                        {
+                            objective.AddSubObjective(new AIObjectiveRepairItem(character, Item, objective.objectiveManager, isPriority: true));
+                            return false;
+                        }
+                        else if (Item.ConditionPercentage <= 0)
+                        {
+                            character.Speak(TextManager.Get("DialogReactorIsBroken").Value, identifier: "reactorisbroken".ToIdentifier(), minDurationBetweenSimilar: 30.0f);
+                        }
+                    }
                     // load more fuel if the current maximum output is only 50% of the current load
-                    // or if the fuel rod is (almost) deplenished
+                    // or if the fuel rod is (almost) deplenished 
                     float minCondition = GetFuelConsumption() * MathUtils.Pow2((degreeOfSuccess - refuelLimit) * 2);
                     if (NeedMoreFuel(minimumOutputRatio: 0.5f, minCondition: minCondition))
                     {
@@ -450,18 +484,6 @@ namespace Barotrauma.Items.Components
                     }
                     else
                     {
-                        if (Item.ConditionPercentage <= 0 && AIObjectiveRepairItems.IsValidTarget(Item, character, allowInAnySub: true))
-                        {
-                            if (Item.Repairables.Average(r => r.DegreeOfSuccess(character)) > 0.4f)
-                            {
-                                objective.AddSubObjective(new AIObjectiveRepairItem(character, Item, objective.objectiveManager, isPriority: true));
-                                return false;
-                            }
-                            else
-                            {
-                                character.Speak(TextManager.Get("DialogReactorIsBroken").Value, identifier: "reactorisbroken".ToIdentifier(), minDurationBetweenSimilar: 30.0f);
-                            }
-                        }
                         if (TooMuchFuel())
                         {
                             DropFuel(minCondition: 0.1f, maxCondition: 100);
@@ -532,7 +554,7 @@ namespace Barotrauma.Items.Components
                     }
                 }
 #if CLIENT
-                SetScrollBarsToMatchRates();
+                RefreshRateControls();
 #endif
                 if (autoTemp != prevAutoTemp ||
                     prevPowerOn != _powerOn ||
@@ -565,6 +587,36 @@ namespace Barotrauma.Items.Components
         }
 
 #if CLIENT
+        private Action refreshControls;
+        private Action<float> updateGraphs;
+
+        private void RefreshRateControls()
+        {
+            if (!ThreadManager.IsClientSimulationThread)
+            {
+                SetScrollBarsToMatchRates();
+                return;
+            }
+            refreshControls ??= SetScrollBarsToMatchRates;
+            // The stock HUD already sets both thumb positions during its main-thread update.
+            if (refreshControls.Method.DeclaringType == typeof(ReactorBase)) { return; }
+            GameMain.RunWorldUI(() => { if (!item.Removed) { refreshControls(); } });
+        }
+
+        private void UpdateReactorGraphs(float deltaTime)
+        {
+            if (ThreadManager.IsClientSimulationThread)
+            {
+                updateGraphs ??= UpdateGraphs;
+                if (updateGraphs.Method.Module.Assembly != typeof(ReactorBase).Assembly && GameMode.CallsGui(updateGraphs.Method))
+                {
+                    GameMain.RunWorldUI(() => { if (!item.Removed) { updateGraphs(deltaTime); } });
+                    return;
+                }
+            }
+            UpdateGraphs(deltaTime);
+        }
+
         protected virtual void SetScrollBarsToMatchRates()
         {
             //the GUI of a reactor created on the simulation thread is built later on the main thread

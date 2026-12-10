@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
+using HarmonyLib;
 
 namespace Barotrauma.Plugins;
 
@@ -170,6 +171,57 @@ internal sealed class MethodCallGraph
         {
             foreach (var implementation in overrides.Value[slot]) { pending.Push(implementation); }
         }
+    }
+
+    // Follow executed calls inside the callback's module. Taking the address of
+    // a UI delegate (ldftn) does not execute its body on the caller's thread.
+    internal static bool CallsBoundary(MethodInfo root, Func<MethodBase, bool> isBoundary)
+    {
+        var pending = new Stack<MethodBase>();
+        var seen = new HashSet<MethodBase>();
+        pending.Push(root);
+        while (pending.TryPop(out var method))
+        {
+            if (!seen.Add(method) || method is DynamicMethod) { continue; }
+            try
+            {
+                var patches = Harmony.GetPatchInfo(method);
+                if (patches != null)
+                {
+                    foreach (var patch in patches.Prefixes.Concat(patches.Postfixes).Concat(patches.Finalizers))
+                    {
+                        pending.Push(patch.PatchMethod);
+                    }
+                    if (patches.Transpilers.Count != 0 || patches.ILManipulators.Count != 0) { continue; }
+                }
+                if (method.GetMethodBody()?.GetILAsByteArray() is not { } il) { continue; }
+                for (int offset = 0; offset < il.Length;)
+                {
+                    OpCode opcode = ReadOpcode(il, ref offset);
+                    if (opcode == OpCodes.Call || opcode == OpCodes.Callvirt || opcode == OpCodes.Newobj)
+                    {
+                        var target = method.Module.ResolveMethod(BitConverter.ToInt32(il, offset),
+                            method.DeclaringType?.GetGenericArguments(), method.IsGenericMethod ? method.GetGenericArguments() : null);
+                        if (target != null)
+                        {
+                            if (isBoundary(target)) { return true; }
+                            if (target.Module == method.Module && (opcode != OpCodes.Callvirt ||
+                                !target.IsVirtual || target.IsFinal || target.DeclaringType?.IsSealed == true))
+                            {
+                                pending.Push(target);
+                            }
+                        }
+                    }
+                    offset += OperandSize(opcode, il, offset);
+                }
+            }
+            catch (Exception e) when (e is ArgumentException or BadImageFormatException or InvalidOperationException
+                or NotSupportedException or MissingMemberException or TypeLoadException or FileNotFoundException or FileLoadException)
+            {
+                // Some mod methods have no inspectable managed body.
+            }
+        }
+        return false;
     }
 
     private static OpCode ReadOpcode(byte[] il, ref int offset)

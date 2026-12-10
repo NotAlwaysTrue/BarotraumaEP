@@ -1,7 +1,6 @@
 using Barotrauma;
 using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
-using Barotrauma.PerkBehaviors;
 using Microsoft.Xna.Framework;
 using System.Collections.Immutable;
 using System.Text;
@@ -15,7 +14,7 @@ namespace HomeAndHarbor.Resources
         /// Defines parameters for items that are generated/removed as the resource amount changes,
         /// such as specific food items that appear in an outpost when the food resource goes up.
         /// </summary>
-        /// <param name="Identifier">Can either be an identifier or a tag of the item.</param>
+        /// <param name="Identifier">Can either be an identifier or a tag of the item. If there's an item with this identifier, items with the same tag are ignored (e.g. "divingsuit" will spawn the basic diving suit even if there are some modded suits with that tag).</param>
         /// <param name="ExcludedItem">Identifier or tag of items that should be excluded, even if they have the tag/id specified by Identifier.</param>
         /// <param name="Ratio">Affects how much of this item generates relative to the others. Arbitrary value, defaults to 1.</param>
         /// <param name="Threshold">The amount of the resource must be equal to or larger than this value for this item to generate.</param>
@@ -27,6 +26,9 @@ namespace HomeAndHarbor.Resources
         /// <param name="Biome">If not empty, the item will only spawn in this biome</param>
         /// <param name="SpawnPriority">Determines the order in which the items are spawned, items with a higher value spawning first. Useful to prioritize spawning certain items when SpawnIfNoSpaceInContainer is set to false.</param>
         /// <param name="SpawnIfNoSpaceInContainer">If set to false, the number of these items that can spawn is limited by the number of available containers (e.g. an outpost won't spawn diving suits if there's no space in cabinets)</param>
+        /// <param name="ConditionMin">Minimum condition the item spawns with, as a fraction of the max condition (0-1). Defaults to 1.
+        /// The condition is randomized between ConditionMin and ConditionMax (e.g. to make genetic materials spawn at a low quality). Not supported on resources that deplete items.</param>
+        /// <param name="ConditionMax">Maximum condition the item spawns with, as a fraction of the max condition (0-1). Defaults to 1.</param>
         private readonly record struct GeneratedItemParams(Identifier Identifier,
                                                            Identifier ExcludedItem,
                                                            float Ratio,
@@ -36,7 +38,9 @@ namespace HomeAndHarbor.Resources
                                                            ImmutableHashSet<Identifier> ExcludedFactions,
                                                            Identifier Biome,
                                                            int SpawnPriority,
-                                                           bool SpawnIfNoSpaceInContainer)
+                                                           bool SpawnIfNoSpaceInContainer,
+                                                           float ConditionMin,
+                                                           float ConditionMax)
         {
             public GeneratedItemParams(ContentXElement element) : this(
                  Identifier: element.GetAttributeIdentifier("item", Identifier.Empty),
@@ -48,8 +52,21 @@ namespace HomeAndHarbor.Resources
                  ExcludedFactions: element.GetAttributeIdentifierImmutableHashSet(nameof(ExcludedFactions), []),
                  Biome: element.GetAttributeIdentifier(nameof(Biome), Identifier.Empty),
                  SpawnPriority: element.GetAttributeInt(nameof(SpawnPriority), 0),
-                 SpawnIfNoSpaceInContainer: element.GetAttributeBool(nameof(SpawnIfNoSpaceInContainer), true))
+                 SpawnIfNoSpaceInContainer: element.GetAttributeBool(nameof(SpawnIfNoSpaceInContainer), true),
+                 ConditionMin: MathHelper.Clamp(element.GetAttributeFloat(nameof(ConditionMin), 1f), 0f, 1f),
+                 ConditionMax: MathHelper.Clamp(element.GetAttributeFloat(nameof(ConditionMax), 1f), 0f, 1f))
             {
+            }
+
+            /// <summary>
+            /// Should the condition of the spawned items be randomized (see <see cref="ConditionMin"/> and <see cref="ConditionMax"/>)?
+            /// False for default (empty) params.
+            /// </summary>
+            public bool RandomizesCondition => !Identifier.IsEmpty && (ConditionMin < 1.0f || ConditionMax < 1.0f);
+
+            public float GetRandomCondition()
+            {
+                return Rand.Range(Math.Min(ConditionMin, ConditionMax), Math.Max(ConditionMin, ConditionMax), Rand.RandSync.Unsynced);
             }
 
             public bool MatchesItemPrefab(ItemPrefab itemPrefab)
@@ -171,6 +188,22 @@ namespace HomeAndHarbor.Resources
                                 $"Error in {nameof(ItemResource)} \"{Identifier}\": GeneratedItem {newGeneratedItem.Identifier} has a spawn threshold " +
                                 $"higher than the maximum value of the resource ({newGeneratedItem.Threshold} vs {MaxAmount}). The item will never spawn.");
                         }
+                        if (newGeneratedItem.RandomizesCondition)
+                        {
+                            if (DepleteItemsInsteadOfRemoving)
+                            {
+                                //the condition of the items determines whether/how much they count towards the resource, can't randomize it
+                                DebugConsole.AddWarning(
+                                    $"Potential error in {nameof(ItemResource)} \"{Identifier}\": GeneratedItem {newGeneratedItem.Identifier} defines a spawn condition, " +
+                                    $"but the condition is ignored on resources that use {nameof(DepleteItemsInsteadOfRemoving)}.");
+                            }
+                            if (newGeneratedItem.ConditionMin > newGeneratedItem.ConditionMax)
+                            {
+                                DebugConsole.AddWarning(
+                                    $"Potential error in {nameof(ItemResource)} \"{Identifier}\": GeneratedItem {newGeneratedItem.Identifier} has a {nameof(GeneratedItemParams.ConditionMin)} " +
+                                    $"larger than {nameof(GeneratedItemParams.ConditionMax)} ({newGeneratedItem.ConditionMin} vs {newGeneratedItem.ConditionMax}).");
+                            }
+                        }
                         generatedItems.Add(newGeneratedItem);
                         allowedItems.Add(new AllowedItemParams(subElement));
                     }
@@ -211,8 +244,9 @@ namespace HomeAndHarbor.Resources
         }
 
         /// <summary>
-        /// Total amount of the given item in this resource. The identifier can be either an item identifier or a tag,
-        /// in which case the amounts of all items with the tag are summed (consistent with <see cref="Modify(Identifier, float)"/>).
+        /// Total amount of the given item in this resource. The identifier can be either an item identifier or a tag. 
+        /// If there's an item with this identifier, items with the same tag are ignored (e.g. "divingsuit" will only match the basic diving suit even if there are some modded suits with that tag).
+        /// Sums up the amounts of all the matching items (consistent with <see cref="Modify(Identifier, float)"/>).
         /// </summary>
         public float CountItems(Identifier identifierOrTag)
         {
@@ -285,14 +319,9 @@ namespace HomeAndHarbor.Resources
             return generatedItems.Where(IsApplicable);
         }
 
-        /// <summary>
-        /// Used in <see cref="GeneratedItemParams.Factions"/> and <see cref="GeneratedItemParams.ExcludedFactions"/> to refer to outposts that don't belong to any faction.
-        /// </summary>
-        private static readonly Identifier NoFactionIdentifier = "None".ToIdentifier();
-
         private bool IsApplicable(GeneratedItemParams item)
         {
-            Identifier faction = Manager.FactionIdentifier.IsEmpty ? NoFactionIdentifier : Manager.FactionIdentifier;
+            Identifier faction = Manager.FactionIdentifier.IsEmpty ? Tags.NoFactionIdentifier : Manager.FactionIdentifier;
             return
                 (item.Factions.IsEmpty || item.Factions.Contains(faction)) &&
                 !item.ExcludedFactions.Contains(faction) &&
@@ -365,7 +394,7 @@ namespace HomeAndHarbor.Resources
                             isIncreasing ?
                             MathF.Floor(existingAmount) % FullItemAmount :
                             MathUtils.PositiveModulo(MathF.Floor(existingAmount), FullItemAmount);
-
+                        
                         float desiredAmount = Math.Min(Amount / totalRatio * p.Ratio, GetMaxCount(p));
 
                         float weight =
@@ -462,11 +491,22 @@ namespace HomeAndHarbor.Resources
         }
 
         /// <summary>
-        /// Modify the amount of a given item that contributes to this resource.
+        /// Modify the amount of a given item that contributes to this resource. 
         /// The identifier can be either an identifier or a tag (however, if no matching item is configured to be generated or allowed for this resource, the method will do nothing).
+        /// If there's an item with the identifier, items with the same tag are ignored (e.g. "divingsuit" will match the basic diving suit even if there are some modded suits with that tag).
         /// </summary>
         public void Modify(Identifier identifier, float amountToAdd)
         {
+            //when adding, an exact identifier match means that specific item, not every item that also has it as a tag
+            //(e.g. "divingsuit" shouldn't spawn modded suits tagged "divingsuit")
+            if (amountToAdd > 0.0f &&
+                ItemPrefab.Prefabs.TryGet(identifier, out ItemPrefab? exactPrefab) &&
+                GetAllowedPrefabs([exactPrefab]).Any())
+            {
+                Modify([exactPrefab], amountToAdd);
+                return;
+            }
+
             // Resolve the identifier (which could be a specific item identifier or a tag)
             ImmutableHashSet<ItemPrefab> prefabs = ResolveItemPrefab(identifier,
                 //no need to exclude at this point, we do it in Modify
@@ -475,7 +515,7 @@ namespace HomeAndHarbor.Resources
         }
 
         /// <summary>
-        /// Modify the amount of some specific items that contribute to this resource.
+        /// Modify the amount of some specific items that contribute to this resource. 
         /// Prefabs in the list that aren't configured to be generated or allowed for this resource will be ignored.
         /// </summary>
         public void Modify(IEnumerable<ItemPrefab> prefabs, float amountToAdd)
@@ -497,7 +537,7 @@ namespace HomeAndHarbor.Resources
             }
 
             float remainder = amountToAdd;
-            remainder = DistributeToFinishOffPartialItems(allowedPrefabs, remainder);
+            remainder = DistributeToFinishOffPartialItems(allowedPrefabs, remainder);            
 
             if (remainder is > ZeroEpsilon or < -ZeroEpsilon)
             {
@@ -780,7 +820,7 @@ namespace HomeAndHarbor.Resources
 
             //first create a dictionary of all items in the outpost that can contribute to the resource (both generated and allowed),
             //so we know to remove items that there should be 0 of (= items that aren't currently in itemAmountsByIdentifier)
-            Dictionary<Identifier, float> itemAmountsByIdentifierWithEmptyEntries =
+            Dictionary<Identifier, float> itemAmountsByIdentifierWithEmptyEntries = 
                 itemAmountsByIdentifier.ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
             //add the entries per item prefab, not per tag: if we e.g. added an empty entry for "ore" only when none of the ores are in itemAmountsByIdentifier,
             //the ores that have dropped to 0 would never get removed as long as some other ore is still left
@@ -846,7 +886,7 @@ namespace HomeAndHarbor.Resources
                         foreach (var containedItem in itemToRemove.ContainedItems.ToList())
                         {
                             containedItem.Drop(dropper: null);
-                            if (itemToRemove.ParentInventory == null ||
+                            if (itemToRemove.ParentInventory == null || 
                                 !itemToRemove.ParentInventory.TryPutItem(containedItem, user: null, allowedSlots: containedItem.AllowedSlots))
                             {
                                 //putting the item in the parent inventory failed, try finding a suitable container somewhere in the sub
@@ -867,7 +907,7 @@ namespace HomeAndHarbor.Resources
 #if DEBUG
                     sb.AppendLine($"  ‖color:{XMLExtensions.ToStringHex(Color.Red)}‖Removed x{removedItemCount} {identifier} from the outpost‖color:end‖");
 #endif
-                }
+                }                             
                 existingItemCounts[identifier] = existingCount;
             }
 
@@ -927,7 +967,7 @@ namespace HomeAndHarbor.Resources
             //spawn more items there's too few of based on the resource amount
             foreach ((ItemPrefab prefab, GeneratedItemParams generatedItem, int amount, float existingAmount, float lastItemCondition) in itemsToSpawn)
             {
-                ImmutableArray<Item> items = SpawnItemPerk.SpawnItem(
+                ImmutableArray<Item> items = AutoItemPlacer.SpawnInSuitableContainers(
                     prefab: prefab,
                     amount: amount,
                     submarine: outpost,
@@ -941,6 +981,14 @@ namespace HomeAndHarbor.Resources
                 {
                     Item partialItem = items.Last();
                     partialItem.Condition = partialItem.MaxCondition * lastItemCondition;
+                }
+                if (generatedItem.RandomizesCondition && !DepleteItemsInsteadOfRemoving)
+                {
+                    //e.g. genetic materials spawning at a random quality instead of always 100%
+                    foreach (Item item in items)
+                    {
+                        item.Condition = item.MaxCondition * generatedItem.GetRandomCondition();
+                    }
                 }
 
 #if DEBUG
@@ -1122,7 +1170,7 @@ namespace HomeAndHarbor.Resources
 
         /// <summary>
         /// Handles refilling containers that are configured to be kept non-empty (e.g. placing rods back in the reactor if they've been removed).
-        ///
+        /// 
         /// Note that this must be handled after we've handled removing/adding items based on all the resources (see SetResourceToMatchItems).
         /// Otherwise we would need some extra logic for handling cases where e.g. advancedfuel runs out and a rod gets removed from the reactor,
         /// which would require finding more suitable fuel from some other resource like basicfuel.
@@ -1164,11 +1212,11 @@ namespace HomeAndHarbor.Resources
             }
             else if (item.Container != null)
             {
-                if ((!AvoidEmptyingContainer.IsEmpty && item.Container.HasTag(AvoidEmptyingContainer)) ||
-                    item.Container.HasTag(Tags.DontTakeItems) ||
-                    item.Container.HasTag(Tags.DontTakeItemsUnlessEmergency))
-                {
-                    return 0;
+                if ((!AvoidEmptyingContainer.IsEmpty && item.Container.HasTag(AvoidEmptyingContainer)) || 
+                    item.Container.HasTag(Tags.DontTakeItems) || 
+                    item.Container.HasTag(Tags.DontTakeItemsUnlessEmergency)) 
+                { 
+                    return 0; 
                 }
                 else if (!item.IsContainerPreferred(item.Container.GetComponent<ItemContainer>(), out bool isPreferencesDefined, out bool isSecondary))
                 {
@@ -1209,8 +1257,8 @@ namespace HomeAndHarbor.Resources
         }
 
         /// <summary>
-        /// Makes the resource amounts reflect the items currently in the outpost,
-        /// so if the player has brought items to the outpost or taken items from it,
+        /// Makes the resource amounts reflect the items currently in the outpost, 
+        /// so if the player has brought items to the outpost or taken items from it, 
         /// the resource amounts will be updated to match.
         /// </summary>
         private void SetResourceToMatchItems(Submarine outpost, bool shouldCreateLogs)
@@ -1219,7 +1267,7 @@ namespace HomeAndHarbor.Resources
             float prevAmount = Amount;
             Resource resourceToLog = GetResourceToLogAs() ?? this;
             float oldAmountToLog = resourceToLog.Amount;
-            List<Item> outpostItems =
+            List<Item> outpostItems = 
                 GetOutpostItems(outpost)
                 .Union(ItemsThatDidntFitInContainers)
                 .Where(it => !DepleteItemsInsteadOfRemoving || it.Condition > 0.0f)
@@ -1241,7 +1289,7 @@ namespace HomeAndHarbor.Resources
                 bool allowsAnyItem = allowedItems.None() && generatedItems.None();
 
                 float amountToAdd = 0.0f;
-                if (!generatedItem.Identifier.IsEmpty ||
+                if (!generatedItem.Identifier.IsEmpty || 
                     allowedItems.Any(allowedItem => allowedItem.MatchesItemPrefab(outpostItem.Prefab)) ||
                     (allowsAnyItem && existingItemAmountsByIdentifier.ContainsKey(itemIdentifier)))
                 {

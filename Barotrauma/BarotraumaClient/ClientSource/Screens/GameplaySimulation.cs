@@ -11,6 +11,74 @@ internal sealed class GameplaySimulation : IDisposable
     private const int RunningStep = 1;
     private const int Stopping = 2;
     private const int AtHandoff = 3;
+    private const int AwaitingExclusive = 4;
+    [ThreadStatic] private static GameplaySimulation currentStep;
+    internal static GameplaySimulation CurrentStep => currentStep;
+    internal static MessageBoxInput.InputState CurrentMessageBoxInput => currentStep?.messageBoxInput ?? default;
+    private MessageBoxInput.InputState messageBoxInput;
+    private Action pendingExclusive;
+    private ClientSimulationTick suspendedTick;
+    private bool pauseAfterStep;
+    private long tickStart;
+    private long exclusiveRequested;
+    private readonly object stepGate = new();
+    private bool stopRequested, abandonStep;
+    private sealed class WorldReplacedException : Exception { }
+
+    [SimulationThread]
+    internal void ProcessSimulationSpawns(EntitySpawner spawner)
+    {
+        while (!spawner.ProcessSpawnPhase(onMainThread: false))
+        {
+            RunExclusive(() => spawner.ProcessSpawnPhase(onMainThread: true));
+        }
+    }
+
+    private bool isComponentUpdate;
+
+    internal T RunExclusive<T>(Func<T> construct)
+    {
+        T result = default;
+        RunExclusive(() => { result = construct(); });
+        return result;
+    }
+
+    internal void RunExclusive(Action construct, bool componentUpdate = false)
+    {
+        lock (stepGate)
+        {
+            isComponentUpdate = componentUpdate;
+            pendingExclusive = construct;
+            exclusiveRequested = System.Diagnostics.Stopwatch.GetTimestamp();
+            Volatile.Write(ref state, AwaitingExclusive);
+            Monitor.PulseAll(stepGate);
+            while (state == AwaitingExclusive) { Monitor.Wait(stepGate); }
+            pendingExclusive = null;
+            if (abandonStep) { throw new WorldReplacedException(); }
+            messageBoxInput = MessageBoxInput.ReadLatest();
+        }
+    }
+
+    internal bool NeedsExclusiveAccess => Volatile.Read(ref state) == AwaitingExclusive;
+
+    internal void ProcessExclusiveWork()
+    {
+        if (Volatile.Read(ref state) != AwaitingExclusive) { return; }
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        GameMain.PerformanceCounter?.AddElapsedTicks(isComponentUpdate ? "GUI:ItemUpdateWait" : "GUI:SpawnWait", start - exclusiveRequested);
+        try { pendingExclusive(); }
+        finally { GameMain.PerformanceCounter?.AddElapsedTicks(isComponentUpdate ? "GUI:ItemUpdateExclusive" : "GUI:SpawnExclusive", System.Diagnostics.Stopwatch.GetTimestamp() - start); }
+    }
+
+    internal void ResumeExclusiveStep(bool abandon = false)
+    {
+        lock (stepGate)
+        {
+            abandonStep = abandon;
+            Volatile.Write(ref state, RunningStep);
+            Monitor.PulseAll(stepGate);
+        }
+    }
 
     private sealed record InputSample(PlayerInput.PlatformSample Value);
     private readonly record struct InputEvent(PlayerInput.PlatformSample Sample, Action Command, bool Handoff = false, Action Discard = null);
@@ -19,7 +87,6 @@ internal sealed class GameplaySimulation : IDisposable
     private readonly ThreadManager.WorkScope scope;
     private readonly PlayerInput.PlatformSample initialInput;
     private readonly ConcurrentQueue<InputEvent> inputEvents = new();
-    private readonly ManualResetEventSlim stepFinished = new();
     private InputSample latestInput;
     private bool handoffRequested;
     private int state;
@@ -73,34 +140,51 @@ internal sealed class GameplaySimulation : IDisposable
         current.ScrollWheelValue != previous.ScrollWheelValue ||
         current.HorizontalScrollWheelValue != previous.HorizontalScrollWheelValue;
 
+    [SimulationThread]
     private void Step(ClientSimulationTick tick, CancellationToken stopping)
     {
-        if (Interlocked.CompareExchange(ref state, RunningStep, BetweenSteps) != BetweenSteps) { return; }
-        bool pauseAtHandoff = false;
+        lock (stepGate)
+        {
+            if (stopRequested || state != BetweenSteps) { return; }
+            Volatile.Write(ref state, RunningStep);
+        }
+        currentStep = this;
         try
         {
-            if (tick.Number == 1)
-            {
-                PlayerInput.InitializeSimulationInput(initialInput);
-            }
-            pauseAtHandoff = ApplyInputEvents();
+            messageBoxInput = MessageBoxInput.ReadLatest();
+            if (tick.Number == 1) { PlayerInput.InitializeSimulationInput(initialInput); }
+            tickStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            suspendedTick = tick;
+            pauseAfterStep = ApplyInputEvents();
             Timing.TotalTime += Timing.Step;
             Timing.TotalTimeUnpaused += Timing.Step;
+            // A spawn handoff suspends this stack at the queue head. Returning from
+            // Update also runs Harmony postfixes, so return only after the full step.
             screen.Update(Timing.Step);
-            CoroutineManager.UpdateSimulationThread((float)Timing.Step);
-            screen.RefreshGameplayProjection();
-            screen.CapturePresentation(tick);
-            Interlocked.Increment(ref completedSteps);
+            FinishStep();
         }
+        catch (WorldReplacedException) when (abandonStep) { }
         finally
         {
-            if (Interlocked.CompareExchange(ref state, pauseAtHandoff ? AtHandoff : BetweenSteps, RunningStep) == Stopping)
+            currentStep = null;
+            lock (stepGate)
             {
-                stepFinished.Set();
+                Volatile.Write(ref state, stopRequested ? Stopping : pauseAfterStep ? AtHandoff : BetweenSteps);
+                if (stopRequested) { Monitor.PulseAll(stepGate); }
             }
         }
     }
 
+    private void FinishStep()
+    {
+        CoroutineManager.UpdateSimulationThread((float)Timing.Step);
+        screen.RefreshGameplayProjection();
+        screen.CapturePresentation(suspendedTick);
+        GameMain.PerformanceCounter?.AddElapsedTicks("Simulation:CompleteStep", System.Diagnostics.Stopwatch.GetTimestamp() - tickStart);
+        Interlocked.Increment(ref completedSteps);
+    }
+
+    [SimulationThread]
     private bool ApplyInputEvents()
     {
         // Read the newest sample first. The producer queues a button or key
@@ -138,14 +222,36 @@ internal sealed class GameplaySimulation : IDisposable
 
     internal void Stop(bool flushCommands)
     {
-        // Finish the current step before its work scope can cancel outstanding batches.
-        if (Interlocked.Exchange(ref state, Stopping) == RunningStep) { stepFinished.Wait(); }
+        // A stop can arrive before the worker reaches its first special queue
+        // entry. Service each requested handoff until the current step has ended.
+        Exception failure = null;
+        while (true)
+        {
+            lock (stepGate)
+            {
+                stopRequested = true;
+                while (state == RunningStep) { Monitor.Wait(stepGate); }
+                if (state != AwaitingExclusive) { break; }
+            }
+            var world = GameMain.WorldStamp.Capture();
+            try
+            {
+                if (flushCommands)
+                {
+                    ProcessExclusiveWork();
+                    MessageBoxInput.Publish();
+                }
+            }
+            catch (Exception error) { failure = error; }
+            finally { ResumeExclusiveStep(abandon: !flushCommands || failure != null || !world.IsCurrent); }
+        }
         scope.Dispose();
-        stepFinished.Dispose();
+        MessageBoxInput.Clear();
         while (inputEvents.TryDequeue(out InputEvent next))
         {
             if (next.Discard != null) { next.Discard(); }
             else if (flushCommands) { next.Command?.Invoke(); }
         }
+        if (failure != null) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw(); }
     }
 }

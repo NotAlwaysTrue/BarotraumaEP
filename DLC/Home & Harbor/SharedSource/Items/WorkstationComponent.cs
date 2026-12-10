@@ -9,13 +9,13 @@ using Microsoft.Xna.Framework.Content;
 namespace HomeAndHarbor
 {
     /// <summary>
-    /// Defines a work station an outpost NPC can be assigned to.
+    /// Defines a work station an outpost NPC can be assigned to. 
     /// Includes optional features for configuring the NPC's behavior when operating the work station.
     /// </summary>
     public class WorkstationComponent : ResourceGeneratorBaseComponent
     {
         internal static readonly List<WorkstationComponent> WorkstationComponents = [];
-
+        
         /// <summary>
         /// Fairly sparse update interval, because the NPCs are intended to mainly "give the impression they're working",
         /// and don't need to be very fast or efficient
@@ -93,6 +93,13 @@ namespace HomeAndHarbor
             set;
         }
 
+        [Serialize(0, IsPropertySaveable.No, description: "How many oil-prone machines (powered, mechanically repaired) in the outpost stay clean while this workstation is staffed.")]
+        public int MachinesMaintained
+        {
+            get;
+            set;
+        }
+
         [Serialize(0f, IsPropertySaveable.No, description: "Base skill gain passed to ApplySkillGain() per world step. Note that this value does not mean skill point, but something much smaller. The actual skill level increase is baseGain / max(skillLevel, 15)^1.5. To determine sensible ballpark for values, see SkillSettings.xml for comparison. Zero disables skill gain.")]
         public float SkillIncreasePerWorldStep
         {
@@ -113,7 +120,7 @@ namespace HomeAndHarbor
             get;
             set;
         } = [];
-
+        
         [Serialize("", IsPropertySaveable.No, description:
             "Tags or identifiers of non-optional items the character should attempt to equip/wear." +
             " The character will not be assigned any further orders/objectives by the work station if they cannot find the items.")]
@@ -820,7 +827,7 @@ namespace HomeAndHarbor
                     itemCounts[item]++;
                 }
             }
-
+            
             foreach ((Identifier tagOrIdentifier, int count) in itemCounts)
             {
                 if (Item.OwnInventory.AllItems.Count(item => item.HasIdentifierOrTag(tagOrIdentifier)) >= count)

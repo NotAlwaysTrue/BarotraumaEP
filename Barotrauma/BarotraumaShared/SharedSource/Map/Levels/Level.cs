@@ -471,14 +471,14 @@ namespace Barotrauma
         /// Is there a loaded level set, and is it a friendly outpost (FriendlyNPC or Team1). Does not take reputation into account.
         /// </summary>
         public static bool IsLoadedFriendlyOutpost => 
-            loaded?.Type == LevelData.LevelType.Outpost &&
+            loaded?.Type == LevelData.LevelType.Outpost && 
             (loaded?.StartLocation?.Type?.OutpostTeam is CharacterTeamType.FriendlyNPC or CharacterTeamType.Team1 || loaded?.StartOutpost?.TeamID is CharacterTeamType.FriendlyNPC or CharacterTeamType.Team1);
 
         /// <summary>
         /// Is there a loaded level set, and does it belong to Team1.
         /// </summary>
         public static bool IsLoadedTeam1Outpost =>
-            loaded?.Type == LevelData.LevelType.Outpost &&
+            loaded?.Type == LevelData.LevelType.Outpost && 
             (loaded?.StartLocation?.Type?.OutpostTeam == CharacterTeamType.Team1 || loaded?.StartOutpost?.TeamID == CharacterTeamType.Team1);
 
         public LevelGenerationParams GenerationParams
@@ -524,7 +524,7 @@ namespace Barotrauma
                     return false;
                 }
 
-                if ((StartOutpost.Info.OutpostGenerationParams is { SpawnCrewInsideOutpost: true } && StartOutpost.GetConnectedSubs().Contains(Submarine.MainSub)) ||
+                if ((StartOutpost.Info.OutpostGenerationParams is { SpawnCrewInsideOutpost: true } && StartOutpost.GetConnectedSubs().Contains(Submarine.MainSub)) || 
                     Submarine.MainSub == null ||
                     (!isInitialSpawn && GameMain.GameSession.Missions.Any(m => m.Prefab.ForceRespawnInsideOutpost)))
                 {
@@ -981,13 +981,17 @@ namespace Barotrauma
                 ruinCount = Math.Max(ruinCount, 1);
             }
 
+            if (ruinCount > 0)
+            {
+                CalculateTunnelDistanceField(ruinPositions);
+            }
             for (int i = 0; i < ruinCount; i++)
             {
-                if (!hasRuinMissions) 
-                { 
-                    if (Rand.Range(0f, 1f, Rand.RandSync.ServerAndClient) >= GenerationParams.RuinSpawnProbability) { continue; } 
-                } 
-                
+                if (!hasRuinMissions)
+                {
+                    if (Rand.Range(0f, 1f, Rand.RandSync.ServerAndClient) >= GenerationParams.RuinSpawnProbability) { continue; }
+                }
+
                 Point ruinSize = new Point(5000);
                 int limitLeft = Math.Max(startPosition.X, ruinSize.X / 2);
                 int limitRight = Math.Min(endPosition.X, Size.X - ruinSize.X / 2);
@@ -1890,7 +1894,7 @@ namespace Barotrauma
             return FindClosestWayPoint(worldPosition, otherTunnel.WayPoints);
         }
 
-        private static WayPoint FindClosestWayPoint(Vector2 worldPosition, IEnumerable<WayPoint> waypoints, Func<WayPoint, bool> filter = null,
+        private static WayPoint FindClosestWayPoint(Vector2 worldPosition, IEnumerable<WayPoint> waypoints, Func<WayPoint, bool> filter = null, 
             Func<WayPoint, float> distanceMultiplier = null)
         {
             float closestDist = float.PositiveInfinity;
@@ -2569,7 +2573,7 @@ namespace Barotrauma
             }
 
             //connect entrances to the circle of waypoints we generated outside the outpost
-            newWaypoints.AddRange(ConnectEntranceWaypoints(outpost, newWaypoints, outsideWaypointInterval: 150.0f,
+            newWaypoints.AddRange(ConnectEntranceWaypoints(outpost, newWaypoints, outsideWaypointInterval: 150.0f, 
                 preferredDirections: new List<Vector2>() { -Vector2.UnitX, new Vector2(-0.5f, -0.5f), -Vector2.UnitY, new Vector2(0.5f, -0.5f), Vector2.UnitX }));
 
             foreach (var newWaypoint in newWaypoints)
@@ -2754,6 +2758,18 @@ namespace Barotrauma
             int density = 1000;
             distanceField = new List<(Point point, double distance)>();
 
+            bool hasStartOutpost = false, hasEndOutpost = false;
+            if (GenerationParams.ForceOutpostPosition == Vector2.Zero)
+            {
+                hasStartOutpost = Mirrored ? HasEndOutpost() : HasStartOutpost();
+                hasEndOutpost = Mirrored ? HasStartOutpost() : HasEndOutpost();
+            }
+            //rough guesses of the position the outposts will end up at - 
+            //in practice this means we're preserving space at a column
+            //leading from the start position to the top of the level (and same for the end of the level)
+            Point startOutpostPosition = new Point(startPosition.X, borders.Bottom);
+            Point endOutpostPosition = new Point(endPosition.X, borders.Bottom);
+
             if (Mirrored)
             {
                 for (int x = Size.X - 1; x >= 0; x -= density)
@@ -2807,6 +2823,14 @@ namespace Barotrauma
                 shortestDistSqr = Math.Min(shortestDistSqr, MathUtils.DistanceSquared((double)point.X, (double)point.Y, (double)startExitPosition.X, (double)borders.Bottom));
                 shortestDistSqr = Math.Min(shortestDistSqr, MathUtils.DistanceSquared((double)point.X, (double)point.Y, (double)endPosition.X, (double)endPosition.Y));
                 shortestDistSqr = Math.Min(shortestDistSqr, MathUtils.DistanceSquared((double)point.X, (double)point.Y, (double)endExitPosition.X, (double)borders.Bottom));
+                if (hasStartOutpost)
+                {
+                    shortestDistSqr = Math.Min(shortestDistSqr, MathUtils.LineSegmentToPointDistanceSquared(startPosition, startOutpostPosition, point));
+                }
+                if (hasEndOutpost)
+                {
+                    shortestDistSqr = Math.Min(shortestDistSqr, MathUtils.LineSegmentToPointDistanceSquared(endPosition, endOutpostPosition, point));
+                }
                 distanceField.Add((point, Math.Sqrt(shortestDistSqr)));
             }
         }
@@ -3684,7 +3708,7 @@ namespace Barotrauma
                     location.Edge.Length < resourcePrefab.Size.X ?
                     location.Edge.Center :
                     Vector2.Lerp(location.Edge.Point1 + edgeDir * resourcePrefab.Size.X / 2, location.Edge.Point2 - edgeDir * resourcePrefab.Size.X / 2, startOffset + lerpAmounts[i]);
-                var item = new Item(resourcePrefab, selectedPos, submarine: null);
+                var item = Item.Create(resourcePrefab, selectedPos, submarine: null);
                 Vector2 edgeNormal = location.Edge.GetNormal(location.Cell);
                 float moveAmount = (item.body == null ? item.Rect.Height / 2 : ConvertUnits.ToDisplayUnits(item.body.GetMaxExtent() * 0.7f));
                 moveAmount += (item.GetComponent<LevelResource>()?.RandomOffsetFromWall ?? 0.0f) * Rand.Range(-0.5f, 0.5f, Rand.RandSync.ServerAndClient);
@@ -4539,12 +4563,7 @@ namespace Barotrauma
             
             // Reset the seed to prevent the level geometry changes affecting the outcome (-> should get the same wrecks with the same seed, regardless of the other parameters).
             ResetRandomSeed();
-            
-            if (LevelData.ConsoleForceWreck != null)
-            {
-                LevelData.ForceWreck = LevelData.ConsoleForceWreck;
-            }
-            
+
             if (GameMain.NetworkMember is { } networkMember && GameMain.GameSession?.GameMode is PvPMode && !networkMember.ServerSettings.PvPSpawnWrecks)
             {
                 if (GameSettings.CurrentConfig.VerboseLogging)
@@ -4564,10 +4583,18 @@ namespace Barotrauma
                 .ToList();
 
             List<PlaceableWreck> placeableWrecks = allWrecks.ToList();
-            
-            if (LevelData.ForceWreck != null)
+
+            SubmarineInfo forcedWreck =
+                LevelData.ConsoleForceWreck ??
+                LevelData.ForceWreck ??
+                GameMain.GameSession?.GameMode?.Missions
+                    // Clients generate the level before their mission order is synced to the server's (EnforceMissionOrder), so sort to pick the same wreck on both ends
+                    .OrderBy(static m => m.Prefab.UintIdentifier)
+                    .Select(m => m.GetSpecificWreck(LevelData))
+                    .FirstOrDefault(static wreck => wreck != null);
+            if (forcedWreck != null)
             {
-                DebugConsole.NewMessage($"Level Generation - Forcing wreck {LevelData.ForceWreck.DisplayName}");
+                DebugConsole.NewMessage($"Level Generation - Forcing wreck {forcedWreck.DisplayName}");
             }
 
             //we must filter the placeable wrecks even if we are forcing a wreck,
@@ -4590,8 +4617,8 @@ namespace Barotrauma
                 DebugConsole.ThrowError($"No wreck files found for the level difficulty {LevelData.Difficulty}!");
                 Wrecks = new List<Submarine>();
                 return;
-            }
-            placeableWrecks.Shuffle(Rand.RandSync.ServerAndClient);
+            }                
+            placeableWrecks.Shuffle(Rand.RandSync.ServerAndClient);            
 
             int minWreckCount = Math.Min(Loaded.GenerationParams.MinWreckCount, placeableWrecks.Count);
             int maxWreckCount = Math.Min(Loaded.GenerationParams.MaxWreckCount, placeableWrecks.Count);
@@ -4635,10 +4662,10 @@ namespace Barotrauma
                     }
                 }
             }
-            if (LevelData.ForceWreck != null)
+            if (forcedWreck != null)
             {
                 //force the desired wreck to be chosen first
-                PlaceableWreck matchingFile = allWrecks.FirstOrDefault(wreck => wreck.WreckFile.Path == LevelData.ForceWreck.FilePath);
+                PlaceableWreck matchingFile = allWrecks.FirstOrDefault(wreck => wreck.WreckFile.Path == forcedWreck.FilePath);
                 if (matchingFile.WreckFile != null)
                 {
                     placeableWrecks.Remove(matchingFile);
@@ -4656,7 +4683,7 @@ namespace Barotrauma
                     {
                         if (matchingFile.WreckInfo.WreckContainsThalamus == WreckInfo.HasThalamus.No)
                         {
-                            DebugConsole.ThrowError($"Forced wreck {LevelData.ForceWreck.DisplayName} can't have thalamus!");
+                            DebugConsole.ThrowError($"Forced wreck {forcedWreck.DisplayName} can't have thalamus!");
                         }
                     }
                 }
@@ -4677,7 +4704,7 @@ namespace Barotrauma
                     LevelData.ThalamusSpawn thalamusSpawn = LevelData.ThalamusSpawn.Random;
 
                     if (!thalamusSpawned)
-                    {
+                    { 
                         if (missionRequiresThalamus || LevelData.ForceThalamus == LevelData.ThalamusSpawn.Forced)
                         {
                             thalamusSpawn = LevelData.ThalamusSpawn.Forced;
@@ -4764,7 +4791,7 @@ namespace Barotrauma
         {
             // Reset the seed so the outposts keep the same on mirrored levels.
             ResetRandomSeed();
-
+            
             var outpostFiles = OutpostGenerator.GetOutpostFiles();
             if (outpostFiles.None() && OutpostGenerationParams.OutpostParams.None() && LevelData.ForceOutpostGenerationParams == null)
             {
@@ -4939,7 +4966,8 @@ namespace Barotrauma
                         //the submarine port has to be at the top of the sub
                         if (port.Item.WorldPosition.Y < Submarine.MainSub.WorldPosition.Y) { continue; }
                         float dist = Math.Abs(port.Item.WorldPosition.X - Submarine.MainSub.WorldPosition.X);
-                        if (dist < closestDistance || subPort.MainDockingPort)
+                        //prefer the main docking port, otherwise choose the one closest to the center of the sub (same logic as in GameSession.PlaceSubAtInitialPosition)
+                        if ((subPort == null || dist < closestDistance || port.MainDockingPort) && subPort is not { MainDockingPort: true })
                         {
                             subPort = port;
                             closestDistance = dist;
@@ -4952,7 +4980,7 @@ namespace Barotrauma
                 if (GenerationParams.ForceOutpostPosition != Vector2.Zero)
                 {
                     spawnPos = new Vector2(
-                        Size.X * GenerationParams.ForceOutpostPosition.X,
+                        Size.X * GenerationParams.ForceOutpostPosition.X, 
                         Size.Y * (1.0f - GenerationParams.ForceOutpostPosition.Y));
                     float margin = 100.0f;
                     spawnPos = new Vector2(
@@ -5104,8 +5132,8 @@ namespace Barotrauma
             }
 
             bool missionRequiresBeaconStation = GameMain.GameSession?.GameMode?.Missions.Any(m => m.Prefab.RequireBeaconStation) ?? false;
-            if (!missionRequiresBeaconStation && !LevelData.HasBeaconStation && LevelData.ForceBeaconStation == null && string.IsNullOrEmpty(GenerationParams.ForceBeaconStation))
-            {
+            if (!missionRequiresBeaconStation && !LevelData.HasBeaconStation && LevelData.ForceBeaconStation == null && string.IsNullOrEmpty(GenerationParams.ForceBeaconStation)) 
+            { 
                 return; 
             }
 

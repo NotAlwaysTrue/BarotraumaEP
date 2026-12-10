@@ -19,16 +19,20 @@ partial class SingularityReactor : ReactorBase
 
     private const int GraphSize = 25;
     private float graphTimer;
-    private float updateGraphInterval = 0.5f;
-
+    private float updateGraphInterval = 0.25f;
+    
     private Sprite? graphLine;
     private GUICustomComponent? graph;
     private GUICustomComponent? containmentFieldGraph;
 
     private const int ContainmentFieldGraphSize = 100;
     private float containmentFieldGraphTimer;
-    private float containmentFieldUpdateGraphInterval = 0.1f;
+    private float containmentFieldUpdateGraphInterval = 0.125f;
     private readonly float[] containmentFieldTargetValues = new float[ContainmentFieldGraphSize];
+    /// <summary>
+    /// The target amplitude and offset each value in <see cref="containmentFieldTargetValues"/> was generated from. Used by bots to match the graph.
+    /// </summary>
+    private readonly (float amplitude, float offset)[] containmentFieldTargetParams = new (float amplitude, float offset)[ContainmentFieldGraphSize];
     private readonly float[] containmentFieldValues = new float[ContainmentFieldGraphSize / 2];
 
     private GUIFrame? inventoryWindow;
@@ -54,7 +58,7 @@ partial class SingularityReactor : ReactorBase
 
     private readonly float[] outputGraph = new float[GraphSize];
     private readonly float[] loadGraph = new float[GraphSize];
-
+    
     private GUITickBox criticalConditionWarning;
     private GUITickBox singularityEscapingWarning;
     private GUITickBox criticalOutputWarning;
@@ -80,6 +84,8 @@ partial class SingularityReactor : ReactorBase
     private Sprite? meterBar;
 
     private GUIFrame? infographic;
+
+    private static readonly Identifier InfographicOpenedHintTag = "singularityreactorinfographicopened".ToIdentifier();
 
     public override bool RecreateGUIOnResolutionChange => true;
 
@@ -163,14 +169,14 @@ partial class SingularityReactor : ReactorBase
             RelativeOffset = new Vector2(-0.02f, 0)
         }, style: "ItemUI");
 
-        GUILayoutGroup inventoryContent = new GUILayoutGroup(new RectTransform(inventoryWindow.Rect.Size - GUIStyle.ItemFrameMargin, inventoryWindow.RectTransform, Anchor.Center)
-        { AbsoluteOffset = GUIStyle.ItemFrameOffset },
+        GUILayoutGroup inventoryContent = new GUILayoutGroup(new RectTransform(inventoryWindow.Rect.Size - GUIStyle.ItemFrameMargin, inventoryWindow.RectTransform, Anchor.Center) 
+            { AbsoluteOffset = GUIStyle.ItemFrameOffset },
             childAnchor: Anchor.TopCenter)
         {
             Stretch = true
         };
 
-        /*new GUITextBlock(new RectTransform(new Vector2(1.0f, 0.0f), inventoryContent.RectTransform), "",
+        /*new GUITextBlock(new RectTransform(new Vector2(1.0f, 0.0f), inventoryContent.RectTransform), "", 
             textAlignment: Alignment.Center, font: GUIStyle.SubHeadingFont, wrap: true);*/
         inventoryContainer = new GUIFrame(new RectTransform(new Vector2(1.0f, 0.9f), inventoryContent.RectTransform), style: null);
 
@@ -253,7 +259,7 @@ partial class SingularityReactor : ReactorBase
             AutoScaleHorizontal = true
         };
 
-        var ContainmentRateTextBox = new GUITextBlock(new RectTransform(new Vector2(0.9f, 0.5f), rightArea.RectTransform, Anchor.TopCenter),
+        var ContainmentRateTextBox = new GUITextBlock(new RectTransform(new Vector2(0.9f, 0.5f), rightArea.RectTransform, Anchor.TopCenter), 
             TextManager.Get("ReactorContainmentRate"), textColor: GUIStyle.TextColorNormal, textAlignment: Alignment.Center, font: GUIStyle.SubHeadingFont)
         {
             ToolTip = TextManager.Get("ReactorContainmentRate.tooltip"),
@@ -292,7 +298,7 @@ partial class SingularityReactor : ReactorBase
                 unsentChanges = true;
                 TargetContainmentRate = scrollAmount * 100.0f;
                 return false;
-            }
+            }   
         };
         //indicator for the disabled area of the containment rate slider
         new GUICustomComponent(new RectTransform(new Vector2(0.97f, 0.5f), ContainmentRateScrollBar.Frame.RectTransform, Anchor.Center), onDraw: (sb, customComponent) =>
@@ -326,8 +332,8 @@ partial class SingularityReactor : ReactorBase
 
         #region Instability
         var instabilityFrame = new GUIFrame(new RectTransform(new Vector2(1f, 0.2f), containmentFieldAreaMid.RectTransform), style: null);
-        var instabilityLayout = new GUILayoutGroup(new RectTransform(new Vector2(0.7f, 1f), instabilityFrame.RectTransform, Anchor.Center), isHorizontal: true)
-        {
+        var instabilityLayout = new GUILayoutGroup(new RectTransform(new Vector2(0.7f, 1f), instabilityFrame.RectTransform, Anchor.Center), isHorizontal: true) 
+        { 
             Stretch = true,
             RelativeSpacing = 0.02f
         };
@@ -341,7 +347,7 @@ partial class SingularityReactor : ReactorBase
             Padding = new Vector4(0, 0, 0, 2)
         };
 
-        new GUICustomComponent(new RectTransform(new Vector2(1f, 0.5f), instabilityLeft.RectTransform, Anchor.Center),
+        new GUICustomComponent(new RectTransform(new Vector2(1f, 0.5f), instabilityLeft.RectTransform, Anchor.Center), 
             (SpriteBatch sb, GUICustomComponent component) => { DrawMeter(sb, component, GetInstability()); }, null);
 
         var singularityInstabilityNumberFrame = new GUIFrame(new RectTransform(new Vector2(1f, 1f), instabilityRight.RectTransform), style: "InnerFrameBlank", new Color(100, 100, 100))
@@ -426,7 +432,7 @@ partial class SingularityReactor : ReactorBase
             Padding = new Vector4(0, 0, 0, 2)
         };
 
-        new GUICustomComponent(new RectTransform(new Vector2(1f, 0.5f), sizeRight.RectTransform, Anchor.Center),
+        new GUICustomComponent(new RectTransform(new Vector2(1f, 0.5f), sizeRight.RectTransform, Anchor.Center), 
             (SpriteBatch sb, GUICustomComponent component) => { DrawMeter(sb, component, (Singularity?.Strength ?? 0.0f) / 100f); }, null);
 
         var sizeNumberFrame = new GUIFrame(new RectTransform(new Vector2(1f, 1f), sizeLeft.RectTransform), style: "InnerFrameBlank", new Color(100, 100, 100))
@@ -442,8 +448,8 @@ partial class SingularityReactor : ReactorBase
 
         //-----------------------------------------------------------
 
-        buttonArea = new GUILayoutGroup(new RectTransform(new Vector2(1, 0.18f), columnLeft.RectTransform), isHorizontal: true)
-        {
+        buttonArea = new GUILayoutGroup(new RectTransform(new Vector2(1, 0.18f), columnLeft.RectTransform), isHorizontal: true) 
+        { 
             Stretch = true,
             RelativeSpacing = 0.02f
         };
@@ -451,7 +457,7 @@ partial class SingularityReactor : ReactorBase
         for (int i = 0; i < buttonCount; i++)
         {
             string text = warningTexts[i];
-            var button = new GUIButton(new RectTransform(Vector2.One, buttonArea.RectTransform),
+            var button = new GUIButton(new RectTransform(Vector2.One, buttonArea.RectTransform), 
                 TextManager.Get(text), style: "IndicatorButton")
             {
                 Font = GUIStyle.SubHeadingFont,
@@ -493,14 +499,14 @@ partial class SingularityReactor : ReactorBase
             }
         };
         AutoTempSwitch.RectTransform.MaxSize = new Point((int)(AutoTempSwitch.Rect.Height * 0.4f), int.MaxValue);
-
+        
         autoTempLight = new GUITickBox(new RectTransform(new Vector2(0.4f, 1.0f), topRightArea.RectTransform),
             TextManager.Get("ReactorAutoTemp"), font: GUIStyle.SubHeadingFont, style: "IndicatorLightYellow")
-        {
-            ToolTip = TextManager.Get("ReactorTipAutoTemp"),
-            CanBeFocused = false,
-            Selected = AutoTemp
-        };
+            {
+                ToolTip = TextManager.Get("ReactorTipAutoTemp"),
+                CanBeFocused = false,
+                Selected = AutoTemp
+            };
         autoTempLight.RectTransform.MaxSize = new Point(int.MaxValue, criticalConditionWarning.Rect.Height);
         autoTempLight.TextBlock.OverrideTextColor(GUIStyle.TextColorNormal);
 
@@ -509,11 +515,11 @@ partial class SingularityReactor : ReactorBase
         // Power button
         var powerArea = new GUIFrame(new RectTransform(new Vector2(0.4f, 1.0f), topRightArea.RectTransform), style: null);
         var paddedPowerArea = new GUIFrame(new RectTransform(new Vector2(0.9f, 0.9f), powerArea.RectTransform, Anchor.Center, scaleBasis: ScaleBasis.BothHeight), style: "PowerButtonFrame");
-        powerLight = new GUITickBox(new RectTransform(new Vector2(0.87f, 0.3f), paddedPowerArea.RectTransform, Anchor.TopCenter, Pivot.Center),
+        powerLight = new GUITickBox(new RectTransform(new Vector2(0.87f, 0.3f), paddedPowerArea.RectTransform, Anchor.TopCenter, Pivot.Center), 
             TextManager.Get("PowerLabel"), font: GUIStyle.SubHeadingFont, style: "IndicatorLightPower")
-        {
-            CanBeFocused = false,
-            Selected = PowerOn
+            {
+                CanBeFocused = false,
+                Selected = PowerOn
         };
         powerLight.TextBlock.Padding = new Vector4(5.0f, 0.0f, 0.0f, 0.0f);
         powerLight.TextBlock.AutoScaleHorizontal = true;
@@ -598,15 +604,30 @@ partial class SingularityReactor : ReactorBase
             AbsoluteOffset = new Point(buttonHeight / 4),
             MinSize = new Point(buttonHeight)
         };
-        new GUIButton(helpButtonRt, "", style: "HelpIcon")
+        var infographicButton = new GUIButton(helpButtonRt, "", style: "HelpIcon")
         {
             ToolTip = TextManager.Get("infobutton"),
             OnClicked = (_, _) =>
             {
+                HintManager.IgnoreCustomHint(InfographicOpenedHintTag, ignore: true);
                 CreateInfrographic();
                 return true;
             }
         };
+
+        // Flash and pulsate the button until it's been clicked for the first time
+        if (!HintManager.IsHintIgnored(InfographicOpenedHintTag))
+        {
+            infographicButton.OnAddedToGUIUpdateList += (GUIComponent btn) =>
+            {
+                if (HintManager.IsHintIgnored(InfographicOpenedHintTag)) { return; }
+                if (btn.FlashTimer <= 0.0f)
+                {
+                    btn.Flash(GUIStyle.Green, flashDuration: 1.0f, useCircularFlash: true, flashRectInflate: Vector2.One * 10.0f);
+                    btn.Pulsate(Vector2.One, new Vector2(1.5f), duration: 1.0f);
+                }
+            };
+        }
     }
 
     private void InitInventoryUI()
@@ -643,14 +664,15 @@ partial class SingularityReactor : ReactorBase
 
         void UpdateSound(RoundSound? sound, ref SoundChannel? channel, float rate)
         {
-            float soundGain =
-                item.Condition <= 0.0f || rate < 1.0f ?
-                    0.0f :
+            float soundGain = 
+                item.Condition <= 0.0f || rate < 1.0f ? 
+                    0.0f : 
                     MathHelper.Clamp(rate / 100.0f, 0.0f, 1.0f);
-            if (sound != null &&
+            if (sound != null && 
                 soundGain > 0.0f &&
                 Vector3.DistanceSquared(GameMain.SoundManager.ListenerPosition, new Vector3(item.WorldPosition, 0.0f)) < sound.Range * sound.Range)
             {
+                soundGain *= sound.Volume;
                 if (channel == null || !channel.IsPlaying)
                 {
                     channel = SoundPlayer.PlaySound(sound, item.WorldPosition, hullGuess: item.CurrentHull);
@@ -696,8 +718,6 @@ partial class SingularityReactor : ReactorBase
 
         GUI.DrawLine(spriteBatch, new Vector2(graphRect.Center.X, graphRect.Y), new Vector2(graphRect.Center.X, graphRect.Bottom), indicatorColor * 0.5f);
 
-        containmentFieldUpdateGraphInterval = 0.25f;
-
         DrawGraph(containmentFieldTargetValues, spriteBatch, graphRect, maxVal: 200, xOffset, Color.LightGray * 0.25f, lineThickness: 5);
         DrawGraph(containmentFieldValues, spriteBatch, new Rectangle(graphRect.X, graphRect.Y, graphRect.Width / 2, graphRect.Height), maxVal: 200, xOffset, Color.Green, lineThickness: 2);
     }
@@ -732,22 +752,27 @@ partial class SingularityReactor : ReactorBase
         {
             float normalizedTargetOffset = MathUtils.InverseLerp(MinContainmentFieldOffset, MaxContainmentFieldOffset, containmentFieldTargetOffset);
             AddValue(normalizedTargetOffset, containmentFieldTargetAmplitude, containmentFieldTargetValues, deltaTime, ref containmentFieldTargetT);
-            float timeToScrollMidWay = ContainmentFieldGraphSize * containmentFieldUpdateGraphInterval / 2;
+            UpdateGraph(containmentFieldTargetParams, (containmentFieldTargetAmplitude, containmentFieldTargetOffset));
+            float timeToScrollMidWay = ContainmentFieldGraphSize * containmentFieldUpdateGraphInterval / 2;                
             containmentFieldT = containmentFieldTargetT - (timeToScrollMidWay * graphSpeed * deltaTime / containmentFieldUpdateGraphInterval);
             float normalizedOffset = MathUtils.InverseLerp(MinContainmentFieldOffset, MaxContainmentFieldOffset, containmentFieldOffset);
             AddValue(normalizedOffset, containmentFieldAmplitude, containmentFieldValues, deltaTime, ref containmentFieldT);
             containmentFieldGraphTimer = 0.0f;
 
-            float accumulatedDiff = 0.0f;
-            for (int i = 0; i < containmentFieldValues.Length; i++)
+            //on automatic control, the match error is determined in UpdateAutoTemp (or received from the server), not by the graph
+            if (!IsContainmentFieldMatchErrorAutomatic)
             {
-                int containmentFieldTargetIndex = i + (containmentFieldTargetValues.Length - containmentFieldValues.Length);
-                accumulatedDiff += Math.Abs(containmentFieldTargetValues[containmentFieldTargetIndex] - containmentFieldValues[i]);
-            }
-            containmentFieldMatchError = MathHelper.Clamp(accumulatedDiff / containmentFieldValues.Length / 100.0f, 0.0f, 1.0f);
-            if (Math.Abs(containmentFieldMatchError - lastSentContainmentFieldMatchError) > 0.1f)
-            {
-                unsentChanges = true;
+                float accumulatedDiff = 0.0f;
+                for (int i = 0; i < containmentFieldValues.Length; i++)
+                {
+                    int containmentFieldTargetIndex = i + (containmentFieldTargetValues.Length - containmentFieldValues.Length);
+                    accumulatedDiff += Math.Abs(containmentFieldTargetValues[containmentFieldTargetIndex] - containmentFieldValues[i]);
+                }
+                containmentFieldMatchError = MathHelper.Clamp(accumulatedDiff / containmentFieldValues.Length / 100.0f, 0.0f, 1.0f);
+                if (Math.Abs(containmentFieldMatchError - lastSentContainmentFieldMatchError) > 0.1f)
+                {
+                    unsentChanges = true;
+                }
             }
         }
 
@@ -766,6 +791,18 @@ partial class SingularityReactor : ReactorBase
             float currentT = MathF.Sin((float)t) * amplitude;
             UpdateGraph(graph, 100.0f + currentT * 50.0f + offset);
         }
+    }
+            
+    /// <summary>
+    /// Returns the target amplitude and offset the current containment field values will be compared against on the next graph update,
+    /// i.e. the ones at the center of the graph, not the latest ones at the right edge.
+    /// </summary>
+    private (float amplitude, float offset) GetContainmentFieldTargetAtGraphCenter()
+    {
+        //new values get added to index 0 (right edge), and the newest containment field value is compared against the target value at this index.
+        //-1, because the target values shift by one before the comparison
+        int centerIndex = containmentFieldTargetValues.Length - containmentFieldValues.Length - 1;
+        return containmentFieldTargetParams[centerIndex];
     }
 
     public override void UpdateHUDComponentSpecific(Character character, float deltaTime, Camera cam)
@@ -931,7 +968,7 @@ partial class SingularityReactor : ReactorBase
             currX -= lineWidth;
 
             Vector2 newPoint = new Vector2(currX, rect.Bottom - graph[i] * yScale);
-
+            
             if (graphLine?.Texture == null)
             {
                 GUI.DrawLine(spriteBatch, prevPoint, newPoint - new Vector2(1.0f, 0), color);
@@ -998,6 +1035,7 @@ partial class SingularityReactor : ReactorBase
         float newContainmentFieldTargetAmplitude = msg.ReadRangedSingle(MinContainmentFieldAmplitude, MaxContainmentFieldAmplitude, 16);
         float newContainmentFieldTargetOffset = msg.ReadRangedSingle(MinContainmentFieldOffset, MaxContainmentFieldOffset, 16);
         float newDegreeOfSuccess = msg.ReadRangedSingle(0.0f, 1.0f, 8);
+        float newContainmentFieldMatchError = msg.ReadRangedSingle(0.0f, 1.0f, 8);
 
         if (correctionTimer > 0.0f)
         {
@@ -1029,14 +1067,20 @@ partial class SingularityReactor : ReactorBase
         {
             ContainmentFieldAmplitudeScrollBar.BarScrollValue = newContainmentFieldAmplitude;
         }
+        //if we're operating the reactor ourselves, let's use the match error calculated/predicted at our end
+        //(unless it's on automatic control, in which case the server determines the match error)
+        if (lastUser != Character.Controlled || IsContainmentFieldMatchErrorAutomatic)
+        {
+            containmentFieldMatchError = newContainmentFieldMatchError;
+        }
         float containmentFieldSliderValue = -newContainmentFieldOffset;
         if (ContainmentFieldOffsetScrollBar != null && Math.Abs(ContainmentFieldOffsetScrollBar.BarScrollValue - containmentFieldSliderValue) > 0.01f)
         {
             ContainmentFieldOffsetScrollBar.BarScrollValue = containmentFieldSliderValue;
         }
-        Singularity =
-            singularityId == Entity.NullEntityID ?
-            null :
+        Singularity = 
+            singularityId == Entity.NullEntityID ? 
+            null : 
             (Entity.FindEntityByID(singularityId) as Item)?.GetComponent<SingularityComponent>();
 
         IsActive = true;
@@ -1058,8 +1102,8 @@ partial class SingularityReactor : ReactorBase
             autoTempLight.Selected = AutoTemp && PowerOn;
         }
         TrySetEnabled(ContainmentRateScrollBar, PowerOn);
-        TrySetEnabled(ContainmentFieldAmplitudeScrollBar, PowerOn);
-        TrySetEnabled(ContainmentFieldOffsetScrollBar, PowerOn);
+        TrySetEnabled(ContainmentFieldAmplitudeScrollBar, PowerOn && !AutoTemp);
+        TrySetEnabled(ContainmentFieldOffsetScrollBar, PowerOn && !AutoTemp);
         //autotemp controls feeding rate, disable the scrollbar if autotemp is on
         TrySetEnabled(FeedingRateScrollBar, PowerOn && !AutoTemp);
 

@@ -494,7 +494,7 @@ namespace Barotrauma
                                 contentPackage: Prefab.ContentPackage);
                             continue;
                         }
-                        target.Item = new Item(target.ItemPrefab, position, null);
+                        target.Item = Item.Create(target.ItemPrefab, position, null);
 #if CLIENT
                         target.Item.HighlightColor = GUIStyle.Orange;
                         target.Item.ExternalHighlight = true;
@@ -597,7 +597,7 @@ namespace Barotrauma
                 }
             }
         }
-
+        
         private bool IsValidSubmarine(Submarine sub, Level.PositionType spawnPosType)
         {
             if (sub == null)
@@ -611,8 +611,8 @@ namespace Barotrauma
             return spawnPosType switch
             {
                 Level.PositionType.Ruin => sub.Info.IsRuin,
-                Level.PositionType.Wreck =>
-                    sub.Info.IsWreck &&
+                Level.PositionType.Wreck => 
+                    sub.Info.IsWreck && 
                         (wreckTags.None() || wreckTags.Any(sub.Info.GetExtraSubmarineInfo.MissionTags.Contains)),
                 Level.PositionType.BeaconStation => sub.Info.IsBeacon,
                 Level.PositionType.Outpost => sub.Info.IsOutpost,
@@ -674,7 +674,7 @@ namespace Barotrauma
                     case Target.RetrievalState.RetrievedToSub:
                         if (rootInventoryOwner is Character { TeamID: playerTeam } character)
                         {
-                            if (character.Submarine?.Info is { Type: SubmarineType.Player } &&
+                            if (character.Submarine?.Info is { Type: SubmarineType.Player } && 
                                 character.Submarine.TeamID == playerTeam)
                             {
                                 inPlayerSub = true;
@@ -768,21 +768,16 @@ namespace Barotrauma
             }
         }
 
-        public override void AdjustLevelData(LevelData levelData)
+        public override SubmarineInfo GetSpecificWreck(LevelData levelData)
         {
-            if (wreckTags.Length > 0)
+            if (wreckTags.Length == 0) { return null; }
+            var selectedWreck = GetRandomWreckByTags(wreckTags, levelData);
+            if (selectedWreck == null)
             {
-                var selectedWreck = GetRandomWreckByTags(wreckTags, levelData);
-                if (selectedWreck != null)
-                {
-                    levelData.ForceWreck = selectedWreck;
-                }
-                else
-                {
-                    DebugConsole.ThrowError($"Salvage mission \"{Prefab.Identifier}\" could not find a suitable wreck with wrecktags \"{string.Join(", ", wreckTags)}\" for level difficulty {levelData.Difficulty:F1}.",
-                        contentPackage: Prefab.ContentPackage);
-                }
+                DebugConsole.ThrowError($"Salvage mission \"{Prefab.Identifier}\" could not find a suitable wreck with wrecktags \"{string.Join(", ", wreckTags)}\" for level difficulty {levelData.Difficulty:F1}.",
+                    contentPackage: Prefab.ContentPackage);
             }
+            return selectedWreck;
         }
 
         private static SubmarineInfo GetRandomWreckByTags(ImmutableArray<Identifier> tags, LevelData levelData)

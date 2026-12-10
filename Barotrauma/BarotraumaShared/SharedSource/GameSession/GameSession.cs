@@ -89,7 +89,7 @@ namespace Barotrauma
 
         public float RoundDuration
         {
-            get; private set;
+            get; set;
         }
 
         public double TimeSpentCleaning, TimeSpentPainting;
@@ -181,7 +181,7 @@ namespace Barotrauma
         }
 
         public SubmarineInfo SubmarineInfo { get; set; }
-
+        
         public SubmarineInfo? EnemySubInfo { get; }
         
         public SubmarineInfo? ForceOutpostModule;
@@ -656,9 +656,9 @@ namespace Barotrauma
 
             Interlocked.Increment(ref roundWorldRevision);
             Submarine.Unload();
-
+            
             GameMode!.AddExtraMissions(LevelData);
-
+            
             if (GameMode.Missions.Any(m => !m.Prefab.LoadSubmarines))
             {
                 // Some mission is defined to not load any submarines (combat missions in PvP)
@@ -692,17 +692,17 @@ namespace Barotrauma
                 }
 
                 if (Submarine.AnotherMainSub == null && GameMode is PvPMode)
-                {
-                    Submarine.AnotherMainSub = new Submarine(EnemySubInfo);
+                { 
+                    Submarine.AnotherMainSub = new Submarine(EnemySubInfo ?? SubmarineInfo);
                 }
                 foreach (Mission mission in GameMode.Missions)
                 {
                     if (mission is SubmarineEncounterMission subEncounterMission)
                     {
                         // In campaign, get the data from the locations, else use the level data stored for the game session.
-                        LevelData? data = mission.OriginLocation?.Connections.FirstOrDefault(c => c.Locations.Contains(mission.Locations[1]))?.LevelData ??
+                        LevelData? data = mission.OriginLocation?.Connections.FirstOrDefault(c => c.Locations.Contains(mission.Locations[1]))?.LevelData ?? 
                                           mission.OriginLocation?.LevelData ?? GameMain.GameSession.LevelData;
-
+                        
                         if (data != null)
                         {
                             subEncounterMission.TryLoadSubmarine(data);
@@ -731,7 +731,7 @@ namespace Barotrauma
                     }
 
                     Wire wire = item.GetComponent<Wire>();
-                    if (wire is { NoAutoLock: false } && wire.Connections.Any(c => c != null)) { wire.Locked = true; }
+                    if (wire is { NoAutoLock: false } && wire.Connections.Any(c => c != null)) { wire.Locked = true; }                    
                 }
             }
 
@@ -1010,14 +1010,15 @@ namespace Barotrauma
                         //times visited == 1 means we're visiting for the first time, as the value will have been incremented by this point
                         level.StartLocation.TimesVisited <= 1 &&
                         //other locations of this type must not have been visited
+                        //(checking TimesVisited instead of Visited, because the location may have been visited before it changed to this type, see EnableDescendantsSpreadingAction)
                         GameMain.GameSession?.Map is { } map &&
-                        map.Locations.Where(l => l != level.StartLocation && l.Type == level.StartLocation.Type).All(l => !l.Visited);
+                        map.Locations.Where(l => l != level.StartLocation && l.Type == level.StartLocation.Type).All(l => l.TimesVisited == 0);
 
                     bool refuseAutoDocking =
                         level.Type == LevelData.LevelType.Outpost &&
                         (locationDisallowsAutoDocking || locationDisallowsAutoDockingOnThisVisit || isOutpostHostile);
 
-                    bool startDocked =
+                    bool startDocked = 
                         forceDocking ||
                             (level.Type == LevelData.LevelType.Outpost && !refuseAutoDocking);
 
@@ -1058,7 +1059,7 @@ namespace Barotrauma
                         else
                         {
                             sub.SetPosition(spawnPos - Vector2.UnitY * 100.0f);
-                        }
+                        }                        
                         sub.NeutralizeBallast();
                         sub.EnableMaintainPosition();
                     }
@@ -1315,7 +1316,7 @@ namespace Barotrauma
         private double LastEndRoundErrorMessageTime;
 #endif
 
-        public void EndRound(string endMessage, CampaignMode.TransitionType transitionType = CampaignMode.TransitionType.None,
+        public void EndRound(string endMessage, CampaignMode.TransitionType transitionType = CampaignMode.TransitionType.None, 
             TraitorManager.TraitorResults? traitorResults = null, bool createRoundSummary = true, bool endMissions = true)
         {
 #if CLIENT
@@ -1373,15 +1374,15 @@ namespace Barotrauma
                     transitionType != CampaignMode.TransitionType.End)
                 {
                     GUI.ClearMessages();
-                    GUIMessageBox.MessageBoxes.RemoveAll(mb => mb.UserData is RoundSummary);
+                    GUIMessageBox.RemoveMessageBoxes(mb => mb.UserData is RoundSummary);
                     GUIFrame summaryFrame = RoundSummary.CreateSummaryFrame(this, endMessage, transitionType, traitorResults);
-                    GUIMessageBox.MessageBoxes.Add(summaryFrame);
-                    RoundSummary.ContinueButton.OnClicked = (_, __) => { GUIMessageBox.MessageBoxes.Remove(summaryFrame); return true; };
+                    GUIMessageBox.AddMessageBox(summaryFrame);
+                    RoundSummary.ContinueButton.OnClicked = (_, __) => { GUIMessageBox.RemoveMessageBox(summaryFrame); return true; };
                 }
 
                 if (GameMain.NetLobbyScreen != null) { GameMain.NetLobbyScreen.OnRoundEnded(); }
                 TabMenu.OnRoundEnded();
-                GUIMessageBox.MessageBoxes.RemoveAll(mb => mb.UserData as string == "ConversationAction" || ReadyCheck.IsReadyCheck(mb));
+                GUIMessageBox.RemoveMessageBoxes(mb => mb.UserData as string == "ConversationAction" || ReadyCheck.IsReadyCheck(mb));
                 ObjectiveManager.ResetUI();
                 CharacterHUD.ClearBossProgressBars();
 #endif

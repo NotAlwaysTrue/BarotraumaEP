@@ -587,7 +587,8 @@ namespace Barotrauma.Items.Components
                 graphTimer = 0.0f;
             }
 
-            if (AutoTemp && FissionRateScrollBar != null && TurbineOutputScrollBar != null)
+            if (!ThreadManager.IsClientSimulationThread &&
+                AutoTemp && FissionRateScrollBar != null && TurbineOutputScrollBar != null)
             {
                 FissionRateScrollBar.BarScroll = FissionRate / 100.0f;
                 TurbineOutputScrollBar.BarScroll = TurbineOutput / 100.0f;
@@ -690,8 +691,9 @@ namespace Barotrauma.Items.Components
             bool draggingTurbine = GUIScrollBar.DraggingBar == TurbineOutputScrollBar;
             Volatile.Write(ref hudInput, new HudInput(paddedFrame.Rect.Contains(PlayerInput.MousePosition),
                 GUI.KeyboardDispatcher.Subscriber != null, draggingFission, draggingTurbine));
-            if (!draggingFission) { FissionRateScrollBar.BarScroll = (PowerOn ? TargetFissionRate : FissionRate) / 100.0f; }
-            if (!draggingTurbine) { TurbineOutputScrollBar.BarScroll = (PowerOn ? TargetTurbineOutput : TurbineOutput) / 100.0f; }
+            bool showTarget = PowerOn && !AutoTemp;
+            if (!draggingFission) { FissionRateScrollBar.BarScroll = (showTarget ? TargetFissionRate : FissionRate) / 100.0f; }
+            if (!draggingTurbine) { TurbineOutputScrollBar.BarScroll = (showTarget ? TargetTurbineOutput : TurbineOutput) / 100.0f; }
 
             if (GuiFrame is not null && GuiFrame.Visible && TriggerInfographic)
             {

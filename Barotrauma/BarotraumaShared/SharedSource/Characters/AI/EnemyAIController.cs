@@ -10,17 +10,17 @@ using System.Xml.Linq;
 
 namespace Barotrauma
 {
-    public enum AIState
-    {
+    public enum AIState 
+    { 
         Idle,
         /// <summary>
         /// Navigate to and attack the target if it's within perception range.
-        /// </summary>
+        /// </summary>        
         Attack, Escape, Eat, Flee,
         /// <summary>
         /// Try to stay reactDistance away from the target.
-        /// </summary>
-        Avoid,
+        /// </summary> 
+        Avoid,        
         /// <summary>
         /// Attack the target if it's within react distance.
         /// </summary>
@@ -28,19 +28,19 @@ namespace Barotrauma
         /// <summary>
         /// Attack the target if it's within attack distance. If the target is further than than the attack distance but within react distance (or perception distance if react distance is not defined), try to avoid the target.
         /// </summary>
-        PassiveAggressive,
+        PassiveAggressive, 
         /// <summary>
         /// Protect the target by attacking any other character that attacks it.
         /// </summary>
-        Protect,
+        Protect, 
         /// <summary>
         /// Stay within perceiving distance of the target and rotate towards it.
         /// </summary>
-        Observe,
+        Observe, 
         /// <summary>
         /// Makes the character stop moving.
         /// </summary>
-        Freeze,
+        Freeze, 
         /// <summary>
         /// Follow the target, staying within reactDistance + the distance from which the target can be perceived (i.e. close enough to see/hear the target)
         /// </summary>
@@ -56,7 +56,7 @@ namespace Barotrauma
         /// <summary>
         /// Navigate from hull to another.
         /// </summary>
-        Patrol,
+        Patrol, 
         /// <summary>
         /// Makes the character go limp as if it was dead.
         /// </summary>
@@ -64,8 +64,8 @@ namespace Barotrauma
         /// <summary>
         /// Move to the position of the target, and match the character's rotation and orientation to it.
         /// </summary>
-        HideTo,
-        Hiding
+        HideTo, 
+        Hiding 
     }
 
     public enum AttackPattern { Straight, Sweep, Circle }
@@ -307,7 +307,7 @@ namespace Barotrauma
                 //can't flip when attached to something, when eating, or reversing or in a (relatively) small room
                 return !Reverse &&
                     (State != AIState.Eat || Character.SelectedCharacter == null) &&
-                    (LatchOntoAI == null || !LatchOntoAI.IsAttachedToSub) &&
+                    (LatchOntoAI == null || !LatchOntoAI.IsAttachedToSub) && 
                     (Character.CurrentHull == null || !Character.AnimController.InWater || Math.Min(Character.CurrentHull.Size.X, Character.CurrentHull.Size.Y) > ConvertUnits.ToDisplayUnits(Math.Max(ColliderLength, ColliderWidth)));
             }
         }
@@ -352,7 +352,7 @@ namespace Barotrauma
 
         public override bool TryGetAttackTarget<T>(out T outTarget)
         {
-            if (IsInAggressiveState &&
+            if (IsInAggressiveState && 
                 SelectedAiTarget?.Entity is T selectedTarget)
             {
                 outTarget = selectedTarget;
@@ -376,8 +376,8 @@ namespace Barotrauma
             if (PetBehavior?.Owner == null) { return false; }
             if (other.IsUnconscious || other.IsHandcuffed) { return false; }
             // Check if the other character is attacking the owner
-            if (other.AIController != null &&
-                other.AIController.TryGetAttackTarget(out Character attackingTarget) &&
+            if (other.AIController != null && 
+                other.AIController.TryGetAttackTarget(out Character attackingTarget) && 
                 attackingTarget == PetBehavior.Owner)
             {
                 return true;
@@ -595,12 +595,12 @@ namespace Barotrauma
                 { 
                     _targetingTags.Add(Tags.Owner);
                 }
-                else if (PetBehavior != null &&
+                else if (PetBehavior != null && 
                     (
                     (!Character.IsOnFriendlyTeam(targetCharacter) &&
                     // Don't consider characters with targeting disabled hostile, unless they are trying to attack me.
                     // This prevents, for example, defense bots from attacking mudraptors in a pen.
-                    (targetCharacter.ForceDisableTargetingTimer <= 0f || wantsToAttackMe)) ||
+                    (targetCharacter.ForceDisableTargetingTimer <= 0f || wantsToAttackMe)) || 
                     IsAttackingOwner(targetCharacter)))
                 {
                     _targetingTags.Add(Tags.Hostile);
@@ -1009,7 +1009,7 @@ namespace Barotrauma
                             State = AIState.HideTo;
                         }
                         run = true;
-                        UpdateFollow(deltaTime);
+                        UpdateFollow(deltaTime);                                             
                     }
                     else
                     {
@@ -1556,9 +1556,9 @@ namespace Barotrauma
                     return;
                 }
             }
-
-            if (SelectedAiTarget.Entity is Item targetItem && targetItem.GetComponent<SelectiveColliderComponent>() is { } selectiveCollider &&
-                (!selectiveCollider.ColliderEnabled ||
+            
+            if (SelectedAiTarget.Entity is Item targetItem && targetItem.GetComponent<SelectiveColliderComponent>() is { } selectiveCollider && 
+                (!selectiveCollider.ColliderEnabled || 
                 !selectiveCollider.ShouldBlockCharacter(Character)))
             {
                 State = AIState.Idle;
@@ -1605,7 +1605,7 @@ namespace Barotrauma
                         SteeringManager.Reset();
                         return;
                     case AIBehaviorAfterAttack.WaitUntilCanAttack:
-                        if (!UpdateBehaviorIfCantAttackYet(currentAttackLimb, SteeringManager.Reset)) { return; }
+                        if (!UpdateBehaviorIfCantAttackYet(currentAttackLimb, SteeringManager.Reset)) { return; }                    
                         break;
                     case AIBehaviorAfterAttack.Eat:
                         if (currentAttackLimb.IsSevered)
@@ -2341,10 +2341,10 @@ namespace Barotrauma
                             bool canHoldPosition = attackLimb.attack.AfterAttack is
                                 AIBehaviorAfterAttack.FallBack or
                                 AIBehaviorAfterAttack.FallBackUntilCanAttack or
-                                AIBehaviorAfterAttack.IdleUntilCanAttack or
-                                AIBehaviorAfterAttack.Wait or
+                                AIBehaviorAfterAttack.IdleUntilCanAttack or 
+                                AIBehaviorAfterAttack.Wait or 
                                 AIBehaviorAfterAttack.WaitUntilCanAttack;
-
+                            
                             bool advance = !canHoldPosition || (!canAttack && Character.CurrentHull == null) || distance > attackLimb.attack.Range * 0.9f;
                             bool fallBack = canHoldPosition && canAttack && distance < Math.Min(250, attackLimb.attack.Range * 0.25f);
 
@@ -2384,7 +2384,7 @@ namespace Barotrauma
                         {
                             if (SelectedAiTarget?.Entity is Character c && c.Submarine == null ||
                                 distance == 0 ||
-                                //distance to the target must be larger than the avoid distance - we don't want to e.g. avoid a wall behind a target when we're trying to approach the target
+                                //distance to the target must be larger than the avoid distance - we don't want to e.g. avoid a wall behind a target when we're trying to approach the target 
                                 distance > ConvertUnits.ToDisplayUnits(AvoidLookAheadDistance) ||
                                 AttackLimb != null && AttackLimb.attack.Ranged)
                             {
@@ -2496,7 +2496,7 @@ namespace Barotrauma
         public void AimRangedAttack(Attack attack, ISpatialEntity targetEntity)
         {
             if (attack is not { Ranged: true }) { return; }
-            if (targetEntity is Entity { Removed: true }) { return; }
+            if (targetEntity is null or Entity { Removed: true }) { return; }
             Character.SetInput(InputType.Aim, false, true);
             if (attack.AimRotationTorque <= 0) { return; }
             foreach (Limb limb in GetLimbsToAimWith(attack))
@@ -2630,7 +2630,7 @@ namespace Barotrauma
                     {
                         distanceFactor = MathHelper.Lerp(1, 0, MathUtils.InverseLerp(min, maxDistance, distance));
                     }
-
+                    
                 }
                 else
                 {
@@ -3085,10 +3085,13 @@ namespace Barotrauma
 
         private IEnumerable<Limb> GetLimbsToAimWith(Attack attack)
         {
-            if (attack.AimWithLimbs.None() ||
+            if (attack.AimWithLimbs.None() || 
                 (attack.AimWithLimbIndices.Count == 1 && attack.AimWithLimbIndices[0] == -1))
             {
-                yield return AttackLimb;
+                if (AttackLimb != null)
+                {
+                    yield return AttackLimb;
+                }
             }
             else
             {
@@ -3128,9 +3131,9 @@ namespace Barotrauma
                     ResetAITarget();
                     return;
                 }
-                Vector2 mouthPos =
-                    Character.AnimController.SimplePhysicsEnabled ?
-                    SimPosition :
+                Vector2 mouthPos = 
+                    Character.AnimController.SimplePhysicsEnabled ? 
+                    SimPosition : 
                     Character.AnimController.GetMouthPosition(mouthLimb) ?? Vector2.Zero;
                 Vector2 attackSimPosition = Character.GetRelativeSimPosition(SelectedAiTarget.Entity);
                 Vector2 limbDiff = attackSimPosition - mouthPos;
@@ -3144,9 +3147,9 @@ namespace Barotrauma
                 {
                     //if we can see the target, take the mouth position into account so we can align the mouth with the target
                     //otherwise just navigate normally towards the target position
-                    Vector2 seekPosition =
-                        canSeeTarget ?
-                        attackSimPosition - (mouthPos - SimPosition) :
+                    Vector2 seekPosition = 
+                        canSeeTarget ? 
+                        attackSimPosition - (mouthPos - SimPosition) : 
                         attackSimPosition;
                     steeringManager.SteeringSeek(seekPosition, 2);
                     if (steeringManager is IndoorsSteeringManager indoorsSteeringManager)
@@ -3227,7 +3230,7 @@ namespace Barotrauma
                 ResetAITarget();
             }
         }
-
+        
         /// <summary>
         /// Lets go of the target the character is currently eating (grabbing)
         /// </summary>
@@ -3391,7 +3394,7 @@ namespace Barotrauma
                         continue;
                     }
 
-                    if (Character.TeamID == targetCharacter.TeamID &&
+                    if (Character.TeamID == targetCharacter.TeamID && 
                         CharacterParams.CompareGroup(Character.ForceFriendlyWithGroup, targetCharacter.Group))
                     {
                         continue;
@@ -3799,7 +3802,7 @@ namespace Barotrauma
                 {
                     //in outpost levels, let's ensure the monsters can always spot (and attack) the outpost
                     bool forcePerceiveOutpost =
-                        AIParams.EnforceAggressiveBehaviorForMissions &&
+                        AIParams.EnforceAggressiveBehaviorForMissions && 
                         Level.IsLoadedOutpost && aiTarget.Entity?.Submarine is { Info.IsOutpost: true } && aiTarget.Entity is Hull or Structure;
                     if (!forcePerceiveOutpost && !CanPerceive(aiTarget, dist, checkVisibility: SelectedAiTarget != aiTarget || State is AIState.PlayDead or AIState.Hiding))
                     {
@@ -3953,7 +3956,7 @@ namespace Barotrauma
                     {
                         if (Character.CurrentHull != null && targetCharacter.CurrentHull != Character.CurrentHull)
                         {
-                            if (matchingTargetParams.State is AIState.Observe or AIState.Eat ||
+                            if (matchingTargetParams.State is AIState.Observe or AIState.Eat || 
                                 (matchingTargetParams.State is AIState.Follow or AIState.GoTo or AIState.Protect && (!Character.CanClimb || !Character.CanInteract || !AIParams.CanOpenDoors || !Character.Params.UsePathFinding)))
                             {
                                 if (!VisibleHulls.Contains(targetCharacter.CurrentHull))

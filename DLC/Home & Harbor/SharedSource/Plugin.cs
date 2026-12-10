@@ -154,7 +154,7 @@ public partial class Plugin : IBarotraumaPlugin
                     DebugConsole.ThrowError($"Location {campaign.CurrentLocation.DisplayName} has no creature manager.");
                     return;
                 }
-
+                
                 foreach (OutpostCreatureInfo info in outpostData.CreatureManager.CreatureInfos)
                 {
                     DebugConsole.NewMessage($"{info.Character?.Name ?? "NULL"} : {nameof(OutpostCreatureInfo.LastReproductionWorldStep)} = {info.LastReproductionWorldStep}, {nameof(OutpostCreatureInfo.WorldStepsInOutpost)} = {info.WorldStepsInOutpost}");
@@ -239,8 +239,8 @@ public partial class Plugin : IBarotraumaPlugin
         DebugConsole.RegisterCommand("unlocktechnology|unlockresearch|research", "unlocktechnology [technology all/name/id]: Unlocks all technologies/the technology with the given name or identifier.",
             flags: CommandFlags.IsCheat,
             getValidArgs: static () => [[
-                    .. TechnologyPrefab.Prefabs.Select(prefab => prefab.Name.Value),
-                    .. TechnologyPrefab.Prefabs.Keys.Select(id => id.Value),
+                    .. TechnologyPrefab.Prefabs.Select(prefab => prefab.Name.Value), 
+                    .. TechnologyPrefab.Prefabs.Keys.Select(id => id.Value), 
                     .. new string[] { "All" }]],
             onCommandExecuted: static args =>
             {
@@ -300,6 +300,7 @@ public partial class Plugin : IBarotraumaPlugin
         ContentFileRegistrar.RegisterContentFile<TechnologyRecipeUnlockFile>();
         ContentFileRegistrar.RegisterContentFile<OutpostSwappableInfoFile>();
         ContentFileRegistrar.RegisterContentFile<OutpostCatalogFile>();
+        ContentFileRegistrar.RegisterContentFile<OutpostSettingsFile>();
 
         EventActionRegistrar.RegisterEventAction<SetOutpostOwnershipAction>();
         EventActionRegistrar.RegisterEventAction<OutpostCeasefireAction>();
@@ -327,6 +328,8 @@ public partial class Plugin : IBarotraumaPlugin
         EventActionRegistrar.RegisterEventAction<TryTriggerResourceMissionAction>();
         EventActionRegistrar.RegisterEventAction<DiscoverLocationAction>();
         EventActionRegistrar.RegisterEventAction<UnlockMissionToUnvisitedLocationAction>();
+        EventActionRegistrar.RegisterEventAction<SetOutpostConqueredAction>();
+        EventActionRegistrar.RegisterEventAction<CheckOutpostConqueredAction>();
 
         AIObjectiveRegistrar.RegisterObjectiveFactory(new AIObjectiveRanchingSpecificPenFactory());
 
@@ -431,10 +434,10 @@ public partial class Plugin : IBarotraumaPlugin
             DebugConsole.ThrowError($"Could not find an outpost dweller with the name {args[0]}.");
             return;
         }
-
+        
         outpostData.DwellerManager.MoveDwellerToCrewMember(character);
     }
-
+    
     private static void CrewToOutpostDwellerExecuted(string[] args)
     {
         if (GameMain.GameSession.Campaign is not { } campaign)
@@ -455,7 +458,7 @@ public partial class Plugin : IBarotraumaPlugin
             DebugConsole.ThrowError($"Could not find a crew member with the name {args[0]}.");
             return;
         }
-
+        
         outpostData.DwellerManager.MoveCrewMemberToDweller(character);
     }
 

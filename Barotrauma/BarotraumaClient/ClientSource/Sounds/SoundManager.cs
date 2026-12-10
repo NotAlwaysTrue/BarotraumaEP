@@ -783,9 +783,12 @@ namespace Barotrauma.Sounds
         /// </summary>
         private void UpdateChannels(CancellationToken stopping, AutoResetEvent wake)
         {
+            Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
+            var streamsToUpdate = new List<SoundChannel>();
             var signals = new WaitHandle[] { wake, stopping.WaitHandle };
             while (!stopping.IsCancellationRequested)
             {
+                streamsToUpdate.Clear();
                 bool hasActiveChannels = false;
                 for (int sourcePoolIndex = 0; sourcePoolIndex < playingChannels.Length; sourcePoolIndex++)
                 {
@@ -811,7 +814,7 @@ namespace Barotrauma.Sounds
                                 if (channel.IsPlaying)
                                 {
                                     hasActiveChannels = true;
-                                    channel.UpdateStream();
+                                    streamsToUpdate.Add(channel);
                                 }
                                 else
                                 {
@@ -821,6 +824,11 @@ namespace Barotrauma.Sounds
                             }
                         }
                     }
+                }
+                // Decode outside the channel pool lock so starting a sound can proceed.
+                foreach (SoundChannel channel in streamsToUpdate)
+                {
+                    channel.UpdateStream();
                 }
                 WaitHandle.WaitAny(signals, hasActiveChannels ? 10 : Timeout.Infinite);
             }

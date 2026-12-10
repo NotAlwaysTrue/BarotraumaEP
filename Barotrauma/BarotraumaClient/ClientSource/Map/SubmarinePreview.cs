@@ -134,7 +134,7 @@ namespace Barotrauma
         /// Generates a preview texture of the submarine. The generation is queued if another one is already running.
         /// Must be called on the main thread.
         /// </summary>
-        public static void GenerateTexture(SubmarineInfo subInfo, Predicate<Identifier> doNotDrawPredicate, Point size, Action<SubmarineTexture> onFinished, bool hideFactionSpecificEntities = false)
+        public static void GenerateTexture(SubmarineInfo subInfo, Predicate<Identifier> doNotDrawPredicate, Point size,  Action<SubmarineTexture> onFinished, bool hideFactionSpecificEntities = false)
         {
             pendingTextureGenerations.Enqueue(() => StartTextureGeneration(subInfo, doNotDrawPredicate, size, onFinished, hideFactionSpecificEntities));
             StartNextTextureGeneration();
@@ -340,7 +340,7 @@ namespace Barotrauma
                 });
                 recalculateSpecsContainerHeight();
             }
-
+            
 
             TaskPool.Add(nameof(GeneratePreviewMeshes), GeneratePreviewMeshes(), _ =>
             {
@@ -503,10 +503,10 @@ namespace Barotrauma
 
         private static void ExtractConnectionPanelLinks(XElement component, HashSet<int> ids)
         {
-            var pins = component.Elements("input").Concat(component.Elements("output"));
+            var pins = component.GetChildElements("input", "output");
             foreach (var pin in pins)
             {
-                var links = pin.Elements("link");
+                var links = pin.GetChildElements("link");
                 foreach (var link in links)
                 {
                     int id = link.GetAttributeInt("w", 0);

@@ -41,6 +41,10 @@ namespace Barotrauma.Items.Components
         private bool loopChargeSound = true;
 
         private SoundChannel moveSoundChannel, chargeSoundChannel;
+        /// <summary>
+        /// The sound currently playing in <see cref="moveSoundChannel"/>
+        /// </summary>
+        private RoundSound currentMoveSound;
         private Vector2 oldRotation = Vector2.Zero;
 
         private Vector2 crosshairPos, crosshairPointerPos;
@@ -134,9 +138,9 @@ namespace Barotrauma.Items.Components
                     Math.Min(value.Y, SoundChannel.MaxFrequencyMultiplier));
             }
         }
-
+        
         private Vector2 _chargeSoundWindupPitchSlide;
-
+        
         [Serialize(0f, IsPropertySaveable.No, description: "When set, the railsprite spins when the turret is charging. By default it just rotates along the turret. Peak angular speed in radians per second. The final value is modified by the charge ratio.")]
         public float RailSpriteSpin { get; private set; }
         private float railSpriteRotation;
@@ -248,6 +252,7 @@ namespace Barotrauma.Items.Components
                 if (moveSoundChannel == null && startMoveSound != null)
                 {
                     moveSoundChannel = SoundPlayer.PlaySound(startMoveSound, item.WorldPosition, hullGuess: item.CurrentHull);
+                    currentMoveSound = startMoveSound;
                 }
                 else if (moveSoundChannel == null || !moveSoundChannel.IsPlaying)
                 {
@@ -255,6 +260,7 @@ namespace Barotrauma.Items.Components
                     {
                         moveSoundChannel?.FadeOutAndDispose();
                         moveSoundChannel = SoundPlayer.PlaySound(moveSound, item.WorldPosition, hullGuess: item.CurrentHull);
+                        currentMoveSound = moveSound;
                         if (moveSoundChannel != null) { moveSoundChannel.Looping = true;}
                     }
                 }
@@ -267,12 +273,14 @@ namespace Barotrauma.Items.Components
                     {
                         moveSoundChannel.FadeOutAndDispose();
                         moveSoundChannel = SoundPlayer.PlaySound(endMoveSound, item.WorldPosition, hullGuess: item.CurrentHull);
+                        currentMoveSound = endMoveSound;
                         if (moveSoundChannel != null) { moveSoundChannel.Looping = false; }
                     }
                     else if (!moveSoundChannel.IsPlaying)
                     {
                         moveSoundChannel.FadeOutAndDispose();
                         moveSoundChannel = null;
+                        currentMoveSound = null;
                     }
                 }
             }
@@ -280,7 +288,7 @@ namespace Barotrauma.Items.Components
             float maxChargeTime = CurrentMaxChargeTime;
             float chargeRatio = currentChargeTime / maxChargeTime;
             currentBarrelSpin = (currentBarrelSpin + MaxCircle * chargeRatio * deltaTime * 3f) % MaxCircle;
-
+            
             if (RailSpriteSpin != 0)
             {
                 if (currentChargingState != ChargingState.Inactive)
@@ -303,7 +311,7 @@ namespace Barotrauma.Items.Components
                             Vector2 pivotToMuzzle = particlePos - pivot;
                             pivotToMuzzle = MathUtils.RotatePoint(pivotToMuzzle, -(targetRot * chargeRatio));
                             particlePos = pivot + pivotToMuzzle;
-
+                            
                             // Offset the particle position according to the barrel's current charge position.
                             // Convert Draw Rotation (CW) to Sim Rotation (CCW) by negating the angle.
                             Vector2 localOffset = new Vector2(offset.X, -offset.Y);
@@ -361,7 +369,7 @@ namespace Barotrauma.Items.Components
 
             if (moveSoundChannel != null && moveSoundChannel.IsPlaying)
             {
-                moveSoundChannel.Gain = MathHelper.Clamp(Math.Abs(angularVelocity), 0.5f, 1.0f) * moveSound.Volume;
+                moveSoundChannel.Gain = MathHelper.Clamp(Math.Abs(angularVelocity), 0.5f, 1.0f) * (currentMoveSound?.Volume ?? 1.0f);
             }
 
             if (flashLowPower || flashNoAmmo || flashLoaderBroken)
@@ -452,7 +460,7 @@ namespace Barotrauma.Items.Components
                         railSpriteRotation, item.Scale,
                         SpriteEffects.None, item.SpriteDepth + (currentRailSprite.Depth - item.Sprite.Depth));
                 }
-
+                
                 var currentBarrelSprite = item.Condition <= 0.0f && barrelSpriteBroken != null ? barrelSpriteBroken : barrelSprite;
                 if (currentBarrelSprite != null && chargeSprites.None(cs => cs.Sprite == currentBarrelSprite))
                 {
@@ -460,7 +468,7 @@ namespace Barotrauma.Items.Components
                         drawPos - GetRecoilOffset() * item.Scale,
                         overrideColor ?? item.SpriteColor,
                         BarrelRotation + MathHelper.PiOver2, item.Scale,
-                        SpriteEffects.None, item.SpriteDepth + (currentBarrelSprite.Depth - item.Sprite.Depth));
+                        SpriteEffects.None, item.SpriteDepth + (currentBarrelSprite.Depth - item.Sprite.Depth));   
                 }
 
                 float chargeRatio = currentChargeTime / CurrentMaxChargeTime;
@@ -785,7 +793,7 @@ namespace Barotrauma.Items.Components
             GetAvailablePower(out float batteryCharge, out batteryCapacity);
 
             float ammoPowerConsumptionMultiplier = GetActiveTurretAmmo()?.PowerConsumptionMultiplier ?? 1.0f;
-            totalPowerConsumption =
+            totalPowerConsumption = 
                 item.GetComponents<Powered>()
                     .Sum(p => p == this ? p.PowerConsumption * ammoPowerConsumptionMultiplier : p.PowerConsumption);
 
@@ -829,8 +837,8 @@ namespace Barotrauma.Items.Components
 
             if (ShowChargeIndicator && totalPowerConsumption > 0.0f && powerIndicator != null)
             {
-                powerIndicator.Color = isCharged ?
-                    (HasPowerToShoot() ? GUIStyle.Green : GUIStyle.Orange) :
+                powerIndicator.Color = isCharged ? 
+                    (HasPowerToShoot() ? GUIStyle.Green : GUIStyle.Orange) : 
                     GUIStyle.Red;
                 if (flashLowPower)
                 {

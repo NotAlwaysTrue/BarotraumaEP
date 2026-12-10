@@ -14,23 +14,17 @@ namespace Barotrauma
     {
         private GUIMessageBox dialogBox;
         private object pendingDialogStart;
+        private int choiceRevision;
 
         private static ConversationAction lastActiveAction;
         private static GUIMessageBox lastMessageBox;
 
-        public static bool IsDialogOpen
-        {
-            get
-            {
-                return GUIMessageBox.MessageBoxes.Any(mb =>
-                    mb.UserData as string == "ConversationAction" ||
-                    (mb.UserData is Pair<string, UInt16> pair && pair.First == "ConversationAction"));
-            }
-        }
-        public static bool FadeScreenToBlack
-        {
-            get { return IsDialogOpen && shouldFadeToBlack; }
-        }
+        public static bool IsDialogOpen => MessageBoxInput.HasConversation;
+        public static bool FadeScreenToBlack => ThreadManager.IsClientSimulationThread
+            ? GameplaySimulation.CurrentMessageBoxInput.FadeDuringConversation
+            : IsDialogOpen && FadeRequested;
+
+        internal static bool FadeRequested => shouldFadeToBlack;
 
         private static bool shouldFadeToBlack;
 
@@ -94,12 +88,13 @@ namespace Barotrauma
         private void CloseDialog(bool interruptOtherDialogs)
         {
             pendingDialogStart = null;
+            Interlocked.Increment(ref choiceRevision);
             GUIMessageBox box = dialogBox;
             dialogBox = null;
-            GameSession session = GameMain.GameSession;
-            Level level = Level.Loaded;
+            var world = GameMain.WorldStamp.Capture();
             if (ThreadManager.IsClientSimulationThread)
             {
+                // Process this before any pending dialog start can acquire the world.
                 CrossThread.TryPostExecutionOnMainThread(Close);
             }
             else
@@ -110,15 +105,13 @@ namespace Barotrauma
             void Close()
             {
                 box?.Close();
-                if (interruptOtherDialogs && ReferenceEquals(GameMain.GameSession, session) && ReferenceEquals(Level.Loaded, level))
+                if (!interruptOtherDialogs || !world.IsCurrent) { return; }
+                foreach (GUIComponent component in GUIMessageBox.MessageBoxes)
                 {
-                    GUIMessageBox.MessageBoxes.ForEachMod(mb =>
+                    if (component is GUIMessageBox { UserData: "ConversationAction" } dialog)
                     {
-                        if (mb.UserData as string == "ConversationAction")
-                        {
-                            (mb as GUIMessageBox)?.Close();
-                        }
-                    });
+                        dialog.Close();
+                    }
                 }
             }
         }
@@ -134,7 +127,7 @@ namespace Barotrauma
             CreateDialog(text, speaker, options, closingOptions, actionInstance: null, actionId: actionId, spriteIdentifier: eventSprite, fadeToBlack: fadeToBlack, dialogType: dialogType, continueConversation: continueConversation, disableCloseButton: disableCloseButton);
         }
 
-        private static void CreateDialog(LocalizedString text, Character speaker, IEnumerable<string> options, int[] closingOptions, string spriteIdentifier = null,
+        private static void CreateDialog(LocalizedString text, Character speaker, IEnumerable<string> options, int[] closingOptions, string spriteIdentifier = null, 
                                          ConversationAction actionInstance = null, UInt16? actionId = null, bool fadeToBlack = false, DialogTypes dialogType = DialogTypes.Regular, bool continueConversation = false, bool disableCloseButton = false)
         {
             Debug.Assert(actionInstance == null || actionId == null);
@@ -287,6 +280,8 @@ namespace Barotrauma
 
             void AssignActionsToButtons(List<GUIButton> optionButtons, GUIMessageBox target)
             {
+                var world = GameMain.WorldStamp.Capture();
+                int revision = actionInstance == null ? 0 : Interlocked.Increment(ref actionInstance.choiceRevision);
                 if (!options.Any() && !disableCloseButton)
                 {
                     GUIButton closeButton = new GUIButton(new RectTransform(Vector2.One, target.InnerFrame.RectTransform, Anchor.BottomRight, scaleBasis: ScaleBasis.Smallest)
@@ -303,7 +298,7 @@ namespace Barotrauma
                         {
                             if (actionInstance != null)
                             {
-                                actionInstance.selectedOption = 0;
+                                if (!SubmitChoice(0, isContinue: true)) { return false; }
                             }
                             else if (actionId.HasValue)
                             {
@@ -354,41 +349,66 @@ namespace Barotrauma
             
                 for (int i = 0; i < optionButtons.Count; i++)
                 {
+                    bool closesDialog = closingOptions.Contains(i);
                     optionButtons[i].UserData = i;
                     optionButtons[i].OnClicked += (btn, userdata) =>
                     {
                         int selectedOption = (userdata as int?) ?? 0;
                         if (actionInstance != null)
                         {
-                            var option = actionInstance.Options[selectedOption];
-                            if (GameMain.Client == null && option.ForceSay && (!option.ForceSayOnlyShowToOthers || GameMain.DebugDraw))
-                            {
-                                Character.Controlled.ForceSay(
-                                    option.ForceSayText.IsNullOrEmpty() ? TextManager.Get(option.Text).Fallback(option.Text) : TextManager.Get(option.ForceSayText).Fallback(option.ForceSayText),
-                                    sayInRadio: option.ForceSayInRadio,
-                                    option.ForceSayOptions,
-                                    ignoreSpeechImpediments: option.ForceSayEvenIfCantSpeak);
-                            }
-                            actionInstance.selectedOption = selectedOption;
+                            if (!SubmitChoice(selectedOption, isContinue: false)) { return false; }
                             DisableButtons(optionButtons, btn);
                             btn.ExternalHighlight = true;
-                            return true;
                         }
-
-                        if (actionId.HasValue)
+                        else if (actionId.HasValue)
                         {
                             SendResponse(actionId.Value, selectedOption);
                             btn.CanBeFocused = false;
                             btn.ExternalHighlight = true;
                             DisableButtons(optionButtons, btn);
-                            return true;
                         }
-                        //should not happen
-                        return false;
+                        else
+                        {
+                            return false;
+                        }
+                        if (closesDialog) { target.Close(btn, userdata); }
+                        return true;
                     };
-
-                    if (closingOptions.Contains(i)) { optionButtons[i].OnClicked += target.Close; }
                 }
+
+                bool SubmitChoice(int option, bool isContinue)
+                {
+                    if (!world.IsCurrent || target.Closed || Volatile.Read(ref actionInstance.choiceRevision) != revision)
+                    {
+                        return false;
+                    }
+                    var command = new ChoiceCommand(world, actionInstance, revision, option, isContinue);
+                    if (!GameMain.TryQueueGameplayCommand(command.Apply)) { command.Apply(); }
+                    return true;
+                }
+            }
+        }
+
+        private readonly record struct ChoiceCommand(GameMain.WorldStamp World, ConversationAction Action, int Revision, int Option, bool IsContinue)
+        {
+            [SimulationThread]
+            internal void Apply()
+            {
+                if (!World.IsCurrent || Action.choiceRevision != Revision || !Action.IsWaitingForResponse) { return; }
+                if (!IsContinue)
+                {
+                    if (Option < 0 || Option >= Action.Options.Count) { return; }
+                    var option = Action.Options[Option];
+                    if (GameMain.Client == null && option.ForceSay && (!option.ForceSayOnlyShowToOthers || GameMain.DebugDraw))
+                    {
+                        Character.Controlled?.ForceSay(
+                            option.ForceSayText.IsNullOrEmpty() ? TextManager.Get(option.Text).Fallback(LocalizedString.FromXmlText(option.Text)) : TextManager.Get(option.ForceSayText).Fallback(LocalizedString.FromXmlText(option.ForceSayText)),
+                            sayInRadio: option.ForceSayInRadio,
+                            option.ForceSayOptions,
+                            ignoreSpeechImpediments: option.ForceSayEvenIfCantSpeak);
+                    }
+                }
+                Action.selectedOption = Option;
             }
         }
 
@@ -460,7 +480,7 @@ namespace Barotrauma
             {
                 foreach (string option in options)
                 {
-                    var btn = new GUIButton(new RectTransform(new Vector2(0.9f, 0.01f), textContent.RectTransform), TextManager.Get(option).Fallback(option), style: "ListBoxElement");
+                    var btn = new GUIButton(new RectTransform(new Vector2(0.9f, 0.01f), textContent.RectTransform), TextManager.Get(option).Fallback(LocalizedString.FromXmlText(option)), style: "ListBoxElement");
                     btn.TextBlock.TextAlignment = Alignment.CenterLeft;
                     btn.TextColor = btn.HoverTextColor = GUIStyle.Green;
                     btn.TextBlock.Wrap = true;

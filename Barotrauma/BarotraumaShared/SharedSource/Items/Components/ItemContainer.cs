@@ -124,7 +124,7 @@ namespace Barotrauma.Items.Components
             get;
             set;
         }
-
+        
         [Serialize(true, IsPropertySaveable.No, description: "Can an item already inside this container be swapped out by dropping another item on it? If false, the contained item needs to be taken out first.")]
         public bool AllowSwappingContainedItems
         {
@@ -472,13 +472,13 @@ namespace Barotrauma.Items.Components
                                 }
                                 if (ShouldApplyEffects(activeContainedItem))
                                 {
-                                    activeContainedItem.StatusEffect.Apply(ActionType.OnInserted, deltaTime: 1, item, targets);
+                                    activeContainedItem.StatusEffect.Apply(ActionType.OnInserted, deltaTime: 1, item, targets); 
                                 }
                             }
                         }
                         if (triggerOnInsertedEffects)
                         {
-                            containedItem.OnInsertedEffectsApplied = true;
+                            containedItem.OnInsertedEffectsApplied = true;   
                         }
                     }
                 }
@@ -1179,6 +1179,26 @@ namespace Barotrauma.Items.Components
             Inventory.AllowSwappingContainedItems = AllowSwappingContainedItems;
             containableItemIdentifiers = slotRestrictions.SelectMany(s => s.ContainableItems?.SelectMany(ri => ri.Identifiers) ?? Enumerable.Empty<Identifier>()).ToImmutableHashSet();
             hasSignalConnections = item.Connections?.Any(c => c.Name is "contained_conditions" or "contained_conditions_percentage" or "contained_items") ?? false;
+            if (!DeferAlwaysContainedItemSpawns && (item.Submarine == null || !item.Submarine.Loading))
+            {
+                TrySpawnAlwaysContainedItems();
+            }
+        }
+
+        /// <summary>
+        /// Set before <see cref="OnItemLoaded"/> when the container's saved contents are restored only after the item has
+        /// been loaded (eg. character inventories), so SpawnWithId doesn't ninja fill the slots the saved items need.
+        /// <see cref="SpawnDeferredAlwaysContainedItems"/> needs to be called once the saved contents are in place.
+        /// </summary>
+        public bool DeferAlwaysContainedItemSpawns { get; set; }
+
+        /// <summary>
+        /// Spawns the SpawnWithId items skipped due to <see cref="DeferAlwaysContainedItemSpawns"/>, topping up only what
+        /// the restored contents left room for.
+        /// </summary>
+        public void SpawnDeferredAlwaysContainedItems()
+        {
+            DeferAlwaysContainedItemSpawns = false;
             if (item.Submarine == null || !item.Submarine.Loading)
             {
                 TrySpawnAlwaysContainedItems();
@@ -1204,11 +1224,11 @@ namespace Barotrauma.Items.Components
                     foreach (ushort id in itemIds[i])
                     {
                         if (Entity.FindEntityByID(id) is not Item item) { continue; }
-                        Inventory.TryPutItem(item, i,
-                            allowSwapping: false,
-                            allowCombine: false,
-                            user: null,
-                            createNetworkEvent: false,
+                        Inventory.TryPutItem(item, i, 
+                            allowSwapping: false, 
+                            allowCombine: false, 
+                            user: null, 
+                            createNetworkEvent: false, 
                             ignoreCondition: true);
                     }
                 }
@@ -1273,7 +1293,7 @@ namespace Barotrauma.Items.Components
                     {
                         if (spawnDirectly)
                         {
-                            var spawnedItem = new Item(prefab, Vector2.Zero, null);
+                            var spawnedItem = Item.Create(prefab, Vector2.Zero, null);
                             Inventory.TryPutItem(spawnedItem, null, spawnedItem.AllowedSlots, createNetworkEvent: false);
                         }
                         else

@@ -226,7 +226,7 @@ namespace Barotrauma
         public virtual float Scale { get; set; } = 1;
 
         /// <summary>
-        /// The entity will be invisible in-game. Note that this differs from <see cref="IsDisabled"/>:
+        /// The entity will be invisible in-game. Note that this differs from <see cref="IsDisabled"/>: 
         /// the entity is still updated, and e.g. items' effects will still be executed.
         /// </summary>
         [Editable, Serialize(false, IsPropertySaveable.Yes)]
@@ -235,7 +235,7 @@ namespace Barotrauma
             get;
             set;
         }
-
+        
         public bool IsHiddenByLinkedEntity;
 
         /// <summary>
@@ -775,6 +775,14 @@ namespace Barotrauma
             GameMain.PerformanceCounter.AddElapsedTicks("Update:MapEntity:Items", sw.ElapsedTicks);
             sw.Restart();
 #endif
+#if CLIENT
+            if (GameplaySimulation.CurrentStep is { } step && GameMain.NetworkMember is not { IsClient: true } &&
+                Spawner is { } spawner)
+            {
+                step.ProcessSimulationSpawns(spawner);
+                return;
+            }
+#endif
             Spawner?.Update();
         }
 
@@ -982,6 +990,9 @@ namespace Barotrauma
             for (int i = 0; i < entities.Count; i++)
             {
                 if (entities[i] is not Item item1 || item1.Prefab.MaxStackSize <= 1 || item1.body is not { Enabled: true }) { continue; }
+                //hidden items (e.g. wires hidden by the sub designer) shouldn't get merged with visible ones,
+                //otherwise picking up the visible item would pick up the hidden ones too
+                if (item1.IsHidden) { continue; }
                 itemsInStack.Clear();
                 itemsInStack.Add(item1);
                 for (int j = i + 1; j < entities.Count; j++)
@@ -989,6 +1000,7 @@ namespace Barotrauma
                     if (entities[j] is not Item item2) { continue; }
                     if (item1.Prefab != item2.Prefab) { continue; }
                     if (item2.body is not { Enabled: true }) { continue; }
+                    if (item2.IsHidden) { continue; }
                     if (item2.DroppedStack.Any()) { continue; }
                     if (Math.Abs(item1.Position.X - item2.Position.X) > MaxDist) { continue; }
                     if (Math.Abs(item1.Position.Y - item2.Position.Y) > MaxDist) { continue; }
@@ -1043,7 +1055,7 @@ namespace Barotrauma
             DebugConsole.ThrowError("Saving entity " + GetType() + " failed.");
             return null;
         }
-
+        
         protected XElement SaveLinkedEntities(XElement element)
         {
             if (linkedTo is { Count: > 0 })
@@ -1092,7 +1104,7 @@ namespace Barotrauma
                 }
             }
         }
-
+        
         public void HandleHidingLinkedEntity(MapEntity linkedEntity)
         {
             if (Prefab == null) { return; }

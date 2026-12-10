@@ -17,7 +17,7 @@ namespace Barotrauma
         protected override bool AllowInAnySub => true;
         protected override bool RequireOneHandAvailable => true;
         protected override bool AllowOutsideSubmarine => component?.AIOperateAllowedOutside ?? false;
-        public override bool PrioritizeIfSubObjectivesActive => component is Reactor or Turret;
+        public override bool PrioritizeIfSubObjectivesActive => component is ReactorBase or Turret;
 
         private readonly ItemComponent component, controller;
         private readonly Entity operateTarget;
@@ -55,9 +55,9 @@ namespace Barotrauma
         /// <summary>
         /// Outpost NPCs can spawn more ammo when needed (with an optional cooldown)
         /// </summary>
-        public bool SpawnAmmoIfNotFound =>
-            !character.IsOnPlayerTeam &&
-            Level.IsLoadedOutpost &&
+        public bool SpawnAmmoIfNotFound => 
+            !character.IsOnPlayerTeam && 
+            Level.IsLoadedOutpost && 
             character.TeamID == Level.Loaded.StartOutpost.TeamID;
 
         public double DisableAmmoSpawnsUntil;
@@ -120,7 +120,7 @@ namespace Barotrauma
                     }
                     return Priority;
                 }
-                var reactor = component.Item.GetComponent<Reactor>();
+                var reactor = component.Item.GetComponent<ReactorBase>();
                 if (reactor != null)
                 {
                     if (!isOrder)
@@ -185,7 +185,7 @@ namespace Barotrauma
                     {
                         float value = CumulatedDevotion + (AIObjectiveManager.LowestOrderPriority * PriorityModifier);
                         const float max = AIObjectiveManager.LowestOrderPriority - 1;
-                        if (reactor is { PowerOn: true, FissionRate: > 1 } && Option == "powerup")
+                        if (reactor is Reactor { PowerOn: true, FissionRate: > 1 } && Option == "powerup")
                         {
                             // Already on, no need to operate.
                             value = 0;
@@ -278,14 +278,14 @@ namespace Barotrauma
                 {
                     // If we have an operateTarget, go to that instead of the tool itself
                     Entity goToTarget = operateTarget ?? target.Item;
-
+                    
                     float closeEnoughDistance = 50; // magic number that we also use elsewhere for this purpose
                     if (operateTarget != null && component is RepairTool repairTool)
                     {
                         // For RepairTools with operateTargets, we can calculate the tool's reach
                         closeEnoughDistance = repairTool.CalculateReach(character) * 0.8f;
                     }
-
+                    
                     TryAddSubObjective(ref goToObjective, () => new AIObjectiveGoTo(goToTarget, character, objectiveManager,
                             minimumCloseEnoughDistance: closeEnoughDistance)
                     {

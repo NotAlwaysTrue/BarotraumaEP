@@ -531,7 +531,7 @@ namespace Barotrauma
             Identifier secondaryFaction = location.SecondaryFaction?.Prefab.Identifier ?? Identifier.Empty;
             // Also accept the original owner to allow faction-specific items to be installed in outposts claimed by a player
             Identifier originalFaction = location.OriginalFaction?.Prefab.Identifier ?? Identifier.Empty;
-            return RequiredFactions.Contains(primaryFaction) || RequiredFactions.Contains(secondaryFaction) || RequiredFactions.Contains(originalFaction) ||
+            return RequiredFactions.Contains(primaryFaction) || RequiredFactions.Contains(secondaryFaction) || RequiredFactions.Contains(originalFaction) || 
                     (location.Faction == null && RequiredFactions.Contains("None".ToIdentifier()));
         }
 
@@ -696,6 +696,35 @@ namespace Barotrauma
             }
         }
 
+#if CLIENT
+        private static long componentRevision;
+        private sealed record ConstructionRoute(long Revision, ContentXElement Element, bool OnMainThread);
+        private ConstructionRoute constructionRoute;
+
+        internal static void InvalidateComponentRoutes() => System.Threading.Interlocked.Increment(ref componentRevision);
+
+        internal bool RequiresMainThreadConstruction()
+        {
+            if (PluginData.LoadedPluginData.IsEmpty) { return false; }
+            long revision = System.Threading.Volatile.Read(ref componentRevision);
+            var element = ConfigElement;
+            var route = System.Threading.Volatile.Read(ref constructionRoute);
+            if (route == null || route.Revision != revision || !ReferenceEquals(route.Element, element))
+            {
+                route = new ConstructionRoute(revision, element, element.Elements().Any(ContainsExternalComponent) ||
+                    GetPluginComponentElements().Any(ContainsExternalComponent));
+                System.Threading.Volatile.Write(ref constructionRoute, route);
+            }
+            return route.OnMainThread;
+
+            // ItemComponent constructs child components recursively, including
+            // children of components appended by an extension or a registrar.
+            static bool ContainsExternalComponent(ContentXElement component) =>
+                ItemComponent.ResolveComponentType(component.NameAsIdentifier()) is { } type &&
+                (type.Assembly != typeof(ItemComponent).Assembly || component.Elements().Any(ContainsExternalComponent));
+        }
+#endif
+
         public ImmutableArray<DeconstructItem> DeconstructItems { get; private set; }
 
         public ImmutableDictionary<uint, FabricationRecipe> FabricationRecipes { get; private set; }
@@ -833,7 +862,7 @@ namespace Barotrauma
                     isIslandSpecific: element.GetAttributeBool(nameof(IsIslandSpecific), false),
                     allowAtStart: element.GetAttributeBool(nameof(AllowAtStart), true),
                     allowAtEnd: element.GetAttributeBool(nameof(AllowAtEnd), true))
-            {
+            {                
             }
 
         }
@@ -1465,7 +1494,7 @@ namespace Barotrauma
                         break;
                 }
             }
-
+            
             Size = ConfigElement.GetAttributeVector2(nameof(Size), Size);
 
 #if CLIENT
@@ -1814,8 +1843,26 @@ namespace Barotrauma
 
         public void InheritFrom(ItemPrefab parent)
         {
-            ConfigElement = originalElement.CreateVariantXML(parent.ConfigElement, CheckXML);
+            ConfigElement = ResolveOwnTexturePaths(originalElement).CreateVariantXML(parent.ConfigElement, CheckXML);
             ParseConfigElement(parent);
+
+            // Relative texture file names (e.g. texture="sprite.png") are resolved relative to the parent's folder, so that sprites inherited from the parent work.
+            // That's wrong for textures the variant defines itself, since those are relative to the variant's own file, so convert them to full paths before merging.
+            ContentXElement ResolveOwnTexturePaths(ContentXElement element)
+            {
+                XElement copy = new XElement(element.Element);
+                string ownFolder = Path.GetDirectoryName(ContentFile.Path);
+                foreach (XElement descendant in copy.DescendantsAndSelf())
+                {
+                    if (!descendant.DoesAttributeReferenceFileNameAlone("texture")) { continue; }
+                    string fileName = descendant.GetAttributeString("texture", "");
+                    string ownPath = $"{ownFolder}/{fileName}".CleanUpPath();
+                    // Fallback to the old behavior if we can't find the texture file
+                    if (!File.Exists(ownPath)) { continue; }
+                    descendant.TrySetAttributeValue("texture", ownPath);
+                }
+                return new ContentXElement(element.ContentPackage, copy);
+            }
 
             void CheckXML(XElement originalElement, XElement variantElement, XElement result)
             {

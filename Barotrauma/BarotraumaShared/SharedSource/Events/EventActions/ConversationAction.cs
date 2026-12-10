@@ -164,7 +164,7 @@ namespace Barotrauma
         /// A fallback speaking entity resolved from the <see cref="SpeakerTag"/> when no matching characters are found.
         /// </summary>
         /// <remarks>
-        /// Ideally, this would not need to be stored separately. However, <see cref="Speaker"/> is used extensively throughout this class,
+        /// Ideally, this would not need to be stored separately. However, <see cref="Speaker"/> is used extensively throughout this class, 
         /// and refactoring it to support generic speaking entities would be unnecessarily complex.
         /// </remarks>
         private ISpeakable forceSaySpeakingEntity;
@@ -244,10 +244,10 @@ namespace Barotrauma
             }
             else
             {
-                text = TextManager.Get(Text).Fallback(Text);
+                text = TextManager.Get(Text).Fallback(LocalizedString.FromXmlText(Text));
                 if (text.Value.IsNullOrEmpty())
                 {
-                    text = text.Fallback(Text);
+                    text = text.Fallback(LocalizedString.FromXmlText(Text));
                 }
             }
             return ParentEvent.ReplaceVariablesInEventText(text);
@@ -431,7 +431,7 @@ namespace Barotrauma
                     lastActiveTime = Timing.TotalTime;
 
 #if CLIENT
-                    if (GUIMessageBox.MessageBoxes.Any(mb => mb.UserData as string == "ConversationAction"))
+                    if (MessageBoxInput.HasLocalConversation)
                     {
                         Character.DisableControls = true;
                     }
@@ -470,7 +470,7 @@ namespace Barotrauma
                         }
                         return;
                     }
-                    bool setupTalkInteraction = false; // Do we need to register this conversation as the speaker's active talk interaction?
+                    bool setupTalkInteraction = false; // Do we need to register this conversation as the speaker's active talk interaction?    
                     if (Speaker.CampaignInteractionType == CampaignMode.InteractionType.Talk && Speaker.ActiveConversation?.ParentEvent != this.ParentEvent)
                     {
                         //some conversation already assigned to the speaker, wait for it to be removed (unless this conversation has higher priority and the dialog hasn't been opened yet, in which case it can take over)
@@ -592,8 +592,8 @@ namespace Barotrauma
                 {
                     return true;                    
                 }
-                return
-                    Speaker.Removed ||
+                return 
+                    Speaker.Removed || 
                     Speaker.IsDead ||
                     // Don't interrupt yet if the speaker just falls unconscious before the conversation even starts, since they can still
                     // be revived and have the conversation be started with them
@@ -652,7 +652,7 @@ namespace Barotrauma
             {
                 prevIdleObjective = humanAI.ObjectiveManager.GetObjective<AIObjectiveIdle>();
                 prevGotoObjective = humanAI.ObjectiveManager.GetObjective<AIObjectiveGoTo>();
-                if (targets.Any() || targetCharacter != null)
+                if (targets.Any() || targetCharacter != null) 
                 {
                     Entity closestTarget = targetCharacter;
                     float closestDist = float.MaxValue;
@@ -699,7 +699,7 @@ namespace Barotrauma
                 ISpeakable forceSaySpeaker = Speaker ?? forceSaySpeakingEntity;
 
                 forceSaySpeaker?.ForceSay(
-                    ForceSayText.IsNullOrEmpty() ? TextManager.Get(Text).Fallback(Text) : TextManager.Get(ForceSayText).Fallback(ForceSayText),
+                    ForceSayText.IsNullOrEmpty() ? TextManager.Get(Text).Fallback(LocalizedString.FromXmlText(Text)) : TextManager.Get(ForceSayText).Fallback(LocalizedString.FromXmlText(ForceSayText)),
                     sayInRadio: ForceSayInRadio,
                     ForceSayOptions,
                     ignoreSpeechImpediments: ForceSayEvenIfCantSpeak,

@@ -49,6 +49,10 @@ namespace Barotrauma.Items.Components
         private List<DockingPort> connectedPorts = new List<DockingPort>();
         private float checkConnectedPortsTimer;
         private const float CheckConnectedPortsInterval = 1.0f;
+        /// <summary>
+        /// How close (in pixels, 20 m) a docking port needs to be to the end checkpoint's docking port for the "approaching checkpoint" hint to be shown
+        /// </summary>
+        private const float CheckpointHintDistance = 2000.0f;
 
         public DockingPort ActiveDockingSource, DockingTarget;
 
@@ -434,7 +438,7 @@ namespace Barotrauma.Items.Components
                         }
                         else
                         {
-                            bool readyToDockWithOutpost =
+                            bool readyToDockWithOutpost = 
                                 !Level.IsLoadedOutpost && DockingModeEnabled &&
                                 ActiveDockingSource is { Docked: false } &&
                                 IsValidOutpostToEnter() &&
@@ -937,25 +941,25 @@ namespace Barotrauma.Items.Components
         }
 
         private void UpdateSteeringInput(Character character, float deltaTime, HudInput inputState)
-        {
+            {
             if (inputState is { AllowMouse: true } && !disableControls && PlayerInput.PrimaryMouseButtonHeld() &&
                 Vector2.DistanceSquared(PlayerInput.MousePosition, inputState.Area.Center.ToVector2()) < inputState.Radius * inputState.Radius)
-            {
+                {
                 Vector2 inputPosition = PlayerInput.MousePosition - inputState.Area.Center.ToVector2();
                 inputPosition.Y = -inputPosition.Y;
-                if (AutoPilot && !LevelStartSelected && !LevelEndSelected)
-                {
-                    posToMaintain = controlledSub != null ?
+                    if (AutoPilot && !LevelStartSelected && !LevelEndSelected)
+                    {
+                        posToMaintain = controlledSub != null ? 
                         controlledSub.WorldPosition + inputPosition / sonar.SimulationDisplayRadius * sonar.Range / sonar.Zoom :
                         item.Submarine?.WorldPosition ?? item.WorldPosition;
-                }
-                else
-                {
+                    }
+                    else
+                    {
                     SteeringInput = inputPosition;
-                }
-                unsentChanges = true;
+                    }
+                    unsentChanges = true;
                 user = character;
-            }
+                }
             if (!AutoPilot && Character.DisableControls && inputState is { TextInput: false })
             {
                 steeringAdjustSpeed = character == null ? DefaultSteeringAdjustSpeed : MathHelper.Lerp(0.2f, 1.0f, character.GetSkillLevel(Tags.HelmSkill) / 100.0f);
@@ -1030,6 +1034,7 @@ namespace Barotrauma.Items.Components
             if (connectedPorts.None()) { return; }
 
             float closestDist = DockingAssistThreshold * DockingAssistThreshold;
+            Submarine approachedCheckpoint = null;
             foreach (DockingPort sourcePort in connectedPorts)
             {
                 if (sourcePort.Docked || sourcePort.Item.Submarine == null) { continue; }
@@ -1053,7 +1058,16 @@ namespace Barotrauma.Items.Components
                         ActiveDockingSource = sourcePort;
                         DockingTarget = targetPort;
                     }
+                    if (targetPort.Item.Submarine == Level.Loaded?.EndOutpost && dist < CheckpointHintDistance * CheckpointHintDistance)
+                    {
+                        approachedCheckpoint = targetPort.Item.Submarine;
+                    }
                 }
+            }
+
+            if (approachedCheckpoint != null)
+            {
+                HintManager.OnApproachingCheckpoint(approachedCheckpoint);
             }
         }
 
@@ -1145,7 +1159,7 @@ namespace Barotrauma.Items.Components
             bool headingToStart             = false;
 
             if (dockingButtonClicked)
-            {
+            {                
                 item.SendSignal(new Signal("1", sender: Entity.FindEntityByID(userID) as Character), "toggle_docking");
             }
 

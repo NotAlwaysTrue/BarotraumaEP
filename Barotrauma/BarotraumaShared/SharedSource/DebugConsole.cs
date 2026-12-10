@@ -571,7 +571,7 @@ namespace Barotrauma
                     GameMain.NetworkMember.ConnectedClients.Select(c => c.Name).ToArray()
                 };
             }));
-
+                       
             commands.Add(new Command("banid", "banid [id] [duration] [reason]: Kick and ban the player with the specified client ID from the server. You can see the IDs of the clients using the command \"clientlist\". The duration and reason are optional, you will be prompted for them if they're not given.", (string[] args) =>
             {
                 if (GameMain.NetworkMember == null || args.Length == 0) return;
@@ -589,7 +589,7 @@ namespace Barotrauma
                     GameMain.NetworkMember.BanPlayer(client.Name, reason, banDuration);
                 });
             }));
-
+            
             commands.Add(new Command("banaddress|banip", "banaddress [endpoint] [duration] [reason]: Ban the IP address/SteamID from the server. The duration and reason are optional, you will be prompted for them if they're not given.", null));
             
             commands.Add(new Command("teleportcharacter|teleport", "teleport [character name] [location]: Teleport the specified character to a location , or the position of the cursor if location is omitted. If the name parameter is omitted, the controlled character will be teleported.", 
@@ -708,7 +708,7 @@ namespace Barotrauma
                 }
                 NewMessage("Invalid value.", Color.Red);
             }, isCheat: true));
-
+            
             commands.Add(new Command("growfaster", "growfaster: Sets a multiplier for plant growth speed. Values above 1 speed up, below 1 slow down. Set to 1 for normal growth rates.", (string[] args) =>
             {
                 if (args.Length > 0 && float.TryParse(args[0], out float value))
@@ -948,8 +948,8 @@ namespace Barotrauma
                     return;
                 }
 
-                var limbJoint = character.AnimController.LimbJoints.FirstOrDefault(j =>
-                    !j.IsSevered &&
+                var limbJoint = character.AnimController.LimbJoints.FirstOrDefault(j => 
+                    !j.IsSevered && 
                     ((j.LimbA == limb1 && j.LimbB == limb2) || (j.LimbB == limb1 && j.LimbA == limb2)));
                 if (limbJoint == null)
                 {
@@ -969,7 +969,7 @@ namespace Barotrauma
                     limbTypes
                 };
             }, isCheat: true));
-
+            
             commands.Add(new Command("makenugget", "makenugget [character name]: Severs arms and legs of given character at the prosthetic joints", (args) =>
             {
                 Character character = FindMatchingCharacter(args);
@@ -1862,6 +1862,22 @@ namespace Barotrauma
                         }
                     }
 
+                    if (Level.Loaded.EndOutpost is Submarine endOutpost)
+                    {
+                        //dock the sub with the end outpost, the same way it's done with the start outpost when starting a round
+                        GameSession.PlaceSubAtInitialPosition(Submarine.MainSub, Level.Loaded, placeAtStart: false, forceDocking: true);
+                        if (!Submarine.MainSub.DockedTo.Contains(endOutpost))
+                        {
+                            ThrowError($"Failed to dock with the end outpost. Seed: {seed}, Submarine: {Submarine.MainSub.Info.Name}, Outpost: {endOutpost.Info.Name}");
+                            yield return CoroutineStatus.Success;
+                        }
+                        if (OverlapsWithLevelWalls(Submarine.MainSub, out string overlapError))
+                        {
+                            ThrowError($"The sub overlaps with level walls when docked to the end outpost ({overlapError}). Seed: {seed}, Submarine: {Submarine.MainSub.Info.Name}, Outpost: {endOutpost.Info.Name}");
+                            yield return CoroutineStatus.Success;
+                        }
+                    }
+
                     GameMain.GameSession.EndRound("");
                     Submarine.Unload();
 
@@ -1878,6 +1894,46 @@ namespace Barotrauma
                     }
 
                     yield return CoroutineStatus.Running;
+                }
+            }
+
+            //Checks whether the hulls or walls of the sub (or anything docked to it, excluding outposts) overlap with level walls
+            static bool OverlapsWithLevelWalls(Submarine sub, out string error)
+            {
+                error = null;
+                var subsToCheck = sub.GetConnectedSubs().Where(s => !s.Info.IsOutpost).ToHashSet();
+                IEnumerable<MapEntity> entitiesToCheck =
+                    Hull.HullList.Where(h => subsToCheck.Contains(h.Submarine)).Cast<MapEntity>()
+                    .Concat(Structure.WallList.Where(w => w.HasBody && subsToCheck.Contains(w.Submarine)));
+
+                foreach (MapEntity entity in entitiesToCheck)
+                {
+                    Rectangle worldRect = entity.WorldRect;
+                    Vector2 topLeft = new Vector2(worldRect.X, worldRect.Y);
+                    Vector2 topRight = new Vector2(worldRect.Right, worldRect.Y);
+                    Vector2 bottomLeft = new Vector2(worldRect.X, worldRect.Y - worldRect.Height);
+                    Vector2 bottomRight = new Vector2(worldRect.Right, worldRect.Y - worldRect.Height);
+
+                    //raycast along the edges and diagonals of the entity's rect: if any of them hit a wall (or start inside one), the entity overlaps with the wall
+                    if (Intersects(topLeft, topRight) || Intersects(topRight, bottomRight) ||
+                        Intersects(bottomRight, bottomLeft) || Intersects(bottomLeft, topLeft) ||
+                        Intersects(topLeft, bottomRight) || Intersects(topRight, bottomLeft))
+                    {
+                        error = $"{entity.Name} ({entity.Submarine.Info.Name}) at {(topLeft + bottomRight) / 2}";
+                        return true;
+                    }
+                }
+                return false;
+
+                static bool Intersects(Vector2 start, Vector2 end)
+                {
+                    return Submarine.PickBody(
+                        FarseerPhysics.ConvertUnits.ToSimUnits(start),
+                        FarseerPhysics.ConvertUnits.ToSimUnits(end),
+                        collisionCategory: Physics.CollisionLevel,
+                        allowInsideFixture: true,
+                        //ignore destructible ice chunks, they can be destroyed to make room for the sub (same as in Submarine.FindSpawnPos)
+                        customPredicate: (FarseerPhysics.Dynamics.Fixture f) => f.UserData is not Voronoi2.VoronoiCell { IsDestructible: true }) != null;
                 }
             }
 #endif
@@ -3687,7 +3743,7 @@ namespace Barotrauma
                     var submarine = Hull.FindHull(spawnPos.Value)?.Submarine;
                     if (Entity.Spawner == null || Entity.Spawner.Removed)
                     {
-                        var spawnedItem = new Item(itemPrefab, spawnPos.Value, submarine: submarine);
+                        var spawnedItem = Item.Create(itemPrefab, spawnPos.Value, submarine: submarine);
                     }
                     else
                     {
@@ -3705,7 +3761,7 @@ namespace Barotrauma
                 {
                     if (Entity.Spawner == null)
                     {
-                        var spawnedItem = new Item(itemPrefab, Vector2.Zero, null);
+                        var spawnedItem = Item.Create(itemPrefab, Vector2.Zero, null);
                         spawnInventory.TryPutItem(spawnedItem, null, spawnedItem.AllowedSlots);
                         onItemSpawnedInInventory(spawnedItem);
                     }

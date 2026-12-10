@@ -50,7 +50,12 @@ namespace Barotrauma.Plugins
         /// <summary>
         /// Plugin threw an exception during initialization.
         /// </summary>
-        PluginThrewException
+        PluginThrewException,
+
+        /// <summary>
+        /// One of the plugin's assemblies is not a .dll file, or is outside the plugin's content package folder.
+        /// </summary>
+        DisallowedAssemblyPath
     }
 
     public enum AssemblyVerificationResult
@@ -133,7 +138,7 @@ namespace Barotrauma.Plugins
 
         internal static IEnumerable<UnloadedPlugin> UnloadedPlugins => unloadedPlugins;
         private static readonly List<UnloadedPlugin> unloadedPlugins = [];
-
+        
         private static readonly Dictionary<LoadedPlugin, List<ITransientService>> TransientServices = [];
 
         /// <summary>
@@ -309,7 +314,12 @@ namespace Barotrauma.Plugins
         }
 
         private static void ReconstructPluginDataList()
-            => PluginData.LoadedPluginData = [.. loadedPlugins.Select(static lp => lp.Data)];
+        {
+            PluginData.LoadedPluginData = [.. loadedPlugins.Select(static lp => lp.Data)];
+#if CLIENT
+            ItemPrefab.InvalidateComponentRoutes();
+#endif
+        }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static PluginLoadResult TryLoadPlugin(PluginInfoFile pluginInfoFile)
@@ -317,6 +327,12 @@ namespace Barotrauma.Plugins
             if (pluginInfoFile.VerificationResult is AssemblyVerificationResult.InvalidSignature)
             {
                 return PluginLoadResult.InvalidSignature;
+            }
+
+            if (!IsAllowedAssemblyPath(pluginInfoFile, pluginInfoFile.MainPluginInfo.AssemblyPath.FullPath) ||
+                pluginInfoFile.ExtraAssemblyInfos.Any(p => p.ShoudLoad() && !IsAllowedAssemblyPath(pluginInfoFile, p.AssemblyPath.FullPath)))
+            {
+                return PluginLoadResult.DisallowedAssemblyPath;
             }
 
             PluginLoadContext pluginLoadContext = new(pluginInfoFile, pluginInfoFile.ContentPackage.Name, isCollectible: true);
@@ -459,9 +475,63 @@ namespace Barotrauma.Plugins
         }
 
         private static readonly string PublicKeyFile = Path.Combine("Data", "PublicKey.dat");
+        private static readonly string[] SignedFileExtensions = { ".dll", ".exe", ".so", ".dylib" };
 
-        public static AssemblyVerificationResult CheckAssembliesSignature(string directoryPath)
+        private static bool IsSignedFileType(string path) => SignedFileExtensions.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase));
+
+        internal static bool IsAllowedAssemblyPath(PluginInfoFile pluginInfoFile, string assemblyPath)
         {
+            if (!assemblyPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            {
+                DebugConsole.ThrowError($"Refused to load the plugin assembly \"{assemblyPath}\": plugin assemblies must be .dll files.", contentPackage: pluginInfoFile.ContentPackage);
+                return false;
+            }
+
+            if (!pluginInfoFile.ContentPackage.IsInsideDir(assemblyPath))
+            {
+                DebugConsole.ThrowError($"Refused to load the plugin assembly \"{assemblyPath}\": plugin assemblies must be inside the plugin's content package folder.", contentPackage: pluginInfoFile.ContentPackage);
+                return false;
+            }
+
+            if (!IsCoveredBySignature(pluginInfoFile, assemblyPath))
+            {
+                DebugConsole.ThrowError($"Refused to load the plugin assembly \"{assemblyPath}\": the assemblies of a signed plugin must be covered by the signature.", contentPackage: pluginInfoFile.ContentPackage);
+                return false;
+            }
+
+            return true;
+        }
+
+        internal static bool IsAllowedNativeLibraryPath(PluginInfoFile pluginInfoFile, string libraryPath)
+        {
+            if (!pluginInfoFile.ContentPackage.IsInsideDir(libraryPath))
+            {
+                DebugConsole.ThrowError($"Refused to load the native library \"{libraryPath}\": native libraries must be inside the plugin's content package folder.", contentPackage: pluginInfoFile.ContentPackage);
+                return false;
+            }
+
+            if (!IsCoveredBySignature(pluginInfoFile, libraryPath))
+            {
+                DebugConsole.ThrowError($"Refused to load the native library \"{libraryPath}\": the native libraries of a signed plugin must be covered by the signature.", contentPackage: pluginInfoFile.ContentPackage);
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool IsCoveredBySignature(PluginInfoFile pluginInfoFile, string path)
+        {
+            if (pluginInfoFile.VerificationResult is not AssemblyVerificationResult.Success) 
+            { 
+                return true; 
+            }
+
+            return pluginInfoFile.SignedFiles.Contains(Path.GetFullPath(path));
+        }
+
+        public static AssemblyVerificationResult CheckAssembliesSignature(string directoryPath, out IReadOnlySet<string> signedFiles)
+        {
+            signedFiles = new HashSet<string>();
             string signaturePath = Path.Combine(directoryPath, "assemblies.sig");
 
             if (!File.Exists(signaturePath))
@@ -471,8 +541,7 @@ namespace Barotrauma.Plugins
 
             var files = Directory
                 .EnumerateFiles(directoryPath, "*.*", SearchOption.AllDirectories)
-                .Where(f => f.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ||
-                            f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                .Where(IsSignedFileType)
                 .OrderBy(f => f, StringComparer.Ordinal) // Keep order deterministic
                 .ToList();
 
@@ -507,6 +576,7 @@ namespace Barotrauma.Plugins
 
             if (rsa.VerifyHash(combinedHash, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))
             {
+                signedFiles = files.Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 return AssemblyVerificationResult.Success;
             }
 

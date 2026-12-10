@@ -52,7 +52,7 @@ namespace Barotrauma.Items.Components
             get;
             private set;
         }
-
+        
         [Serialize(false, IsPropertySaveable.No)]
         public bool ShowPlantInfo
         {
@@ -422,7 +422,9 @@ namespace Barotrauma.Items.Components
         {
             base.AddToGUIUpdateList(order);
 
-            if (currentPlanterInfoPanel != null && Character.Controlled?.SelectedItem == null)
+            // Hidden while some other item's UI is open, but stays open while interacting with a planter
+            Item selectedItem = Character.Controlled?.SelectedItem;
+            if (currentPlanterInfoPanel != null && (selectedItem == null || selectedItem.GetComponent<Planter>() != null))
             {
                 currentPlanterInfoPanel.AddToGUIUpdateList();
 
@@ -448,7 +450,7 @@ namespace Barotrauma.Items.Components
         private void CreatePlanterInfo(Planter planter)
         {
             int currentPlantCount = planter.GrowableSeeds.Count(s => s != null);
-
+            
             if (currentPlanterInfoPanel == null || // no panel yet
                 currentPlanterInfoPanel?.UserData != planter || // panel isn't for this planter
                 currentPlantCount != lastPlantCount) // planter's contents have changed
@@ -456,21 +458,10 @@ namespace Barotrauma.Items.Components
                 currentPlanterInfoPanel = CreatePlanterInfoPanel(planter);
                 lastPlantCount = currentPlantCount;
             }
-            else
-            {
-                Vector2 screenPos = Screen.Selected.Cam.WorldToScreen(planter.Item.DrawPosition);
-                if (screenPos.X < GameMain.GraphicsWidth / 2)
-                {
-                    screenPos = new Vector2(GameMain.GraphicsWidth * 0.05f, GameMain.GraphicsHeight * 0.5f);
-                    currentPlanterInfoPanel.RectTransform.Pivot = Pivot.CenterLeft;
-                }
-                else
-                {
-                    screenPos = new Vector2(GameMain.GraphicsWidth * 0.95f, GameMain.GraphicsHeight * 0.5f);
-                    currentPlanterInfoPanel.RectTransform.Pivot = Pivot.CenterRight;
-                }
-                currentPlanterInfoPanel.RectTransform.AbsoluteOffset = screenPos.ToPoint();
-            }
+
+            // Always on the right side of the screen, regardless of where the planter is
+            currentPlanterInfoPanel.RectTransform.Pivot = Pivot.CenterRight;
+            currentPlanterInfoPanel.RectTransform.AbsoluteOffset = new Point((int)(GameMain.GraphicsWidth * 0.95f), (int)(GameMain.GraphicsHeight * 0.5f));
         }
 
         private GUIComponent CreatePlanterInfoPanel(Planter planter)
@@ -554,8 +545,8 @@ namespace Barotrauma.Items.Components
 
                 CreateLabeledValue("planter.info.status",
                     () => TextManager.Get(growable.Decayed ? "planter.info.status.decayed" :
-                            !growable.HasOptimalConditions(planter) ? "planter.info.status.notgrowing" :
-                                 growable.FullyGrown ? "planter.info.status.fullygrown" : "planter.info.status.growing"),
+                            growable.FullyGrown ? "planter.info.status.fullygrown" :
+                                !growable.HasOptimalConditions(planter) ? "planter.info.status.notgrowing" : "planter.info.status.growing"),
                     elementHeight, leftColumn);
 
                 CreateLabel(growable.GrownPlantName ?? "Unknown",
@@ -566,18 +557,18 @@ namespace Barotrauma.Items.Components
                 float salinityEffect = planter.Salinity > 0 ? MathF.Round(growable.CurrentSalinityEffect(planter), 2) : 0;
                 if (!MathUtils.NearlyEqual(salinityEffect, 0.0f))
                 {
-                    effectRows.Add(("planter.info.salinitybonus", salinityEffect, isPositive: true, () => salinityEffect > 0));
+                    effectRows.Add(("planter.info.salinitybonus", salinityEffect, isPositive: true, () => salinityEffect > 0));                 
                     effectRows.Add(("planter.info.salinitydamage", salinityEffect, isPositive: false, () => salinityEffect < 0));
                 }
-                effectRows.Add(($"planter.info.underfertilized", -growable.UnderfertilizedDamage, isPositive: false,
+                effectRows.Add(($"planter.info.underfertilized", -growable.UnderfertilizedDamage, isPositive: false, 
                     () => planter.NormalizedFertilizerLevel < growable.UnderfertilizedThreshold && !MathUtils.NearlyEqual(growable.UnderfertilizedDamage, 0.0f)));
 
                 effectRows.Add(($"planter.info.overfertilized", -growable.OverfertilizedDamage, isPositive: false,
                     () => planter.NormalizedFertilizerLevel > growable.OverfertilizedThreshold && !MathUtils.NearlyEqual(growable.OverfertilizedDamage, 0.0f)));
-
+                
                 effectRows.Add(("planter.info.toodry", -growable.DrynessDamage, isPositive: false,
                     () => planter.NormalizedWaterLevel < growable.TooDryThreshold && !MathUtils.NearlyEqual(growable.DrynessDamage, 0.0f)));
-
+          
                 effectRows.Add(($"planter.info.overwatered", -growable.OverwaterDamage, isPositive: false,
                     () => planter.NormalizedWaterLevel > growable.OverwaterThreshold && !MathUtils.NearlyEqual(growable.OverwaterDamage, 0.0f)));
 
@@ -586,7 +577,7 @@ namespace Barotrauma.Items.Components
 
                 effectRows.Add(($"planter.info.toomuchlight", -growable.TooMuchLightDamage, isPositive: false,
                     () => planter.PlantLightAmount > growable.TooMuchLightThreshold && !MathUtils.NearlyEqual(growable.TooMuchLightDamage, 0.0f)));
-
+             
                 effectRows.Add(($"planter.info.optimal", growable.OptimalHealthRecovery, isPositive: true,
                     () => Growable.HasOptimalConditions(growable, planter)));
 
@@ -594,13 +585,13 @@ namespace Barotrauma.Items.Components
                     () => TextManager.GetWithVariable("planter.info.healthchange", "[amount]", Math.Round(effectRows.Where(e => e.shouldBeActive()).Sum(e => e.value), 2).ToString()),
                     elementHeight,
                     rightColumn,
-                    labelGetter: () =>
+                    labelGetter: () => 
                     {
                         float currentTotal = effectRows.Where(e => e.shouldBeActive()).Sum(e => e.value);
                         return TextManager.Get(currentTotal >= 0 ? "planter.info.gaininghealth" : "planter.info.losinghealth");
                     },
                     textColor: GUIStyle.TextColorBright);
-
+                
                 // Update background color dynamically, in case thresholds are crossed while the panel is open
                 var backgroundFrame = new GUIFrame(new RectTransform(new Vector2(1.05f, 1.55f), totalHealthDisplay.RectTransform, Anchor.Center), style: null)
                 {
@@ -611,7 +602,7 @@ namespace Barotrauma.Items.Components
                         component.Color = (currentTotal >= 0 ? GUIStyle.Green : GUIStyle.Red) * 0.7f;
                     }
                 };
-
+                           
                 foreach ((LocalizedString text, float value, bool isPositive, Func<bool> shouldBeActive) in effectRows)
                 {
                     var element = CreateLabeledValue("   - " + TextManager.Get(text.Value).Fallback(text),
@@ -647,10 +638,10 @@ namespace Barotrauma.Items.Components
                 }
 
                 CreateLabeledValue("planter.info.productionrate",
-                    () =>
+                    () => 
                     TextManager.GetWithVariable(
-                        "planter.info.productionrate.value",
-                        "[amount]",
+                        "planter.info.productionrate.value", 
+                        "[amount]", 
                         growable.ProducedItems.Any() ?
                             //convert product spawn chance per product interval (in seconds) to products per hour
                             $"{Math.Round(growable.ProductSpawnChance * growable.GetProductSpawnChanceMultiplier() / growable.ProductIntervalModified * 60 * 60, 2)}" :
@@ -800,7 +791,7 @@ namespace Barotrauma.Items.Components
                 };
             }
 
-            var labelTextBlock = new GUITextBlock(new RectTransform(new Vector2(0.5f, 1.0f), container.RectTransform), label, textAlignment: Alignment.CenterLeft,
+            var labelTextBlock = new GUITextBlock(new RectTransform(new Vector2(0.5f, 1.0f), container.RectTransform), label, textAlignment: Alignment.CenterLeft, 
                 textColor: textColor ?? GUIStyle.TextColorBright, font: GUIStyle.SmallFont)
             {
                 Padding = Vector4.Zero

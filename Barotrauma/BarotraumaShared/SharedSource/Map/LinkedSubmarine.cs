@@ -303,7 +303,7 @@ namespace Barotrauma
 
             DockingPort linkedPort = null;
             DockingPort myPort = null;
-
+            
             MapEntity linkedDockingPortItem = linkedTo.FirstOrDefault(lt => (lt as Item)?.GetComponent<DockingPort>() != null);
             if (linkedDockingPortItem == null)
             {
@@ -483,7 +483,7 @@ namespace Barotrauma
                 List<MapEntity> linkedEntities = new List<MapEntity>();
                 foreach (ushort linkedId in linkedToID)
                 {
-                    MapEntity linkedEntity = FindEntityByID(linkedToID.First()) as MapEntity;
+                    MapEntity linkedEntity = FindEntityByID(linkedId) as MapEntity;
                     if (linkedEntity != null)
                     {
                         linkedEntities.Add(linkedEntity);

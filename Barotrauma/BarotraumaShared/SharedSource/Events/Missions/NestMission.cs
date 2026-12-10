@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
 using System;
@@ -208,7 +208,7 @@ namespace Barotrauma
                         }
                     }
 
-                    var item = new Item(itemPrefab, spawnPos, null);
+                    var item = Item.Create(itemPrefab, spawnPos, null);
                     item.body.BodyType = BodyType.Kinematic;
                     item.body.SetTransformIgnoreContacts(item.body.SimPosition, rotation);
                     item.FindHull();
