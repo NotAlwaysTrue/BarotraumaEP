@@ -790,6 +790,20 @@ namespace Barotrauma.Items.Components
                 return false;
             }
 
+            if (fabricableItem.RequiredItems.IsEmpty) { return true; }
+            if (availableIngredients.Count == 0) { return false; }
+            // Most recipes specify at least one exact ingredient. Reject shortages before
+            // ordering alternatives or allocating the sets used for overlapping requirements.
+            foreach (var requirement in fabricableItem.RequiredItems)
+            {
+                // Derived requirements can override ItemPrefabs with additional alternatives.
+                if (requirement.GetType() != typeof(FabricationRecipe.RequiredItemByIdentifier)) { continue; }
+                var exact = (FabricationRecipe.RequiredItemByIdentifier)requirement;
+                if (exact.ItemPrefab is not { } prefab ||
+                    !availableIngredients.TryGetValue(prefab.Identifier, out var items) ||
+                    items.Count < requirement.Amount) { return false; }
+            }
+
             //maintain a list of used ingredients so we don't end up considering the same item a suitable for multiple required ingredients
             var usedIngredients = displayLimits == null ? this.usedIngredients : new HashSet<Item>();
             var ingredientFlexibilityCache = displayLimits == null ? this.ingredientFlexibilityCache : new Dictionary<ItemPrefab, int>();

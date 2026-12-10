@@ -19,7 +19,8 @@ namespace Barotrauma.Items.Components
             Price
         }
 
-        private GUIListBox itemList;
+        private RecipeListBox itemList;
+        private SortBy? lastSort;
 
         private GUIFrame selectedItemFrame;
         private GUIFrame selectedItemReqsFrame;
@@ -130,9 +131,7 @@ namespace Barotrauma.Items.Components
                 CanBeFocused = true
             };
 
-            List<MapEntityCategory> itemCategories = Enum.GetValues<MapEntityCategory>().ToList();
-            itemCategories.Remove(MapEntityCategory.None);
-            itemCategories.RemoveAll(c => fabricationRecipes.None(f => f.Value?.TargetItem is ItemPrefab ti && ti.Category.HasFlag(c)));
+            var itemCategories = GetRecipeCategories();
             itemCategoryButtons.Clear();
 
             //only create category buttons if there's more than one category in addition to "All"
@@ -244,8 +243,8 @@ namespace Barotrauma.Items.Components
                             sortByDropdown.Select(index: 0);
                             sortByDropdown.AfterSelected += (GUIComponent selected, object userdata) =>
                             {
-                                FilterEntities(selectedItemCategory, itemFilterBox.Text);
                                 SortItems(character: Character.Controlled);
+                                FilterEntities(selectedItemCategory, itemFilterBox.Text);
                                 return true;
                             };
                             sortByArea.RectTransform.MinSize = new Point(0, sortByDropdown.Rect.Height);
@@ -277,7 +276,7 @@ namespace Barotrauma.Items.Components
                             availableOnlyTickBoxArea.RectTransform.MinSize = new Point(0, availableOnlyTickBox.Rect.Height);
                             availableOnlyTickBoxArea.RectTransform.MaxSize = new Point(int.MaxValue, availableOnlyTickBox.Rect.Height);
 
-                        itemList = new GUIListBox(new RectTransform(new Vector2(1f, 0.8f), paddedItemFrame.RectTransform), style: null)
+                        itemList = new RecipeListBox(new RectTransform(new Vector2(1f, 0.8f), paddedItemFrame.RectTransform))
                         {
                             PlaySoundOnSelect = true,
                             OnSelected = (component, userdata) =>
@@ -398,7 +397,50 @@ namespace Barotrauma.Items.Components
                 Visible = false,
                 CanBeFocused = false
             };
-            CreateRecipes();
+            CreateRecipeList(itemCategories);
+        }
+
+        private List<MapEntityCategory> GetRecipeCategories()
+        {
+            MapEntityCategory categories = MapEntityCategory.None;
+            foreach (var recipe in fabricationRecipes.Values)
+            {
+                categories |= recipe.TargetItem.Category;
+            }
+            return EnumExtensions.GetIndividualFlags(categories).ToList();
+        }
+
+        private void RefreshActivateButtonText()
+        {
+            if (amountInput == null)
+            {
+                activateButton.Text = TextManager.Get(IsActive ? "FabricatorCancel" : CreateButtonText);
+            }
+            else
+            {
+                activateButton.Text =
+                    IsActive ?
+                    $"{TextManager.Get("FabricatorCancel")} ({amountRemaining})" :
+                    $"{TextManager.Get(CreateButtonText)} ({AmountToFabricate})";
+            }
+        }
+
+        partial void CreateRecipes()
+        {
+            CreateRecipeList(GetRecipeCategories());
+            FilterEntities(selectedItemCategory, itemFilterBox?.Text ?? string.Empty);
+        }
+
+        private void CreateRecipeList(List<MapEntityCategory> itemCategories)
+        {
+            lastSort = null;
+            itemList.RowsInView.Clear();
+            itemList.Content.ClearChildren();
+            var size = new Point(itemList.Content.Rect.Width, (int)(40 * GUI.yScale));
+            foreach (FabricationRecipe recipe in fabricationRecipes.Values)
+            {
+                new RecipeRow(new RectTransform(size, itemList.Content.RectTransform), recipe, this);
+            }
 
             foreach (MapEntityCategory category in itemCategories)
             {
@@ -425,80 +467,105 @@ namespace Barotrauma.Items.Components
                 Visible = false
             };
 
-            SortItems(character: Character.Controlled);
+            SortItems(Character.Controlled);
+            HideEmptyItemListCategories();
         }
 
-        private void RefreshActivateButtonText()
+        private sealed class RecipeListBox : GUIListBox
         {
-            if (amountInput == null)
+            internal readonly List<RecipeRow> RowsInView = new();
+
+            internal RecipeListBox(RectTransform rect) : base(rect, style: null) { }
+
+            public override void AddToGUIUpdateList(bool ignoreChildren = false, int order = 0)
             {
-                activateButton.Text = TextManager.Get(IsActive ? "FabricatorCancel" : CreateButtonText);
-            }
-            else
-            {
-                activateButton.Text =
-                    IsActive ?
-                    $"{TextManager.Get("FabricatorCancel")} ({amountRemaining})" :
-                    $"{TextManager.Get(CreateButtonText)} ({AmountToFabricate})";
+                RowsInView.Clear();
+                base.AddToGUIUpdateList(ignoreChildren, order);
             }
         }
 
-        partial void CreateRecipes()
+        private sealed class RecipeRow : GUIFrame
         {
-            itemList.Content.RectTransform.ClearChildren();
+            private readonly Fabricator fabricator;
+            internal readonly FabricationRecipe Recipe;
+            internal GUITextBlock NameText, LimitText;
+            internal GUIImage Icon;
+            internal bool MissingRecipe;
+            internal MapEntityCategory Category;
+            internal float SortValue;
+            internal string SortName;
+            private bool? tooltipUnlocked;
 
-            foreach (FabricationRecipe fi in fabricationRecipes.Values)
+            internal RecipeRow(RectTransform rect, FabricationRecipe recipe, Fabricator fabricator) : base(rect, style: null)
             {
-                var frame = new GUIFrame(new RectTransform(new Point(itemList.Content.Rect.Width, (int)(40 * GUI.yScale)), itemList.Content.RectTransform), style: null)
-                {
-                    UserData = fi,
-                    HoverColor = Color.Gold * 0.2f,
-                    SelectedColor = Color.Gold * 0.5f,
-                };
-                SetRecipeTooltip(frame, fi);
-                
-                var container = new GUILayoutGroup(new RectTransform(Vector2.One, frame.RectTransform),
-                    childAnchor: Anchor.CenterLeft, isHorizontal: true) { RelativeSpacing = 0.02f };
+                this.fabricator = fabricator;
+                UserData = Recipe = recipe;
+                HoverColor = Color.Gold * 0.2f;
+                SelectedColor = Color.Gold * 0.5f;
+            }
 
-                var itemIcon = fi.TargetItem.InventoryIcon ?? fi.TargetItem.Sprite;
-                if (itemIcon != null)
+            // The list can measure and sort the frame before its icon and labels are needed.
+            internal void EnsureContents()
+            {
+                if (NameText != null) { return; }
+                var container = new GUILayoutGroup(new RectTransform(Vector2.One, RectTransform),
+                    childAnchor: Anchor.CenterLeft, isHorizontal: true) { RelativeSpacing = 0.02f, ClampMouseRectToParent = true };
+                var target = Recipe.TargetItem;
+                var sprite = target.InventoryIcon ?? target.Sprite;
+                if (sprite != null)
                 {
-                    new GUIImage(new RectTransform(new Point(frame.Rect.Height,frame.Rect.Height), container.RectTransform),
-                        itemIcon, scaleToFit: true)
+                    Icon = new GUIImage(new RectTransform(new Point(Rect.Height), container.RectTransform), sprite, scaleToFit: true)
                     {
-                        Color = itemIcon == fi.TargetItem.Sprite ? fi.TargetItem.SpriteColor : fi.TargetItem.InventoryIconColor,
-                        CanBeFocused = false
+                        Color = sprite == target.Sprite ? target.SpriteColor : target.InventoryIconColor,
+                        CanBeFocused = false,
+                        ClampMouseRectToParent = true
                     };
                 }
-
-                new GUITextBlock(new RectTransform(new Vector2(0.85f, 1f), container.RectTransform),
-                    RichString.Rich(GetRecipeNameAndAmount(fi)), font: GUIStyle.SmallFont)
+                NameText = new GUITextBlock(new RectTransform(new Vector2(0.85f, 1f), container.RectTransform),
+                    RichString.Rich(GetRecipeNameAndAmount(Recipe)), font: GUIStyle.SmallFont)
                 {
                     Padding = Vector4.Zero,
                     AutoScaleVertical = true,
-                    CanBeFocused = false
+                    CanBeFocused = false,
+                    ClampMouseRectToParent = true
                 };
-
-                new GUITextBlock(new RectTransform(new Vector2(0.85f, 1f), frame.RectTransform, Anchor.BottomRight), 
-                    TextManager.Get(FabricationLimitReachedText), font: GUIStyle.SmallFont, textAlignment: Alignment.BottomRight)
+                LimitText = new GUITextBlock(new RectTransform(new Vector2(0.85f, 1f), RectTransform, Anchor.BottomRight),
+                    TextManager.Get(fabricator.FabricationLimitReachedText), font: GUIStyle.SmallFont, textAlignment: Alignment.BottomRight)
                 {
                     UserData = nameof(FabricationLimitReachedText),
-                    Visible = false
+                    Visible = false,
+                    ClampMouseRectToParent = true
                 };
+                UpdateTooltip(!Recipe.RequiresRecipe || AnyOneHasRecipeForItem(Character.Controlled, target));
             }
-        }
 
-        private void SetRecipeTooltip(GUIComponent component, FabricationRecipe recipe)
-        {
-            if (!recipe.RequiresRecipe)
+            internal void UpdateTooltip(bool unlocked)
             {
-                component.ToolTip = RichString.Rich(recipe.TargetItem.Description);
+                if (tooltipUnlocked == unlocked) { return; }
+                tooltipUnlocked = unlocked;
+                var description = Recipe.TargetItem.Description;
+                if (!Recipe.RequiresRecipe)
+                {
+                    ToolTip = RichString.Rich(description);
+                    return;
+                }
+                var color = unlocked ? GUIStyle.Green : GUIStyle.Red;
+                var message = TextManager.Get(unlocked ? "unlockedrecipe.true" : "fabricatorrequiresrecipe");
+                ToolTip = RichString.Rich(description + "\n\n" + $"‖color:{XMLExtensions.ToStringHex(color)}‖{message}‖color:end‖");
             }
-            else
+
+            public override void AddToGUIUpdateList(bool ignoreChildren = false, int order = 0)
             {
-                component.ToolTip = AnyOneHasRecipeForItem(Character.Controlled, recipe.TargetItem) ?
-                    RichString.Rich(recipe.TargetItem.Description + "\n\n" + $"‖color:{XMLExtensions.ToStringHex(GUIStyle.Green)}‖{TextManager.Get("unlockedrecipe.true")}‖color:end‖") :
-                    RichString.Rich(recipe.TargetItem.Description + "\n\n" + $"‖color:{XMLExtensions.ToStringHex(GUIStyle.Red)}‖{TextManager.Get("fabricatorrequiresrecipe")}‖color:end‖");
+                if (!Visible) { return; }
+                EnsureContents();
+                fabricator.itemList.RowsInView.Add(this);
+                base.AddToGUIUpdateList(ignoreChildren, order);
+            }
+
+            protected override void Draw(SpriteBatch spriteBatch)
+            {
+                EnsureContents();
+                base.Draw(spriteBatch);
             }
         }
 
@@ -546,75 +613,48 @@ namespace Barotrauma.Items.Components
             void UpdateRecipeList()
             {
                 if (itemList == null || Character.Controlled != character) { return; }
-                var nonItems = itemList.Content.Children.Where(c => c.UserData is not FabricationRecipe).ToList();
-                nonItems.ForEach(i => i.Visible = false);
-
                 SortItems(character);
                 FilterEntities(selectedItemCategory, itemFilterBox?.Text ?? string.Empty);
-                HideEmptyItemListCategories();
             }
         }
 
         private void SortItems(Character character)
         {
             SortBy sortBy = (SortBy)sortByDropdown.SelectedData;
-
-            itemList.Content.RectTransform.SortChildren((c1, c2) =>
+            bool changed = sortBy != lastSort;
+            foreach (var child in itemList.Content.Children)
             {
-                var item1 = c1.GUIComponent.UserData as FabricationRecipe;
-                var item2 = c2.GUIComponent.UserData as FabricationRecipe;
+                if (child is not RecipeRow row) { continue; }
+                var recipe = row.Recipe;
+                bool missing = MissingRequiredRecipe(recipe, character);
+                string name = recipe.DisplayName.Value;
+                int flags = (int)recipe.TargetItem.Category;
+                // Categories are ordered single-bit flags. The lowest flag owns the heading.
+                var category = (MapEntityCategory)(flags & -flags);
+                float value = sortBy switch
+                {
+                    SortBy.Category => (int)category,
+                    SortBy.SkillRequirement => recipe.RequiredSkills.Sum(skill => skill.Level),
+                    SortBy.Price => -(recipe.TargetItem.DefaultPrice?.Price ?? 0),
+                    _ => 0
+                };
+                changed |= row.MissingRecipe != missing || row.SortName != name || row.SortValue != value;
+                row.MissingRecipe = missing;
+                row.SortName = name;
+                row.SortValue = value;
+                row.Category = category;
+            }
+            if (!changed) { return; }
 
-                if (item1 == null && item2 == null)
-                {
-                    return 0;
-                }
-                else if (item1 == null)
-                {
-                    return -1;
-                }
-                else if (item2 == null)
-                {
-                    return 1;
-                }
-
-                bool missingRecipe1 = MissingRequiredRecipe(item1, character);
-                bool missingRecipe2 = MissingRequiredRecipe(item2, character);
-                if (missingRecipe1 != missingRecipe2)
-                {
-                    return missingRecipe1.CompareTo(missingRecipe2);
-                }
-
-                switch (sortBy)
-                {
-                    case SortBy.Alphabetical:
-                        return string.Compare(item1.DisplayName.Value, item2.DisplayName.Value);
-                    case SortBy.Category:
-                        var category1 = EnumExtensions.GetIndividualFlags(item1.TargetItem.Category).FirstOrDefault();
-                        var category2 = EnumExtensions.GetIndividualFlags(item2.TargetItem.Category).FirstOrDefault();
-                        if (category1 == category2)
-                        {
-                            return string.Compare(item1.DisplayName.Value, item2.DisplayName.Value);
-                        }
-                        return category1.CompareTo(category2);                        
-                    case SortBy.SkillRequirement:
-                        float skillRequirement1 = item1.RequiredSkills.Sum(skill => skill.Level);
-                        float skillRequirement2 = item2.RequiredSkills.Sum(skill => skill.Level);
-                        if (MathUtils.NearlyEqual(skillRequirement1, skillRequirement2))
-                        {
-                            return string.Compare(item1.DisplayName.Value, item2.DisplayName.Value);
-                        }
-                        return skillRequirement1.CompareTo(skillRequirement2);
-                    case SortBy.Price:
-                        float itemValue1 = item1.TargetItem.DefaultPrice?.Price ?? 0;
-                        float itemValue2 = item2.TargetItem.DefaultPrice?.Price ?? 0;
-                        if (MathUtils.NearlyEqual(itemValue1, itemValue2))
-                        {
-                            return string.Compare(item1.DisplayName.Value, item2.DisplayName.Value);
-                        }
-                        return itemValue2.CompareTo(itemValue1);
-                    default:
-                        throw new NotImplementedException($"Sorting by {sortBy} has not been implemented.");
-                }
+            itemList.Content.RectTransform.SortChildren((a, b) =>
+            {
+                var first = a.GUIComponent as RecipeRow;
+                var second = b.GUIComponent as RecipeRow;
+                if (first == null) { return second == null ? 0 : -1; }
+                if (second == null) { return 1; }
+                if (first.MissingRecipe != second.MissingRecipe) { return first.MissingRecipe.CompareTo(second.MissingRecipe); }
+                if (!MathUtils.NearlyEqual(first.SortValue, second.SortValue)) { return first.SortValue.CompareTo(second.SortValue); }
+                return string.Compare(first.SortName, second.SortName);
             });
 
             if (sortBy == SortBy.Category)
@@ -623,7 +663,7 @@ namespace Barotrauma.Items.Components
                 {
                     categoryText.RectTransform.SetAsLastChild();
                     var category = (MapEntityCategory)categoryText.UserData;
-                    var firstChildWithMatchingCategory = itemList.Content.Children.FirstOrDefault(c => c.UserData is FabricationRecipe recipe && EnumExtensions.GetIndividualFlags(recipe.TargetItem.Category).FirstOrDefault() == category);
+                    var firstChildWithMatchingCategory = itemList.Content.Children.FirstOrDefault(c => c is RecipeRow row && row.Category == category);
                     if (firstChildWithMatchingCategory != null)
                     { 
                         categoryText.RectTransform.RepositionChildInHierarchy(itemList.Content.GetChildIndex(firstChildWithMatchingCategory));
@@ -637,7 +677,7 @@ namespace Barotrauma.Items.Components
             }
 
             requiresRecipeText.RectTransform.SetAsLastChild();
-            var firstMissingRecipe = itemList.Content.Children.FirstOrDefault(c => c.UserData is FabricationRecipe recipe && MissingRequiredRecipe(recipe, character));
+            var firstMissingRecipe = itemList.Content.Children.FirstOrDefault(c => c is RecipeRow { MissingRecipe: true });
             if (firstMissingRecipe != null)
             {
                 requiresRecipeText.RectTransform.RepositionChildInHierarchy(itemList.Content.GetChildIndex(firstMissingRecipe));
@@ -648,7 +688,7 @@ namespace Barotrauma.Items.Components
                 requiresRecipeText.Visible = false;
             }
 
-            HideEmptyItemListCategories();
+            lastSort = sortBy;
         }
 
         private readonly Dictionary<FabricationRecipe.RequiredItem, int> missingIngredientCounts = new Dictionary<FabricationRecipe.RequiredItem, int>();
@@ -959,29 +999,10 @@ namespace Barotrauma.Items.Components
                     }
                 }
 
-                if (recipe.RequiresRecipe)
-                {
-                    if (recipe.HideIfNoRecipe)
-                    {
-                        bool anyOneHasRecipe = AnyOneHasRecipeForItem(Character.Controlled, recipe.TargetItem);
-                        if (Character.Controlled != null)
-                        {
-                            if (!anyOneHasRecipe)
-                            {
-                                child.Visible = false;
-                                continue;
-                            }
-                        }
-                    }
-                    else
-                    {
-                        SetRecipeTooltip(child, recipe);
-                    }
-                }
-
                 child.Visible =
                     (string.IsNullOrWhiteSpace(filter) || recipe.DisplayName.Contains(filter, StringComparison.OrdinalIgnoreCase)) &&
                     (!category.HasValue || recipe.TargetItem.Category.HasFlag(category.Value)) &&
+                    (!recipe.HideIfNoRecipe || !MissingRequiredRecipe(recipe, Character.Controlled)) &&
                     (!onlyShowAvailable || CanDisplayFabrication(recipe, Character.Controlled));
                 if (child.Visible)
                 {
@@ -1005,9 +1026,10 @@ namespace Barotrauma.Items.Components
             bool visibleElementsChanged = false;
             //go through the elements backwards, and disable the labels if there's no items below them
             bool recipeVisible = false;
-            foreach (GUIComponent child in itemList.Content.Children.Reverse())
+            for (int i = itemList.Content.CountChildren - 1; i >= 0; i--)
             {
-                if (child.UserData is not FabricationRecipe recipe)
+                var child = itemList.Content.GetChild(i);
+                if (child.UserData is not FabricationRecipe)
                 {
                     if (child.Enabled)
                     {
@@ -1282,6 +1304,7 @@ namespace Barotrauma.Items.Components
                 if (recipe.TargetItem.Identifier == identifier)
                 {
                     if (child.FlashTimer > 0.0f) return;
+                    if (child is RecipeRow row) { row.EnsureContents(); }
                     child.Flash(color, 1.5f, false);
 
                     for (int i = 0; i < child.CountChildren; i++)
@@ -1377,37 +1400,30 @@ namespace Barotrauma.Items.Components
 
             if (character != null)
             {
-                foreach (GUIComponent child in itemList.Content.Children)
+                if (selectedItem != null && fabricationRecipes.ContainsKey(selectedItem.RecipeHash))
                 {
-                    if (child.UserData is not FabricationRecipe recipe) { continue; }
+                    activateButton.Enabled = CanDisplayFabrication(selectedItem, character);
+                }
 
-                    if (recipe != selectedItem &&
-                        (child.Rect.Y > itemList.Rect.Bottom || child.Rect.Bottom < itemList.Rect.Y))
-                    {
-                        continue;
-                    }
+                var viewport = itemList.Rect;
+                foreach (var row in itemList.RowsInView)
+                {
+                    if (!row.Visible || row.Rect.Top > viewport.Bottom || row.Rect.Bottom < viewport.Top) { continue; }
 
-                    bool canBeFabricated = CanDisplayFabrication(recipe, character);
-                    if (recipe == selectedItem)
-                    {
-                        activateButton.Enabled = canBeFabricated;
-                    }
-
+                    var recipe = row.Recipe;
+                    bool canBeFabricated = recipe == selectedItem ? activateButton.Enabled : CanDisplayFabrication(recipe, character);
+                    bool missingRecipe = MissingRequiredRecipe(recipe, character);
                     bool sufficientSkills = FabricationDegreeOfSuccess(character, recipe.RequiredSkills) >= 0.5f;
-
-                    Color baseColor = MissingRequiredRecipe(recipe, character) ? 
-                        GUIStyle.Red :
-                        (sufficientSkills ? GUIStyle.TextColorNormal : GUIStyle.Orange);
-
-                    var childContainer = child.GetChild<GUILayoutGroup>();
-                    childContainer.GetChild<GUITextBlock>().TextColor = baseColor * (canBeFabricated ? 1.0f : 0.5f);
-
-                    GUIImage icon = childContainer.GetChild<GUIImage>();
-                    Color iconColor = icon.Sprite == recipe.TargetItem.Sprite ? recipe.TargetItem.SpriteColor : recipe.TargetItem.InventoryIconColor;
-                    childContainer.GetChild<GUIImage>().Color = iconColor * (canBeFabricated ? 1.0f : 0.5f);
-
-                    var limitReachedText = child.FindChild(nameof(FabricationLimitReachedText));
-                    limitReachedText.Visible = !canBeFabricated && state.Limits.TryGetValue(recipe.RecipeHash, out int amount) && amount <= 0;
+                    row.UpdateTooltip(!missingRecipe);
+                    Color baseColor = missingRecipe ? GUIStyle.Red : (sufficientSkills ? GUIStyle.TextColorNormal : GUIStyle.Orange);
+                    float brightness = canBeFabricated ? 1.0f : 0.5f;
+                    row.NameText.TextColor = baseColor * brightness;
+                    if (row.Icon is { } icon)
+                    {
+                        var target = recipe.TargetItem;
+                        icon.Color = (icon.Sprite == target.Sprite ? target.SpriteColor : target.InventoryIconColor) * brightness;
+                    }
+                    row.LimitText.Visible = !canBeFabricated && state.Limits.TryGetValue(recipe.RecipeHash, out int amount) && amount <= 0;
                 }
             }
         }
