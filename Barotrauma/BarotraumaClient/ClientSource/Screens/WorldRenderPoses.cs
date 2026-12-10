@@ -192,16 +192,19 @@ internal sealed class WorldRenderPoses
     internal static float InterpolationAlpha => currentAlpha;
     internal static IReadOnlyList<BackgroundCreature> BackgroundCreatures => currentFrame?.backgroundCreatures;
 
+    private readonly DeformableSprite.FrameDeformations backgroundDeformations = new();
+
     internal void CaptureBackgroundCreatures(BackgroundCreatureManager manager)
     {
         backgroundCreatures.Clear();
         backgroundCreatureStates.Clear();
+        backgroundDeformations.BeginCapture();
         if (manager == null) { return; }
 
         backgroundCreatures.AddRange(manager.VisibleCreatures);
         foreach (BackgroundCreature creature in backgroundCreatures)
         {
-            backgroundCreatureStates[creature] = creature.CaptureRenderState();
+            backgroundCreatureStates[creature] = creature.CaptureRenderState(backgroundDeformations);
         }
     }
 

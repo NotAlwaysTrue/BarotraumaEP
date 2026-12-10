@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Particles;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -270,9 +270,14 @@ namespace Barotrauma
             BackgroundCreatureManager backgroundCreatureManager = null,
             ParticleManager particleManager = null)
         {
-            spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.NonPremultiplied, SamplerState.LinearWrap);
-            level.GenerationParams.DrawBackgrounds(spriteBatch, cam);
-            spriteBatch.End();
+            var scenery = WorldRenderPoses.Scenery;
+            if (scenery != null) { DrawBackdrop(spriteBatch, cam, scenery.Backdrop); }
+            else
+            {
+                spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.NonPremultiplied, SamplerState.LinearWrap);
+                level.GenerationParams.DrawBackgrounds(spriteBatch, cam);
+                spriteBatch.End();
+            }
 
             spriteBatch.Begin(SpriteSortMode.Deferred,
                 BlendState.NonPremultiplied,
@@ -281,7 +286,8 @@ namespace Barotrauma
 
             backgroundSpriteManager?.DrawObjectsBack(spriteBatch, backgroundCreatureManager, cam);
 
-            level.GenerationParams.DrawWaterParticles(spriteBatch, cam, WorldRenderPoses.Scenery?.WaterOffset ?? waterParticleOffset);
+            if (scenery != null) { LevelGenerationParams.DrawCapturedWaterParticles(spriteBatch, cam, scenery.WaterOffset, scenery.Backdrop); }
+            else { level.GenerationParams.DrawWaterParticles(spriteBatch, cam, waterParticleOffset); }
 
             GameMain.ParticleManager?.Draw(spriteBatch, inWater: true, inSub: false, ParticleBlendState.AlphaBlend, background: true);
 
@@ -294,6 +300,14 @@ namespace Barotrauma
                 SamplerState.LinearClamp, DepthStencilState.DepthRead, null, null,
                 cam.Transform);
             backgroundSpriteManager?.DrawObjectsMid(spriteBatch, backgroundCreatureManager, cam);
+            spriteBatch.End();
+        }
+
+        [SnapshotDraw]
+        internal static void DrawBackdrop(SpriteBatch spriteBatch, Camera cam, LevelGenerationParams.BackdropFrame backdrop)
+        {
+            spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.NonPremultiplied, SamplerState.LinearWrap);
+            LevelGenerationParams.DrawCapturedBackgrounds(spriteBatch, cam, backdrop);
             spriteBatch.End();
         }
 

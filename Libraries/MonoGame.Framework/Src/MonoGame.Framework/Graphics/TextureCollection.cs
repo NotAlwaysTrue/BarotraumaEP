@@ -1,4 +1,4 @@
-﻿// MonoGame - Copyright (C) The MonoGame Team
+// MonoGame - Copyright (C) The MonoGame Team
 // This file is subject to the terms and conditions defined in
 // file 'LICENSE.txt', which is part of this source code package.
 
@@ -31,19 +31,34 @@ namespace Microsoft.Xna.Framework.Graphics
         {
             get
             {
-                return _textures[index];
+                return _graphicsDevice.RecordingFrame is { } recording
+                    ? recording.ReadTexture(this, index, _textures[index]) : _textures[index];
             }
             set
             {
                 if (_applyToVertexStage && !_graphicsDevice.GraphicsCapabilities.SupportsVertexTextures)
                     throw new NotSupportedException("Vertex textures are not supported on this device.");
 
+                if (_graphicsDevice.RecordingFrame is { } recording)
+                {
+                    recording.RecordTexture(this, index, _textures[index], value);
+                    return;
+                }
                 if (_textures[index] == value)
                     return;
 
                 _textures[index] = value;
                 _dirty |= 1 << index;
             }
+        }
+
+        internal void RecordInitialState(GraphicsCommandFrame frame)
+        {
+            var values = (Texture[])_textures.Clone();
+            frame.Record(() =>
+            {
+                for (int i = 0; i < values.Length; i++) { this[i] = values[i]; }
+            });
         }
 
         internal void Clear()

@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -273,15 +273,18 @@ namespace Barotrauma
             internal readonly List<LevelRenderer.WallSample> Walls = new();
             internal Color Flash, BackgroundColor, Ambient;
             internal Vector2 WaterOffset;
+            internal LevelGenerationParams.BackdropFrame Backdrop;
             internal int LevelHeight;
             internal readonly List<ILevelRenderableObject> Back = new(), Mid = new(), Front = new();
             internal readonly Dictionary<LevelObject, Visual> Visuals = new();
+            private readonly DeformableSprite.FrameDeformations deformations = new();
 
             internal void Capture(Level level, Rectangle view, float zoom)
             {
                 LevelRenderer.CaptureVisibleWalls(level, view, Walls);
                 Flash = level?.Renderer?.FlashColor ?? Color.TransparentBlack;
                 WaterOffset = level?.Renderer?.WaterOffset ?? Vector2.Zero;
+                Backdrop = level?.GenerationParams.CaptureBackdrop() ?? default;
                 BackgroundColor = level?.BackgroundColor ?? Color.Black;
                 Ambient = level?.GenerationParams.AmbientLightColor ?? Color.Black;
                 LevelHeight = level?.Size.Y ?? 0;
@@ -289,6 +292,7 @@ namespace Barotrauma
                 Mid.Clear();
                 Front.Clear();
                 Visuals.Clear();
+                deformations.BeginCapture();
                 if (level?.LevelObjectManager is not { } manager || level.BackgroundCreatureManager == null ||
                     !manager.RefreshForView(view, zoom, level.BackgroundCreatureManager)) { return; }
                 CaptureLayer(manager.visibleObjectsBack, Back);
@@ -300,21 +304,24 @@ namespace Barotrauma
                     destination.AddRange(source);
                     foreach (var entry in source)
                     {
-                        if (entry is LevelObject obj) { Visuals[obj] = Visual.Capture(obj, level.BackgroundTextureColor); }
+                        if (entry is LevelObject obj) { Visuals[obj] = Visual.Capture(obj, level.BackgroundTextureColor, deformations); }
                     }
                 }
             }
         }
 
         internal readonly record struct Visual(Vector3 Position, Sprite Sprite, DeformableSprite Deformable,
-            float Rotation, Vector2 Scale, Vector2[,] Deformation, Color Color, Color DeformedColor)
+            float Rotation, Vector2 Scale, Vector2[,] Deformation, DeformableSprite.Deformation CapturedDeformation,
+            Color Color, Color DeformedColor)
         {
-            internal static Visual Capture(LevelObject obj, Color background)
+            internal static Visual Capture(LevelObject obj, Color background, DeformableSprite.FrameDeformations deformations = null)
             {
                 Color color = obj.Prefab.SpriteColor;
                 var faded = color.Multiply(background);
+                var deformation = obj.CurrentSpriteDeformation;
                 return new(obj.Position, obj.Sprite, obj.ActivePrefab.DeformableSprite, obj.CurrentRotation,
-                    obj.CurrentScale, obj.CurrentSpriteDeformation, Color.Lerp(color, faded, obj.Position.Z / obj.Prefab.FadeOutDepth),
+                    obj.CurrentScale, deformations == null ? deformation : null, deformations?.Capture(deformation),
+                    Color.Lerp(color, faded, obj.Position.Z / obj.Prefab.FadeOutDepth),
                     Color.Lerp(color, faded, obj.Position.Z / 5000.0f));
             }
         }
@@ -361,18 +368,19 @@ namespace Barotrauma
 
                     if (deformable != null)
                     {
-                        if (visual.Deformation is { } deformation)
+                        var position = new Vector3(pos - parallax, z * 10.0f);
+                        if (scenery != null)
                         {
-                            deformable.Deform(deformation);
+                            deformable.DrawCaptured(cam, position, deformable.Origin, visual.Rotation,
+                                visual.Scale, visual.DeformedColor, visual.CapturedDeformation);
                         }
                         else
                         {
-                            deformable.Reset();
+                            if (visual.Deformation is { } deformation) { deformable.Deform(deformation); }
+                            else { deformable.Reset(); }
+                            deformable.Draw(cam, position, deformable.Origin, visual.Rotation, visual.Scale,
+                                visual.DeformedColor);
                         }
-                        deformable.Draw(cam,
-                            new Vector3(pos - parallax, z * 10.0f),
-                            deformable.Origin,
-                            visual.Rotation, visual.Scale, visual.DeformedColor);
                     }
                     prevObjectHasDeformableSprite = hasDeformableSprite;
 
