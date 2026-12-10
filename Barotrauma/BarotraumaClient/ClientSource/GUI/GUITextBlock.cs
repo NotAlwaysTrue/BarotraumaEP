@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Threading;
 
 namespace Barotrauma
 {
@@ -48,10 +49,19 @@ namespace Barotrauma
 
         public Vector2 TextOffset { get; set; }
 
-        private Vector4 padding;
+        private GuiPublishedValue<Vector4> publishedPadding = new(Vector4.Zero);
+        private Vector4 padding
+        {
+            get => Volatile.Read(ref publishedPadding).Value;
+            set => Volatile.Write(ref publishedPadding, new(value));
+        }
+
         public Vector4 Padding
         {
-            get { return padding; }
+            [DispatchesPresentationValues]
+            get => GuiThreadOwnership.RequiresReadHandoff(this)
+                ? GuiThreadOwnership.Read(() => padding)
+                : padding;
             set 
             { 
                 padding = value;
@@ -77,6 +87,7 @@ namespace Barotrauma
         public RichString Text
         {
             get { return text; }
+            [GuiReceiverUpdate(nameof(CanLimitTextUpdateToReceiver))]
             set
             {
                 #warning TODO: Remove this eventually. Nobody should want to pass null.
@@ -98,6 +109,14 @@ namespace Barotrauma
                 SetTextPos();
             }
         }
+
+        // The built-in raw-text path only updates this block's text metrics.
+        // Custom string evaluation and derived controls can run arbitrary code.
+        private bool CanLimitTextUpdateToReceiver(RichString value) =>
+            GetType() == typeof(GUITextBlock) &&
+            forceUpperCase != ForceUpperCase.Yes &&
+            (value is null || value.IsPlainRawText) &&
+            (Volatile.Read(ref text) is not { } current || current.IsPlainRawText);
 
         public LocalizedString WrappedText
         {

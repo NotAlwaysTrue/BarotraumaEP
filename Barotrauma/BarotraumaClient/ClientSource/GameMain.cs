@@ -572,17 +572,7 @@ namespace Barotrauma
             return true;
         }
 
-        internal static void RunWorldUI(Action action)
-        {
-            if (ThreadManager.IsClientSimulationThread)
-            {
-                TryPostWorldWork(action, static () => { }, onMainThread: true);
-            }
-            else
-            {
-                action();
-            }
-        }
+        internal static void RunWorldUI(Action action) => GuiThreadOwnership.Post(action);
 
         internal readonly record struct WorldStamp(GameSession Session, int? Round, Level Level, GameClient Client)
         {
@@ -665,6 +655,20 @@ namespace Barotrauma
         private void ProcessMidStepHandoff()
         {
             if (gameplaySimulation is not { NeedsExclusiveAccess: true } simulation) { return; }
+            // A GUI query can immediately lead to another query in the same tick.
+            // Service a short burst without waiting a render frame between them.
+            long deadline = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 500;
+            do
+            {
+                bool guiQuery = simulation.IsGuiQuery;
+                ProcessExclusiveRequest(simulation);
+                if (!guiQuery) { break; }
+            }
+            while (gameplaySimulation == simulation && simulation.HasFollowupRequest(deadline));
+        }
+
+        private void ProcessExclusiveRequest(GameplaySimulation simulation)
+        {
             var session = GameSession;
             var revision = session?.RoundWorldRevision;
             var level = Level.Loaded;
