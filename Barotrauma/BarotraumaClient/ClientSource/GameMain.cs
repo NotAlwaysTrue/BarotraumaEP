@@ -43,7 +43,7 @@ namespace Barotrauma
         private static int updateCount = 0;
         private GameplaySimulation gameplaySimulation;
         private Exception gameplaySimulationFailure;
-        private readonly Queue<(Action Run, Action Discard)> mainThreadWorldHandoffs = new();
+        private readonly Queue<(Action Run, Action Discard, bool RequiresInputBoundary)> mainThreadWorldHandoffs = new();
         internal static bool HasGameplaySimulation => Instance?.gameplaySimulation != null;
         internal static bool CanPrepareWorldImage => Instance?.gameplaySimulation?.BetweenSimulationSteps == true;
         internal static bool IsGameplayStepRunning => Instance?.gameplaySimulation?.IsRunningStep == true;
@@ -574,6 +574,11 @@ namespace Barotrauma
             try
             {
                 process();
+                if (required && Client?.AwaitingWorldOwnership != true)
+                {
+                    // Use the interface's existing lease if frame pacing skipped an idle window.
+                    game.DrainMainThreadWorldHandoffs(betweenStepsOnly: true);
+                }
                 MessageBoxInput.Publish();
                 resume = !game.stopBorrowedWorld && ReferenceEquals(previousSession, GameSession) &&
                     previousRound == GameSession?.RoundWorldRevision &&
@@ -669,7 +674,13 @@ namespace Barotrauma
             }
         }
 
-        internal static bool TryPostWorldWork(Action action, Action discard, bool onMainThread)
+        internal static bool TryPostWorldWork(Action action, Action discard, bool onMainThread) =>
+            EnqueueWorldWork(action, discard, onMainThread, requiresInputBoundary: true);
+
+        internal static bool TryPostGuiWorldWork(Action action, Action discard) =>
+            EnqueueWorldWork(action, discard, onMainThread: true, requiresInputBoundary: false);
+
+        private static bool EnqueueWorldWork(Action action, Action discard, bool onMainThread, bool requiresInputBoundary)
         {
             var world = WorldStamp.Capture();
             return ThreadManager.Current?.TryPostToMainThread(() =>
@@ -684,7 +695,7 @@ namespace Barotrauma
                 }
                 else if (onMainThread)
                 {
-                    game.mainThreadWorldHandoffs.Enqueue((RunInRequestedWorld, discard));
+                    game.mainThreadWorldHandoffs.Enqueue((RunInRequestedWorld, discard, requiresInputBoundary));
                 }
                 else
                 {
@@ -755,11 +766,20 @@ namespace Barotrauma
 
         private void ProcessMainThreadWorldHandoffs()
         {
-            if (mainThreadWorldHandoffs.Count == 0 || Client?.AwaitingWorldOwnership == true) { return; }
-            TryProcessGameplayHandoff(() =>
+            if (!mainThreadWorldHandoffs.TryPeek(out var next) || Client?.AwaitingWorldOwnership == true) { return; }
+
+            // GUI batches can use an idle slot without reserving the next simulation step.
+            bool betweenStepsOnly = !next.RequiresInputBoundary;
+            ProcessHandoff(() => DrainMainThreadWorldHandoffs(betweenStepsOnly), presentation: betweenStepsOnly);
+        }
+
+        private void DrainMainThreadWorldHandoffs(bool betweenStepsOnly)
+        {
+            // Keep FIFO order when GUI work shares the queue with input-ordered world commands.
+            while (mainThreadWorldHandoffs.TryPeek(out var next) && (!betweenStepsOnly || !next.RequiresInputBoundary))
             {
-                while (mainThreadWorldHandoffs.TryDequeue(out var handoff)) { handoff.Run(); }
-            });
+                mainThreadWorldHandoffs.Dequeue().Run();
+            }
         }
 
         private void Load(CancellationToken stopping)
