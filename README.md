@@ -30,13 +30,19 @@ The client and dedicated server accept these launch options independently.
 | Option | Effect |
 | --- | --- |
 | `-corecount 2` | Select the first two available physical cores. |
-| `-forceusecore 0,2,4,6` | Select these four physical cores on Windows or Linux. Takes precedence over `-corecount`. |
+| `-forceusephysiccore 0,2,4,6` | Select physical cores by ID, including their allowed SMT siblings. |
+| `-forceuselogiccore 1,4,5` | Select logical CPUs by ID. On Windows and Linux, EP affinity masks include only the listed CPUs. |
+| `-enablehyperthreading` | On Windows and Linux, use one EP compute worker per allowed logical CPU on each eligible compute core. Applies only with automatic selection or `-forceusephysiccore`. |
 
-Core IDs are zero-based. Windows orders physical cores by processor group and core index. Linux orders online physical cores by their first logical CPU. EP retains the IDs when filtering for process affinity, so a restricted process can have gaps in its available IDs. SMT siblings belong to the same physical core.
+When several core selectors are supplied, only the last occurrence of `-corecount`, `-forceusephysiccore`, or `-forceuselogiccore` takes effect. For example, `-forceusephysiccore 2,3 -forceuselogiccore 1,4` selects logical CPUs 1 and 4. The `-enablehyperthreading` switch works independently of selector order.
 
-In automatic mode on a hybrid CPU, EP assigns compute workers to performance cores and dedicated threads to efficiency cores. On homogeneous CPUs, and whenever either option is supplied, each selected core serves one compute worker or up to two dedicated threads. EP keeps at least one compute worker available and shares cores if dedicated threads exceed capacity. Dedicated threads release their allocation when they exit. The main thread has no reserved core, and ordinary .NET background tasks keep their normal scheduler.
+IDs are zero-based. Windows orders physical cores by processor group and core index; a logical CPU ID is its processor group multiplied by 64 plus its index in that group. Linux orders online physical cores by their first logical CPU and uses the kernel CPU number for logical IDs. Only CPUs available to the process can be selected on these platforms. When a logical list includes siblings, EP groups them by physical core in order of first appearance. The usual client reservations and compute-worker policy apply within that selection.
 
-On macOS, the OS chooses the actual cores. `-corecount` sets the physical-core budget. With `-forceusecore`, EP prints a warning and continues using the number of IDs as its budget, capped at the available physical-core count.
+The client reserves physical cores for simulation and rendering when available. The dedicated server has no such reservation. With automatic core selection on a hybrid CPU, compute workers use the fastest cores and dedicated threads use the remaining performance classes. On homogeneous CPUs or with manual core selection, EP packs dedicated threads in pairs where possible. Dedicated threads release their allocation when they exit. Ordinary .NET background tasks use the runtime scheduler.
+
+By default, EP starts up to one compute worker per eligible physical core. With `-enablehyperthreading`, each worker binds to one logical CPU. Small batches use one worker per physical core before using additional SMT siblings. Client reservations and dedicated-thread allocations still apply to whole physical cores. For example, four eligible compute cores with two allowed logical CPUs each can run up to eight workers. On macOS, EP uses one worker per eligible physical core.
+
+On macOS, the OS chooses the actual CPUs. With either ID list, EP reports the resulting physical-core budget. A physical list contributes one core per ID, capped at the available count. A logical list is converted using the ratio of enabled physical to logical CPUs, rounded up and capped at the available physical count. For example, three logical IDs on a 4-core, 8-thread Mac give a two-core budget; on a Mac with one logical CPU per core they give a three-core budget.
 
 ## Links:
 
