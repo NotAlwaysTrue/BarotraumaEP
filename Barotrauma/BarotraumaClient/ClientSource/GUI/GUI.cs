@@ -50,6 +50,19 @@ namespace Barotrauma
 
     public static class GUI
     {
+        /// <summary>
+        /// Runs a compound UI update on the main thread, in order with other updates
+        /// from the gameplay simulation. Use this when constructing controls or
+        /// editing their exposed collections. Pending work belongs to the current round.
+        /// </summary>
+        [DispatchesPresentationValues]
+        public static void ScheduleUpdate(Action update)
+        {
+            ArgumentNullException.ThrowIfNull(update);
+            if (!ThreadManager.IsClientSimulationThread) { GuiThreadOwnership.Check(); }
+            GuiThreadOwnership.Post(update);
+        }
+
         // Controls where a line is drawn for given coords.
         public enum OutlinePosition
         {

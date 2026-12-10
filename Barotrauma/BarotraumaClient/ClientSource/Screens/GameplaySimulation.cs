@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Threading;
 using Microsoft.Xna.Framework.Input;
 
@@ -38,6 +39,7 @@ internal sealed class GameplaySimulation : IDisposable
     }
 
     private bool isComponentUpdate;
+    internal bool IsGuiQuery { get; private set; }
 
     internal T RunExclusive<T>(Func<T> construct)
     {
@@ -46,11 +48,12 @@ internal sealed class GameplaySimulation : IDisposable
         return result;
     }
 
-    internal void RunExclusive(Action construct, bool componentUpdate = false)
+    internal void RunExclusive(Action construct, bool componentUpdate = false, bool guiQuery = false)
     {
         lock (stepGate)
         {
             isComponentUpdate = componentUpdate;
+            IsGuiQuery = guiQuery;
             pendingExclusive = construct;
             exclusiveRequested = System.Diagnostics.Stopwatch.GetTimestamp();
             Volatile.Write(ref state, AwaitingExclusive);
@@ -66,13 +69,31 @@ internal sealed class GameplaySimulation : IDisposable
     internal bool BetweenSimulationSteps => Volatile.Read(ref state) == BetweenSteps;
     internal bool IsRunningStep => Volatile.Read(ref state) == RunningStep;
 
+    internal bool HasFollowupRequest(long deadline)
+    {
+        // Give the released worker a chance to publish its dependent request.
+        // Never sleep for an OS timer tick on the rendering thread.
+        long idleDeadline = Math.Min(deadline, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 5000);
+        var wait = new SpinWait();
+        while (Stopwatch.GetTimestamp() < idleDeadline)
+        {
+            switch (Volatile.Read(ref state))
+            {
+                case AwaitingExclusive: return true;
+                case RunningStep: wait.SpinOnce(sleep1Threshold: -1); break;
+                default: return false;
+            }
+        }
+        return false;
+    }
+
     internal void ProcessExclusiveWork()
     {
         if (Volatile.Read(ref state) != AwaitingExclusive) { return; }
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        GameMain.PerformanceCounter?.AddElapsedTicks(isComponentUpdate ? "GUI:ItemUpdateWait" : "GUI:SpawnWait", start - exclusiveRequested);
+        GameMain.PerformanceCounter?.AddElapsedTicks(IsGuiQuery ? "GUI:QueryWait" : isComponentUpdate ? "GUI:ItemUpdateWait" : "GUI:SpawnWait", start - exclusiveRequested);
         try { pendingExclusive(); }
-        finally { GameMain.PerformanceCounter?.AddElapsedTicks(isComponentUpdate ? "GUI:ItemUpdateExclusive" : "GUI:SpawnExclusive", System.Diagnostics.Stopwatch.GetTimestamp() - start); }
+        finally { GameMain.PerformanceCounter?.AddElapsedTicks(IsGuiQuery ? "GUI:QueryExclusive" : isComponentUpdate ? "GUI:ItemUpdateExclusive" : "GUI:SpawnExclusive", System.Diagnostics.Stopwatch.GetTimestamp() - start); }
     }
 
     internal void ResumeExclusiveStep(bool abandon = false)
