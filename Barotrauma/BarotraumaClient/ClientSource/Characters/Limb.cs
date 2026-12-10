@@ -111,6 +111,38 @@ namespace Barotrauma
         private float deadTimer;
         private Color? randomColor;
 
+        internal sealed class Appearance
+        {
+            internal readonly List<WearableSprite> Worn = new(), Other = new();
+            internal readonly HashSet<WearableType> HiddenTypes = new();
+            internal Sprite Sprite;
+            internal DeformableSprite Deformed;
+            internal bool Hidden;
+
+            internal void Capture(Limb limb)
+            {
+                Worn.Clear();
+                Other.Clear();
+                HiddenTypes.Clear();
+                Hidden = limb.HideSprite;
+                foreach (var wearable in limb.WearingItems)
+                {
+                    if (!wearable.IsActive) { continue; }
+                    Worn.Add(wearable);
+                    Hidden |= wearable.HideLimb;
+                }
+                Other.AddRange(limb.OtherWearables);
+                foreach (var wearable in Other) { Hidden |= wearable.HideLimb; }
+                HiddenTypes.UnionWith(limb.wearableTypesToHide);
+                Sprite = limb.ActiveSprite;
+                Deformed = limb.DeformSprite;
+            }
+        }
+
+        private IEnumerable<WearableSprite> RenderWorn => (IEnumerable<WearableSprite>)WorldRenderPoses.GetAppearance(this)?.Worn ?? ActiveWearingItems;
+        private IEnumerable<WearableSprite> RenderOther => WorldRenderPoses.GetAppearance(this)?.Other ?? OtherWearables;
+        private HashSet<WearableType> RenderHiddenTypes => WorldRenderPoses.GetAppearance(this)?.HiddenTypes ?? wearableTypesToHide;
+
         /// <summary>
         /// Note that different limbs can share the same deformations.
         /// Use ragdoll.SpriteDeformations for a collection that cannot have duplicates.
@@ -137,6 +169,7 @@ namespace Barotrauma
         {
             get
             {
+                if (WorldRenderPoses.GetAppearance(this) is { } appearance) { return appearance.Deformed; }
                 // Performance-sensitive, hence implemented without Linq.
                 ConditionalSprite conditionalSprite = null;
                 foreach (ConditionalSprite cs in ConditionalSprites)
@@ -164,6 +197,7 @@ namespace Barotrauma
         {
             get
             {
+                if (WorldRenderPoses.GetAppearance(this) is { } appearance) { return appearance.Sprite; }
                 // Performance-sensitive, hence implemented without Linq.
                 ConditionalSprite conditionalSprite = null;
                 foreach (ConditionalSprite cs in ConditionalSprites)
@@ -853,6 +887,7 @@ namespace Barotrauma
 
             static bool ShouldHideLimb(Limb limb)
             {
+                if (WorldRenderPoses.GetAppearance(limb) is { } appearance) { return appearance.Hidden; }
                 //not using Hidden here, because limbs replaced by prostheses are hidden by the prostheses' wearable sprites instead (hidelimb="true")
                 if (limb.HideSprite) { return true; }
                 // Performance-sensitive code -> implemented without Linq
@@ -867,7 +902,7 @@ namespace Barotrauma
                 return false;
             }
 
-            bool drawHuskSprite = HuskSprite != null && !wearableTypesToHide.Contains(WearableType.Husk);
+            bool drawHuskSprite = HuskSprite != null && !RenderHiddenTypes.Contains(WearableType.Husk);
 
             var activeSprite = ActiveSprite;
             if (type == LimbType.Head)
@@ -972,7 +1007,7 @@ namespace Barotrauma
                 limbLight.LightSource.LightSpriteEffect = (dir == Direction.Right) ? SpriteEffects.None : SpriteEffects.FlipVertically;
             }
             float step = depthStep;
-            WearableSprite onlyDrawable = ActiveWearingItems.FirstOrDefault(w => w.HideOtherWearables);
+            WearableSprite onlyDrawable = RenderWorn.FirstOrDefault(w => w.HideOtherWearables);
             if (Params.MirrorHorizontally)
             {
                 spriteEffect = spriteEffect == SpriteEffects.None ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
@@ -983,7 +1018,7 @@ namespace Barotrauma
             }
             if (onlyDrawable == null)
             {
-                if (HerpesSprite is { } herpesSprite && !wearableTypesToHide.Contains(WearableType.Herpes))
+                if (HerpesSprite is { } herpesSprite && !RenderHiddenTypes.Contains(WearableType.Herpes))
                 {
                     float herpesStrength = WorldRenderPoses.GetSpaceHerpesStrength(character);
                     if (herpesStrength > 0.0f)
@@ -1014,10 +1049,10 @@ namespace Barotrauma
                 }
                 if (!hideLimb)
                 {
-                    foreach (WearableSprite wearable in OtherWearables)
+                    foreach (WearableSprite wearable in RenderOther)
                     {
                         if (wearable.Type == WearableType.Husk) { continue; }
-                        if (wearableTypesToHide.Contains(wearable.Type)) 
+                        if (RenderHiddenTypes.Contains(wearable.Type))
                         {
                             // Draws the short hair
                             if (wearable.Type == WearableType.Hair)
@@ -1036,13 +1071,13 @@ namespace Barotrauma
                     }
                 }
             }
-            foreach (WearableSprite wearable in ActiveWearingItems)
+            foreach (WearableSprite wearable in RenderWorn)
             {
                 if (onlyDrawable != null && onlyDrawable != wearable && wearable.CanBeHiddenByOtherWearables) { continue; }
                 if (wearable.CanBeHiddenByItem.Any())
                 {
                     bool hiddenByOtherItem = false;
-                    foreach (var otherWearable in ActiveWearingItems)
+                    foreach (var otherWearable in RenderWorn)
                     {
                         if (otherWearable == wearable) { continue; }
                         if (wearable.CanBeHiddenByItem.Contains(otherWearable.WearableComponent.Item.Prefab.Identifier))
@@ -1093,7 +1128,7 @@ namespace Barotrauma
                         new Vector2(body.DrawPosition.X, -body.DrawPosition.Y),
                         colorWithoutTint * damageOverlayStrength, activeSprite.Origin,
                         -body.DrawRotation,
-                        Scale * TextureScale, spriteEffect, activeSprite.Depth - depthStep * Math.Max(1, ActiveWearingItems.Count() * 2)); // Multiply by 2 to get rid of z-fighting with some clothing combos
+                        Scale * TextureScale, spriteEffect, activeSprite.Depth - depthStep * Math.Max(1, RenderWorn.Count() * 2)); // Multiply by 2 to get rid of z-fighting with some clothing combos
                 }
             }
 
@@ -1308,7 +1343,7 @@ namespace Barotrauma
                     {
                         //if we are inheriting the depth of another limb, and there's some items worn on it,
                         //modify the depth to ensure there's no z-fighting with the items on that limb
-                        depth -= depthStep * depthLimb.ActiveWearingItems.Count();
+                        depth -= depthStep * depthLimb.RenderWorn.Count();
                     }
                 }
             }
@@ -1456,7 +1491,7 @@ namespace Barotrauma
             if (wearable.Sprite?.Texture == null) { return; }
             var (finalColor, origin, rotation, scale, depth) = CalculateDrawParameters(wearable, depthStep, color, alpha);
             var prevEffect = spriteBatch.GetCurrentEffect();
-            var alphaClipper = ActiveWearingItems.FirstOrDefault(w => w.AlphaClipOtherWearables);
+            var alphaClipper = RenderWorn.FirstOrDefault(w => w.AlphaClipOtherWearables);
             bool shouldApplyAlphaClip = alphaClipper?.Sprite?.Texture != null && wearable != alphaClipper;
             if (shouldApplyAlphaClip)
             {

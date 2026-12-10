@@ -710,6 +710,23 @@ namespace Barotrauma
             }
         }
 
+        // The update list can still include world HUD controls from the last
+        // tick. Only draw controls underneath a currently registered message box.
+        internal static void DrawWithoutWorld(SpriteBatch spriteBatch)
+        {
+            var boxes = GUIMessageBox.MessageBoxes;
+            if (boxes.Count == 0) { return; }
+            foreach (var component in updateList)
+            {
+                for (var parent = component; parent != null; parent = parent.Parent)
+                {
+                    if (!boxes.Contains(parent)) { continue; }
+                    component.DrawAuto(spriteBatch);
+                    break;
+                }
+            }
+        }
+
         private static void DrawCursor(SpriteBatch spriteBatch)
         {
             if (GameMain.WindowActive && !HideCursor && MouseCursorSprites.Prefabs.Any())

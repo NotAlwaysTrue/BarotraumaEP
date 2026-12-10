@@ -10,69 +10,46 @@ namespace Barotrauma
         public void Draw(SpriteBatch spriteBatch)
         {
             if (!ShowAITargets) { return; }
-            var pos = new Vector2(WorldPosition.X, -WorldPosition.Y);
-            float thickness = 1 / Screen.Selected.Cam.Zoom;
+            CaptureDebugSample().Draw(spriteBatch, Screen.Selected.Cam.Zoom);
+        }
 
-            float offset = MathUtils.VectorToAngle(new Vector2(sectorDir.X, -sectorDir.Y)) - (sectorRad / 2f);
-            if (soundRange > 0.0f)
+        internal DebugSample CaptureDebugSample()
+        {
+            bool isCharacter = Entity is Character;
+            bool isItem = Entity is Item;
+            float sight = sightRange > 0 && (isCharacter || Entity is Item item && (item.Submarine == null || item.Container == null))
+                ? SightRange : 0;
+            return new(WorldPosition.FlipY(), sectorRad,
+                MathUtils.VectorToAngle(sectorDir.FlipY()) - sectorRad / 2,
+                soundRange > 0 ? SoundRange : 0, sight,
+                isCharacter ? Color.Yellow : isItem ? Color.Orange : Color.OrangeRed,
+                isCharacter ? Color.CornflowerBlue : Color.CadetBlue);
+        }
+
+        internal readonly record struct DebugSample(Vector2 Position, float Sector, float Offset, float Sound, float Sight,
+            Color SoundColor, Color SightColor)
+        {
+            [SnapshotDraw]
+            internal void Draw(SpriteBatch spriteBatch, float zoom)
             {
-                Color color;
-                if (Entity is Character)
-                {
-                    color = Color.Yellow;
-                }
-                else if (Entity is Item)
-                {
-                    color = Color.Orange;
-                }
-                else
-                {
-                    color = Color.OrangeRed;
-                }
-
-                if (sectorRad < MathHelper.TwoPi)
-                {
-                    spriteBatch.DrawSector(pos, SoundRange, sectorRad, 100, color, offset: offset, thickness: thickness);
-                }
-                else
-                {
-                    spriteBatch.DrawCircle(pos, SoundRange, 100, color, thickness: thickness);
-                }
-                spriteBatch.DrawCircle(pos, 3, 8, color, thickness: 2 / Screen.Selected.Cam.Zoom);
-                GUI.DrawLine(spriteBatch, pos, pos + Vector2.UnitY * SoundRange, color, width: (int)(1 / Screen.Selected.Cam.Zoom) + 1);
+                if (Sound > 0) { DrawRange(spriteBatch, Sound, SoundColor, 3, zoom); }
+                if (Sight > 0) { DrawRange(spriteBatch, Sight, SightColor, 6, zoom); }
             }
-            if (sightRange > 0.0f)
+
+            [SnapshotDraw]
+            private void DrawRange(SpriteBatch spriteBatch, float radius, Color color, int centerRadius, float zoom)
             {
-                Color color;
-                if (Entity is Character)
+                float thickness = 1 / zoom;
+                if (Sector < MathHelper.TwoPi)
                 {
-                    color = Color.CornflowerBlue;
-                }
-                else if (Entity is Item i)
-                {
-                    if (i.Submarine != null && i.Container != null)
-                    {
-                        // Don't show contained items that are inside the submarine, because they shouldn't attract monsters.
-                        return;
-                    }
-                    color = Color.CadetBlue;
+                    spriteBatch.DrawSector(Position, radius, Sector, 100, color, offset: Offset, thickness: thickness);
                 }
                 else
                 {
-                    //color = Color.WhiteSmoke;
-                    // disable the indicators for structures and hulls, because they clutter the debug view
-                    return;
+                    spriteBatch.DrawCircle(Position, radius, 100, color, thickness: thickness);
                 }
-                if (sectorRad < MathHelper.TwoPi)
-                {
-                    spriteBatch.DrawSector(pos, SightRange, sectorRad, 100, color, offset: offset, thickness: thickness);
-                }
-                else
-                {
-                    spriteBatch.DrawCircle(pos, SightRange, 100, color, thickness: thickness);
-                }
-                ShapeExtensions.DrawCircle(spriteBatch, pos, 6, 8, color, thickness: 2 / Screen.Selected.Cam.Zoom);
-                GUI.DrawLine(spriteBatch, pos, pos + Vector2.UnitY * SightRange, color, width: (int)(1 / Screen.Selected.Cam.Zoom) + 1);
+                spriteBatch.DrawCircle(Position, centerRadius, 8, color, thickness: 2 * thickness);
+                GUI.DrawLine(spriteBatch, Position, Position + Vector2.UnitY * radius, color, width: (int)thickness + 1);
             }
         }
     }

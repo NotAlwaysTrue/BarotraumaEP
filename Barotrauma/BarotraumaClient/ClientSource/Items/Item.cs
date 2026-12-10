@@ -351,6 +351,48 @@ namespace Barotrauma
             return new Rectangle(min.ToPoint(), max.ToPoint());
         }
 
+        internal readonly record struct DrawState(Sprite Sprite, BrokenItemSprite FadingSprite, float FadeAlpha,
+            Vector2 Offset, Color Color, float Depth, bool Visible, bool Hidden, int ComponentStart, int ComponentCount);
+
+        internal DrawState CaptureDrawState(List<IDrawableComponent> destination)
+        {
+            int start = destination.Count;
+            destination.AddRange(drawableComponents);
+            var visual = ResolveDrawSprite();
+            return new(visual.Sprite, visual.Fading, visual.Alpha, visual.Offset, GetSpriteColor(spriteColor, withHighlight: true),
+                GetDrawDepth(SpriteDepth + DrawDepthOffset, visual.Sprite), Visible, IsHidden, start, destination.Count - start);
+        }
+
+        private (Sprite Sprite, BrokenItemSprite Fading, float Alpha, Vector2 Offset) ResolveDrawSprite()
+        {
+            Sprite sprite = activeSprite;
+            BrokenItemSprite fading = null;
+            float alpha = 0.0f;
+            float condition = FakeBroken ? 0.0f : ConditionPercentageRelativeToDefaultMaxCondition;
+            Vector2 offset = GetCollapseEffectOffset();
+            offset.Y = -offset.Y;
+            if (condition < MaxCondition)
+            {
+                for (int i = 0; i < Prefab.BrokenSprites.Length; i++)
+                {
+                    var broken = Prefab.BrokenSprites[i];
+                    if (broken.FadeIn)
+                    {
+                        float min = i > 0 ? Prefab.BrokenSprites[0].MaxConditionPercentage : 0.0f;
+                        alpha = 1.0f - ((condition - min) / (broken.MaxConditionPercentage - min));
+                        if (alpha > 0.0f && alpha <= 1.0f) { fading = broken; }
+                    }
+                    else if (condition <= broken.MaxConditionPercentage)
+                    {
+                        sprite = broken.Sprite;
+                        offset = broken.Offset.ToVector2() * Scale;
+                        break;
+                    }
+                }
+            }
+            return (sprite, fading, alpha, offset);
+        }
+
         public override void Draw(SpriteBatch spriteBatch, bool editing, bool back = true)
         {
             Draw(spriteBatch, editing, back, overrideColor: null);
@@ -358,7 +400,10 @@ namespace Barotrauma
 
         public void Draw(SpriteBatch spriteBatch, bool editing, bool back = true, Color? overrideColor = null, float? overrideDepth = null, float? highlightBlurDistance = null)
         {
-            if (!Visible || (!editing && IsHidden) || !SubEditorScreen.IsLayerVisible(this)) { return; }
+            var map = editing ? null : WorldRenderPoses.CurrentMap;
+            var captured = map?.GetItem(this);
+            bool hidden = captured?.Hidden ?? IsHidden;
+            if (!(captured?.Visible ?? Visible) || (!editing && hidden) || !SubEditorScreen.IsLayerVisible(this)) { return; }
 
             if (editing)
             {
@@ -369,12 +414,12 @@ namespace Barotrauma
                 else if (!ShowItems) { return; }
             }
 
-            Color color = GetSpriteColor(spriteColor);
+            Color color = overrideColor ?? captured?.Color ?? GetSpriteColor(spriteColor);
 
             bool isWiringMode = editing && SubEditorScreen.TransparentWiringMode && SubEditorScreen.IsWiringMode() && !isWire && parentInventory == null;
             bool renderTransparent = isWiringMode && GetComponent<ConnectionPanel>() == null;
             if (renderTransparent) { color *= 0.15f; }
-            if (IsHidden) { color *= 0.5f; }
+            if (hidden) { color *= 0.5f; }
 
             if (Character.Controlled != null && Character.DebugDrawInteract)
             {
@@ -394,50 +439,26 @@ namespace Barotrauma
                 }
             }
 
-            BrokenItemSprite fadeInBrokenSprite = null;
-            float fadeInBrokenSpriteAlpha = 0.0f;
+            var (activeSprite, fadeInBrokenSprite, fadeInBrokenSpriteAlpha, drawOffset) = captured is { } visual
+                ? (visual.Sprite, visual.FadingSprite, visual.FadeAlpha, visual.Offset) : ResolveDrawSprite();
+            if (!captured.HasValue) { this.activeSprite = activeSprite; }
 
-            float displayCondition = FakeBroken ? 0.0f : ConditionPercentageRelativeToDefaultMaxCondition;
-            Vector2 drawOffset = GetCollapseEffectOffset();
-            drawOffset.Y = -drawOffset.Y;            
-
-            if (displayCondition < MaxCondition)
-            {
-                for (int i = 0; i < Prefab.BrokenSprites.Length; i++)
-                {
-                    if (Prefab.BrokenSprites[i].FadeIn)
-                    {
-                        float min = i > 0 ? Prefab.BrokenSprites[i - i].MaxConditionPercentage : 0.0f;
-                        float max = Prefab.BrokenSprites[i].MaxConditionPercentage;
-                        fadeInBrokenSpriteAlpha = 1.0f - ((displayCondition - min) / (max - min));
-                        if (fadeInBrokenSpriteAlpha > 0.0f && fadeInBrokenSpriteAlpha <= 1.0f)
-                        {
-                            fadeInBrokenSprite = Prefab.BrokenSprites[i];
-                        }
-                        continue;
-                    }
-                    if (displayCondition <= Prefab.BrokenSprites[i].MaxConditionPercentage)
-                    {
-                        activeSprite = Prefab.BrokenSprites[i].Sprite;
-                        drawOffset = Prefab.BrokenSprites[i].Offset.ToVector2() * Scale;
-                        break;
-                    }
-                }
-            }
-
-            float depth = overrideDepth ?? GetDrawDepth();
+            float depth = overrideDepth ?? captured?.Depth ?? GetDrawDepth();
             if (isWiringMode && isLogic && !PlayerInput.IsShiftDown()) { depth = 0.01f; }
             if (activeSprite != null)
             {
-                SpriteEffects oldEffects = activeSprite.effects;
-                activeSprite.effects ^= SpriteEffects;
-                SpriteEffects oldBrokenSpriteEffects = SpriteEffects.None;
-                if (fadeInBrokenSprite != null && fadeInBrokenSprite.Sprite != activeSprite)
+                var originalEffects = activeSprite.effects;
+                var originalFadingEffects = fadeInBrokenSprite?.Sprite.effects ?? SpriteEffects.None;
+                var activeEffects = originalEffects ^ SpriteEffects;
+                var fadingEffects = originalFadingEffects ^ SpriteEffects;
+                if (!captured.HasValue)
                 {
-                    oldBrokenSpriteEffects = fadeInBrokenSprite.Sprite.effects;
-                    fadeInBrokenSprite.Sprite.effects ^= SpriteEffects;
+                    activeSprite.effects = activeEffects;
+                    if (fadeInBrokenSprite != null && fadeInBrokenSprite.Sprite != activeSprite)
+                    {
+                        fadeInBrokenSprite.Sprite.effects = fadingEffects;
+                    }
                 }
-
                 if (body == null || body.BodyType == BodyType.Static)
                 {
                     if (Prefab.ResizeHorizontal || Prefab.ResizeVertical)
@@ -446,14 +467,14 @@ namespace Barotrauma
                         {
                             Vector2 size = new Vector2(rect.Width, rect.Height);
                             activeSprite.DrawTiled(spriteBatch, new Vector2(DrawPosition.X - rect.Width / 2, -(DrawPosition.Y + rect.Height / 2)) + drawOffset,
-                                size, color: color,
+                                size, activeEffects, color: color,
                                 textureScale: Vector2.One * Scale,
                                 depth: depth);
 
                             if (fadeInBrokenSprite != null)
                             {
                                 float d = MathHelper.Clamp(depth + (fadeInBrokenSprite.Sprite.Depth - activeSprite.Depth - 0.000001f), 0.0f, 0.999f);
-                                fadeInBrokenSprite.Sprite.DrawTiled(spriteBatch, new Vector2(DrawPosition.X - rect.Width / 2, -(DrawPosition.Y + rect.Height / 2)) + fadeInBrokenSprite.Offset.ToVector2() * Scale, size, color: color * fadeInBrokenSpriteAlpha,
+                                fadeInBrokenSprite.Sprite.DrawTiled(spriteBatch, new Vector2(DrawPosition.X - rect.Width / 2, -(DrawPosition.Y + rect.Height / 2)) + fadeInBrokenSprite.Offset.ToVector2() * Scale, size, fadingEffects, color: color * fadeInBrokenSpriteAlpha,
                                     textureScale: Vector2.One * Scale,
                                     depth: d);
                             }
@@ -462,20 +483,20 @@ namespace Barotrauma
                     }
                     else
                     {
-                        Vector2 origin = GetSpriteOrigin(activeSprite);
+                        Vector2 origin = GetSpriteOrigin(activeSprite, activeEffects);
                         if (color.A > 0)
                         {
-                            activeSprite.Draw(spriteBatch, new Vector2(DrawPosition.X, -DrawPosition.Y) + drawOffset, color, origin, RotationRad, Scale, activeSprite.effects, depth);
+                            activeSprite.Draw(spriteBatch, new Vector2(DrawPosition.X, -DrawPosition.Y) + drawOffset, color, origin, RotationRad, Scale, activeEffects, depth);
                             if (fadeInBrokenSprite != null)
                             {
                                 float d = MathHelper.Clamp(depth + (fadeInBrokenSprite.Sprite.Depth - activeSprite.Depth - 0.000001f), 0.0f, 0.999f);
-                                fadeInBrokenSprite.Sprite.Draw(spriteBatch, new Vector2(DrawPosition.X, -DrawPosition.Y) + fadeInBrokenSprite.Offset.ToVector2() * Scale, color * fadeInBrokenSpriteAlpha, origin, RotationRad, Scale, activeSprite.effects, d);
+                                fadeInBrokenSprite.Sprite.Draw(spriteBatch, new Vector2(DrawPosition.X, -DrawPosition.Y) + fadeInBrokenSprite.Offset.ToVector2() * Scale, color * fadeInBrokenSpriteAlpha, origin, RotationRad, Scale, activeEffects, d);
                             }
                         }
                         if (Infector != null && (Infector.ParentBallastFlora.HasBrokenThrough || BallastFloraBehavior.AlwaysShowBallastFloraSprite))
                         {
-                            Prefab.InfectedSprite?.Draw(spriteBatch, new Vector2(DrawPosition.X, -DrawPosition.Y) + drawOffset, color, Prefab.InfectedSprite.Origin, RotationRad, Scale, activeSprite.effects, depth - 0.001f);
-                            Prefab.DamagedInfectedSprite?.Draw(spriteBatch, new Vector2(DrawPosition.X, -DrawPosition.Y) + drawOffset, Infector.HealthColor, Prefab.DamagedInfectedSprite.Origin, RotationRad, Scale, activeSprite.effects, depth - 0.002f);
+                            Prefab.InfectedSprite?.Draw(spriteBatch, new Vector2(DrawPosition.X, -DrawPosition.Y) + drawOffset, color, Prefab.InfectedSprite.Origin, RotationRad, Scale, activeEffects, depth - 0.001f);
+                            Prefab.DamagedInfectedSprite?.Draw(spriteBatch, new Vector2(DrawPosition.X, -DrawPosition.Y) + drawOffset, Infector.HealthColor, Prefab.DamagedInfectedSprite.Origin, RotationRad, Scale, activeEffects, depth - 0.002f);
                         }
 
                         DrawDecorativeSprites(spriteBatch, DrawPosition, FlippedX && Prefab.CanSpriteFlipX, FlippedY && Prefab.CanSpriteFlipY, -RotationRad, depth, overrideColor, highlightBlurDistance);
@@ -540,7 +561,7 @@ namespace Barotrauma
                             return depth;
                         }
                     }
-                    Vector2 origin = GetSpriteOrigin(activeSprite);
+                    Vector2 origin = GetSpriteOrigin(activeSprite, activeEffects);
                     body.Draw(spriteBatch, activeSprite, color, depth, Scale, origin: origin);
                     if (fadeInBrokenSprite != null)
                     {
@@ -567,7 +588,7 @@ namespace Barotrauma
                         if (FlippedY && Prefab.CanSpriteFlipY) { offset.Y = -offset.Y; }
                         decorativeSprite.Sprite.Draw(spriteBatch, new Vector2(DrawPosition.X + offset.X, -(DrawPosition.Y + offset.Y)), color, decorativeSprite.Sprite.Origin,
                             rotation, decorativeSprite.GetScale(ref spriteAnimState[decorativeSprite].ScaleState, spriteAnimState[decorativeSprite].RandomScaleFactor) * Scale,
-                            activeSprite.effects ^ decorativeSprite.SpriteEffects,
+                            activeEffects ^ decorativeSprite.SpriteEffects,
                             depth: depth + (decorativeSprite.Sprite.Depth - activeSprite.Depth));
                     }
                 }
@@ -577,18 +598,31 @@ namespace Barotrauma
                     GameMain.LightManager.SolidColorEffect.Parameters["blurDistance"].SetValue(highlightBlurDistance.Value);
                 }
 
-                activeSprite.effects = oldEffects;
-                if (fadeInBrokenSprite != null && fadeInBrokenSprite.Sprite != activeSprite)
+                if (!captured.HasValue)
                 {
-                    fadeInBrokenSprite.Sprite.effects = oldBrokenSpriteEffects;
+                    activeSprite.effects = originalEffects;
+                    if (fadeInBrokenSprite != null && fadeInBrokenSprite.Sprite != activeSprite)
+                    {
+                        fadeInBrokenSprite.Sprite.effects = originalFadingEffects;
+                    }
                 }
             }
-
             //use a backwards for loop because the drawable components may disable drawing,
             //causing them to be removed from the list
-            for (int i = drawableComponents.Count - 1; i >= 0; i--)
+            if (captured is { } itemState)
             {
-                drawableComponents[i].Draw(spriteBatch, editing && !GameMain.SubEditorScreen.TransformWidgetSelected, depth, overrideColor);
+                var componentsToDraw = map.GetComponents(itemState);
+                for (int i = componentsToDraw.Length - 1; i >= 0; i--)
+                {
+                    componentsToDraw[i].Draw(spriteBatch, false, depth, overrideColor);
+                }
+            }
+            else
+            {
+                for (int i = drawableComponents.Count - 1; i >= 0; i--)
+                {
+                    drawableComponents[i].Draw(spriteBatch, editing && !GameMain.SubEditorScreen.TransformWidgetSelected, depth, overrideColor);
+                }
             }
 
             if (GameMain.DebugDraw)
@@ -650,14 +684,14 @@ namespace Barotrauma
                 DrawLinks(spriteBatch);
             }
 
-            Vector2 GetSpriteOrigin(Sprite sprite)
+            static Vector2 GetSpriteOrigin(Sprite sprite, SpriteEffects effects)
             {
                 Vector2 origin = sprite.Origin;
-                if ((sprite.effects & SpriteEffects.FlipHorizontally) == SpriteEffects.FlipHorizontally)
+                if ((effects & SpriteEffects.FlipHorizontally) == SpriteEffects.FlipHorizontally)
                 {
                     origin.X = sprite.SourceRect.Width - origin.X;
                 }
-                if ((sprite.effects & SpriteEffects.FlipVertically) == SpriteEffects.FlipVertically)
+                if ((effects & SpriteEffects.FlipVertically) == SpriteEffects.FlipVertically)
                 {
                     origin.Y = sprite.SourceRect.Height - origin.Y;
                 }

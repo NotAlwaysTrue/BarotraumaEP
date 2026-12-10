@@ -279,7 +279,7 @@ namespace Barotrauma
             if (!TryGetRenderState(out RenderState state)) { return; }
             Color color =
                 Prefab.FadeOut ?
-                Color.Lerp(Color.White, Level.Loaded.BackgroundColor, state.Depth / Prefab.FadeOutDepth) * state.Alpha :
+                Color.Lerp(Color.White, WorldRenderPoses.Scenery?.BackgroundColor ?? Level.Loaded.BackgroundColor, state.Depth / Prefab.FadeOutDepth) * state.Alpha :
                 Color.White * state.Alpha;
 
             Draw(spriteBatch,

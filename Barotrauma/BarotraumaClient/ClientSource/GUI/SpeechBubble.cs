@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework.Graphics;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 
 namespace Barotrauma;
 
@@ -15,6 +16,7 @@ public sealed class SpeechBubble
     public float MoveUpAmount;
     public readonly RichString Text;
     public ImmutableArray<RichTextData>? RichTextData { get; private set; }
+    internal readonly ImmutableArray<RichTextData>? DrawRichText;
 
     public readonly ISpatialEntity Entity;
     public readonly Submarine Submarine;
@@ -29,6 +31,11 @@ public sealed class SpeechBubble
         Text = ToolBox.WrapText(richStr.SanitizedValue, GUI.IntScale(300), GUIStyle.SmallFont.GetFontForStr(text));
         TextSize = GUIStyle.SmallFont.MeasureString(Text);
         RichTextData = richStr.RichTextData;
+        DrawRichText = RichTextData?.Select(run => new RichTextData
+        {
+            StartIndex = run.StartIndex, EndIndex = run.EndIndex, Color = run.Color,
+            Metadata = run.Metadata, Alpha = run.Alpha
+        }).ToImmutableArray();
 
         Entity = targetEntity;
         Position = GetDesiredPosition();
@@ -56,20 +63,47 @@ public class SpeechBubbleManager
 
     public static void ShowSpeechBubble(SpeechBubble speechBubble)
     {
+        if (GameMain.HasGameplaySimulation && !ThreadManager.IsClientSimulationThread)
+        {
+            GameMain.TryPostWorldWork(() => speechBubbles.Add(speechBubble), static () => { }, onMainThread: false);
+            return;
+        }
         speechBubbles.Add(speechBubble);
+    }
+
+    internal readonly record struct Sample(Vector2 Previous, Vector2 Position, Vector2 TextSize, string Text,
+        ImmutableArray<RichTextData>? RichTextData, Color Color, float LifeTime);
+
+    private static Sample Capture(SpeechBubble bubble, bool snapshot = false)
+    {
+        Vector2 offset = Vector2.UnitY * bubble.MoveUpAmount;
+        return new(bubble.PrevPosition + offset + (bubble.Submarine?.PreviousDrawPosition ?? Vector2.Zero),
+            bubble.Position + offset + (bubble.Submarine?.Position ?? Vector2.Zero), bubble.TextSize,
+            bubble.Text.SanitizedValue, snapshot ? bubble.DrawRichText : bubble.RichTextData, bubble.Color, bubble.LifeTime);
+    }
+
+    internal static void Capture(List<Sample> samples)
+    {
+        samples.Clear();
+        foreach (var bubble in speechBubbles) { samples.Add(Capture(bubble, snapshot: true)); }
     }
 
     public static void DrawSpeechBubbles(SpriteBatch spriteBatch, Camera cam)
     {
         spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.NonPremultiplied, SamplerState.LinearWrap, DepthStencilState.None, null, null, cam.Transform);
-        foreach (var bubble in speechBubbles)
+        if (WorldRenderPoses.SpeechBubbles is { } samples)
         {
-            Vector2 iconPos = Timing.Interpolate(bubble.PrevPosition, bubble.Position);
-            iconPos += Vector2.UnitY * bubble.MoveUpAmount;
-            if (bubble.Submarine != null)
-            {
-                iconPos += bubble.Submarine.DrawPosition;
-            }
+            foreach (var sample in samples) { DrawSample(sample, WorldRenderPoses.InterpolationAlpha); }
+        }
+        else
+        {
+            foreach (var bubble in speechBubbles) { DrawSample(Capture(bubble), (float)Timing.Alpha); }
+        }
+        spriteBatch.End();
+
+        void DrawSample(Sample bubble, float interpolation)
+        {
+            Vector2 iconPos = Vector2.Lerp(bubble.Previous, bubble.Position, interpolation);
 
             float alpha = 1.0f;
             float mouseDist = Vector2.Distance(cam.WorldToScreen(iconPos), PlayerInput.MousePosition);
@@ -86,9 +120,8 @@ public class SpeechBubbleManager
                 Vector2 bubbleSize = bubble.TextSize + Vector2.One * GUI.IntScale(15);
                 speechBubbleIconSliced.Draw(spriteBatch, new RectangleF(iconPos - bubbleSize / 2, bubbleSize), bubble.Color * Math.Min(bubble.LifeTime, 1.0f) * alpha);
             }
-            GUI.DrawStringWithColors(spriteBatch, iconPos - bubble.TextSize / 2, bubble.Text.SanitizedValue, bubble.Color * Math.Min(bubble.LifeTime, 1.0f) * alpha, bubble.RichTextData, font: GUIStyle.SmallFont);
+            GUI.DrawStringWithColors(spriteBatch, iconPos - bubble.TextSize / 2, bubble.Text, bubble.Color * Math.Min(bubble.LifeTime, 1.0f) * alpha, bubble.RichTextData, font: GUIStyle.SmallFont);
         }
-        spriteBatch.End();
     }
 
 

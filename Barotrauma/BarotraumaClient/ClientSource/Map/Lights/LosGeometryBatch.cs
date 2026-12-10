@@ -22,12 +22,15 @@ internal sealed class LosGeometryBatch
     private static readonly MethodInfo shadowMethod = AccessTools.Method(typeof(ConvexHull), nameof(ConvexHull.CalculateLosVertices));
     private static readonly MethodInfo penumbraMethod = AccessTools.Method(typeof(ConvexHull), "CalculateLosPenumbraVertices");
 
-    internal void Build(List<ConvexHull> hulls, Rectangle view, Vector2 viewpoint)
+    internal void Build(List<ConvexHull> hulls, Rectangle view, Vector2 viewpoint) =>
+        BuildGeometry(hulls, view, viewpoint, allowPatchedMethods: true);
+
+    internal void BuildGeometry(List<ConvexHull> hulls, Rectangle view, Vector2 viewpoint, bool allowPatchedMethods)
     {
         ShadowCount = PenumbraCount = 0;
         // Mods can replace the geometry or touch game state in either original method.
-        bool patched = Harmony.GetPatchInfo(shadowMethod)?.Owners.Count > 0 ||
-                       Harmony.GetPatchInfo(penumbraMethod)?.Owners.Count > 0;
+        bool patched = allowPatchedMethods && (Harmony.GetPatchInfo(shadowMethod)?.Owners.Count > 0 ||
+                       Harmony.GetPatchInfo(penumbraMethod)?.Owners.Count > 0);
         try
         {
             foreach (var hull in hulls)
