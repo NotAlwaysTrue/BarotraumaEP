@@ -196,11 +196,16 @@ namespace Barotrauma
 
         public void Deform(Vector2[,] deform) => Volatile.Write(ref deformation, PackDeformation(deform));
 
-        internal static Deformation PackDeformation(Vector2[,] deform)
+        internal static Deformation PackDeformation(Vector2[,] deform) => PackDeformation(deform, null);
+
+        private static Deformation PackDeformation(Vector2[,] deform, Deformation reusable)
         {
             int width = deform.GetLength(0);
             int height = deform.GetLength(1);
-            var values = new Vector2[width * height];
+            var result = reusable != null && reusable.Width == width && reusable.Height == height
+                ? reusable
+                : new Deformation(new Vector2[width * height], width, height);
+            var values = result.Values;
             for (int y = 0; y < height; y++)
             {
                 for (int x = 0; x < width; x++)
@@ -208,7 +213,31 @@ namespace Barotrauma
                     values[x + y * width] = deform[x, y];
                 }
             }
-            return new Deformation(values, width, height);
+            return result;
+        }
+
+        // One pool per writable presentation slot. The producer can only reuse
+        // its arrays when the slot no longer belongs to the renderer.
+        internal sealed class FrameDeformations
+        {
+            private readonly List<Deformation> samples = new();
+            private int count;
+
+            internal void BeginCapture() => count = 0;
+
+            internal Deformation Capture(Vector2[,] grid)
+            {
+                if (grid == null) { return NoDeformation; }
+                if (count == samples.Count)
+                {
+                    samples.Add(PackDeformation(grid));
+                }
+                else
+                {
+                    samples[count] = PackDeformation(grid, samples[count]);
+                }
+                return samples[count++];
+            }
         }
 
         public void Reset() => Volatile.Write(ref deformation, NoDeformation);
@@ -224,10 +253,17 @@ namespace Barotrauma
 
         public void Draw(Camera cam, Vector3 pos, Vector2 origin, float rotate, Vector2 scale, Color color, bool mirror = false, bool invert = false)
         {
+            DrawCaptured(cam, pos, origin, rotate, scale, color,
+                WorldRenderPoses.GetDeformation(this) ?? Volatile.Read(ref deformation), mirror, invert);
+        }
+
+        [SnapshotDraw]
+        internal void DrawCaptured(Camera cam, Vector3 pos, Vector2 origin, float rotate, Vector2 scale, Color color,
+            Deformation data, bool mirror = false, bool invert = false)
+        {
             if (!IsRenderThread || !EnsureMesh()) { return; }
 
             Effect effect = Effect;
-            Deformation data = WorldRenderPoses.GetDeformation(this) ?? Volatile.Read(ref deformation);
 #if (LINUX || OSX)
             effect.Parameters["TextureSampler+xTexture"].SetValue(meshKey.Texture);
 #else

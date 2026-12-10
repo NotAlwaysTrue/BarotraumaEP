@@ -1,4 +1,4 @@
-﻿// MonoGame - Copyright (C) The MonoGame Team
+// MonoGame - Copyright (C) The MonoGame Team
 // This file is subject to the terms and conditions defined in
 // file 'LICENSE.txt', which is part of this source code package.
 
@@ -96,6 +96,7 @@ namespace Microsoft.Xna.Framework.Graphics
 			if (elementCount > 1 && elementCount * vertexStride > vertexByteSize)
                 throw new InvalidOperationException("The array is not the correct size for the amount of data requested.");
 
+            GraphicsDevice.RequireImmediateOperation();
             PlatformGetData<T>(offsetInBytes, data, startIndex, elementCount, vertexStride);
         }
 
@@ -211,6 +212,12 @@ namespace Microsoft.Xna.Framework.Graphics
             if (vertexStride < elementSizeInBytes)
                 throw new ArgumentOutOfRangeException("The vertex stride must be greater than or equal to the size of the specified data (" + elementSizeInBytes + ").");            
 
+            if (GraphicsDevice.RecordingFrame is { } recording)
+            {
+                var snapshot = recording.Copy(data, startIndex, elementCount);
+                recording.RecordUpload(this, () => SetDataInternal(offsetInBytes, snapshot, 0, elementCount, vertexStride, options));
+                return;
+            }
             PlatformSetDataInternal<T>(offsetInBytes, data, startIndex, elementCount, vertexStride, options, bufferSize, elementSizeInBytes);
         }
     }

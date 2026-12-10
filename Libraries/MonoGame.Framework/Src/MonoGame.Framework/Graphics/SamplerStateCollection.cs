@@ -48,7 +48,8 @@ namespace Microsoft.Xna.Framework.Graphics
         {
 			get 
             { 
-                return _samplers[index]; 
+                return _graphicsDevice.RecordingFrame is { } recording
+                    ? recording.ReadSampler(this, index, _samplers[index]) : _samplers[index];
             }
 
 			set 
@@ -56,6 +57,11 @@ namespace Microsoft.Xna.Framework.Graphics
                 if (value == null)
                     throw new ArgumentNullException("value");
 
+                if (_graphicsDevice.RecordingFrame is { } recording)
+                {
+                    recording.RecordSampler(this, index, _samplers[index], value);
+                    return;
+                }
                 if (_samplers[index] == value)
                     return;
 
@@ -84,6 +90,15 @@ namespace Microsoft.Xna.Framework.Graphics
                 PlatformSetSamplerState(index);
             }
 		}
+
+        internal void RecordInitialState(GraphicsCommandFrame frame)
+        {
+            var values = (SamplerState[])_samplers.Clone();
+            frame.Record(() =>
+            {
+                for (int i = 0; i < values.Length; i++) { this[i] = values[i]; }
+            });
+        }
 
         internal void Clear()
         {

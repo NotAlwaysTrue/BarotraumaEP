@@ -1,4 +1,4 @@
-﻿// MonoGame - Copyright (C) The MonoGame Team
+// MonoGame - Copyright (C) The MonoGame Team
 // This file is subject to the terms and conditions defined in
 // file 'LICENSE.txt', which is part of this source code package.
 
@@ -143,6 +143,22 @@ namespace Microsoft.Xna.Framework.Graphics
             }
 
             return rowsUsed;
+        }
+
+        internal void RecordBinding(GraphicsCommandFrame frame, ShaderStage stage, int slot)
+        {
+            var contents = frame.CaptureChangedConstants(this, _buffer);
+            frame.Record(() =>
+            {
+                if (contents != null)
+                {
+                    Buffer.BlockCopy(contents, 0, _buffer, 0, _buffer.Length);
+                    _dirty = true;
+                    // A subsequent effect application must rebuild from its live parameters.
+                    _stateKey = 0;
+                }
+                GraphicsDevice.SetConstantBuffer(stage, slot, this);
+            });
         }
 
         public void Update(EffectParameterCollection parameters)

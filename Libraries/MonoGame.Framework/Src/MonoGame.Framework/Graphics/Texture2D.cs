@@ -156,6 +156,7 @@ namespace Microsoft.Xna.Framework.Graphics
         {
             Rectangle checkedRect;
             ValidateParams(level, arraySlice, rect, data, startIndex, elementCount, out checkedRect);
+            if (GraphicsDevice.RecordingFrame != null && RecordUpload(data, startIndex, elementCount, (snapshot, count) => SetData(level, arraySlice, rect, snapshot, 0, count))) { return; }
             PlatformSetData(level, arraySlice, checkedRect, data, startIndex, elementCount);
         }
 
@@ -172,6 +173,7 @@ namespace Microsoft.Xna.Framework.Graphics
         {
             Rectangle checkedRect;
             ValidateParams(level, 0, rect, data, startIndex, elementCount, out checkedRect);
+            if (GraphicsDevice.RecordingFrame != null && RecordUpload(data, startIndex, elementCount, (snapshot, count) => SetData(level, rect, snapshot, 0, count))) { return; }
             if (rect.HasValue)
                 PlatformSetData(level, 0, checkedRect, data, startIndex, elementCount);
             else
@@ -189,6 +191,7 @@ namespace Microsoft.Xna.Framework.Graphics
         {
             Rectangle checkedRect;
             ValidateParams(0, 0, null, data, startIndex, elementCount, out checkedRect);
+            if (GraphicsDevice.RecordingFrame != null && RecordUpload(data, startIndex, elementCount, (snapshot, count) => SetData(snapshot, 0, count))) { return; }
             PlatformSetData(0, data, startIndex, elementCount);
         }
 
@@ -201,7 +204,17 @@ namespace Microsoft.Xna.Framework.Graphics
 		{
             Rectangle checkedRect;
             ValidateParams(0, 0, null, data, 0, data.Length, out checkedRect);
+            if (GraphicsDevice.RecordingFrame != null && RecordUpload(data, 0, data.Length, (snapshot, count) => SetData(snapshot, 0, count))) { return; }
             PlatformSetData(0, data, 0, data.Length);
+        }
+
+        private bool RecordUpload<T>(T[] data, int start, int count, Action<T[], int> upload) where T : struct
+        {
+            var recording = GraphicsDevice.RecordingFrame;
+            if (recording == null) { return false; }
+            var snapshot = recording.Copy(data, start, count);
+            recording.RecordUpload(this, () => upload(snapshot, count));
+            return true;
         }
 
         /// <summary>
@@ -218,6 +231,7 @@ namespace Microsoft.Xna.Framework.Graphics
         /// <param name="elementCount">Number of pixels to read</param>
         public void GetData<T>(int level, int arraySlice, Rectangle? rect, T[] data, int startIndex, int elementCount) where T : struct
         {
+            GraphicsDevice.RequireImmediateOperation();
             Rectangle checkedRect;
             ValidateParams(level, arraySlice, rect, data, startIndex, elementCount, out checkedRect);
             PlatformGetData(level, arraySlice, checkedRect, data, startIndex, elementCount);

@@ -457,7 +457,7 @@ namespace Barotrauma
                     texCoords.Clear();
                     currentDynamicAtlasCoords = Vector2.Zero;
                     currentDynamicAtlasNextY = 0;
-                    currentDynamicPixelBuffer = null;
+                    currentDynamicPixelBuffer = new uint[texDims * texDims];
                     textures.Add(new Texture2D(gd, texDims, texDims, false, SurfaceFormat.Color));
                     dynamicAtlasSize = size;
                 }
@@ -500,7 +500,7 @@ namespace Barotrauma
                         currentDynamicAtlasCoords.Y = 0;
                         currentDynamicAtlasNextY = 0;
                         textures.Add(new Texture2D(gd, texDims, texDims, false, SurfaceFormat.Color));
-                        currentDynamicPixelBuffer = null;
+                        currentDynamicPixelBuffer = new uint[texDims * texDims];
                     }
 
                     GlyphData newData = new GlyphData(
@@ -510,12 +510,6 @@ namespace Barotrauma
                         DrawOffset: glyph.Offset
                     );
                     texCoords.Add(character, newData);
-
-                    if (currentDynamicPixelBuffer == null)
-                    {
-                        currentDynamicPixelBuffer = new uint[texDims * texDims];
-                        textures[newData.TexIndex].GetData<uint>(currentDynamicPixelBuffer, 0, texDims * texDims);
-                    }
 
                     for (int y = 0; y < glyphHeight; y++)
                     {

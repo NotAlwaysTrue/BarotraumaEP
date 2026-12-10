@@ -46,6 +46,7 @@ namespace Barotrauma
         private readonly Queue<(Action Run, Action Discard)> mainThreadWorldHandoffs = new();
         internal static bool HasGameplaySimulation => Instance?.gameplaySimulation != null;
         internal static bool CanPrepareWorldImage => Instance?.gameplaySimulation?.BetweenSimulationSteps == true;
+        internal static bool IsGameplayStepRunning => Instance?.gameplaySimulation?.IsRunningStep == true;
         public static int CurrentUpdateRate
         {
             get; private set;
@@ -528,16 +529,24 @@ namespace Barotrauma
             {
                 threads.TryPostToMainThread(() => ReloadGraphicsResource(reload));
             }
-            else if (Instance is { gameplaySimulation: not null } game) { game.WithInterfaceWorld(reload); }
+            else if (Instance is { gameplaySimulation: not null } game) { game.WithInterfaceWorld(reload, submitReadyImage: false); }
             else { reload(); }
         }
 
         // UI input and callbacks must run once, even if a simulation step is in progress.
         // A step can itself request main-thread work before it can finish.
-        private void WithInterfaceWorld(Action process)
+        private void WithInterfaceWorld(Action process, bool submitReadyImage = true)
         {
-            while (!ProcessHandoff(process, presentation: true, required: true))
+            while (true)
             {
+                // Audio and HUD can wait for the simulation owner. Submit an
+                // already recorded image before that wait consumes the overlap.
+                if (submitReadyImage && IsGameplayStepRunning && GameScreen.HasPendingWorldImage && CanCaptureParallelDraw())
+                {
+                    GameScreen.SubmitReadyWorldImage();
+                }
+
+                if (ProcessHandoff(process, presentation: true, required: true)) { return; }
                 CrossThread.ProcessTasks();
                 ProcessMidStepHandoff();
             }
@@ -1478,6 +1487,15 @@ namespace Barotrauma
                 finally { DrawingExclusiveWorld = false; }
                 return;
             }
+            // While the worker still owns the world, a draw with no pending
+            // commands can only repeat the image already on the display.
+            if (drawHandoffRequested == 0 && GameScreen.CaptureParallelDrawData &&
+                gameplaySimulation.IsRunningStep && GameScreen.CanWaitForWorldImage &&
+                Timing.FrameLimit <= 0 && !GameSettings.CurrentConfig.Graphics.VSync)
+            {
+                gameplaySimulation.WaitForPresentationOpportunity();
+            }
+
             GameScreen.CaptureParallelDrawData = CanCaptureParallelDraw();
             if (drawHandoffRequested == 0 && GameScreen.CaptureParallelDrawData)
             {
