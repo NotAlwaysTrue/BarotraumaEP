@@ -11,53 +11,65 @@ namespace Barotrauma;
 // Id names a physical core, while LogicalCpus contains the allowed SMT siblings.
 internal sealed record PhysicalCore(int Id, int Performance, int[] LogicalCpus)
 {
-    internal static (PhysicalCore[] Cores, bool Automatic) Select(string[] args, out string? warning)
+    internal static (PhysicalCore[] Cores, string? Option) Select(string[] args, out string? warning)
     {
         warning = null;
-        int forced = Array.FindLastIndex(args, s => s.Equals("-forceusecore", StringComparison.OrdinalIgnoreCase));
-        int counted = Array.FindLastIndex(args, s => s.Equals("-corecount", StringComparison.OrdinalIgnoreCase));
-        bool automatic = forced < 0 && counted < 0;
+        int index = Array.FindLastIndex(args, arg => arg.Equals("-corecount", StringComparison.OrdinalIgnoreCase) ||
+            arg.Equals("-forceusephysiccore", StringComparison.OrdinalIgnoreCase) ||
+            arg.Equals("-forceuselogiccore", StringComparison.OrdinalIgnoreCase));
+        string? option = index < 0 ? null : args[index].ToLowerInvariant();
         PhysicalCore[] available;
         try
         {
             available = OperatingSystem.IsWindows() ? WindowsCores.Discover() :
-                OperatingSystem.IsLinux() ? LinuxCores.Discover(requireGlobalIds: forced >= 0) : MacCores.Discover();
+                OperatingSystem.IsLinux() ? LinuxCores.Discover(requireGlobalIds: option == "-forceusephysiccore") : MacCores.Discover();
             if (available.Length == 0) { throw new InvalidOperationException("No available physical CPU cores."); }
         }
-        catch (Exception error) when (automatic && (IsAffinityError(error) ||
+        catch (Exception error) when (option == null && (IsAffinityError(error) ||
             error is IOException or UnauthorizedAccessException or FormatException or OverflowException or InvalidOperationException))
         {
             warning = $"CPU topology unavailable. Using the runtime scheduler without affinity: {error.Message}";
-            return (Array.Empty<PhysicalCore>(), true);
+            return (Array.Empty<PhysicalCore>(), null);
         }
-        if (automatic) { return (available, true); }
+        if (option == null) { return (available, null); }
 
-        int option = forced >= 0 ? forced : counted;
-        if (option + 1 >= args.Length) { throw new ArgumentException($"Missing value for {args[option]}."); }
-        string value = args[option + 1];
-        int count;
-        if (forced >= 0)
+        if (index + 1 >= args.Length) { throw new ArgumentException($"Missing value for {option}."); }
+        string value = args[index + 1];
+        if (option == "-corecount")
         {
-            int[] ids = value.Split(',').Select(s => ParseNumber(s.Trim(), "-forceusecore")).ToArray();
-            if (ids.Distinct().Count() != ids.Length) { throw new ArgumentException("Duplicate physical core in -forceusecore."); }
-            if (!OperatingSystem.IsMacOS())
+            int count = ParseNumber(value, option);
+            if (count < 1 || count > available.Length)
             {
-                var byId = available.ToDictionary(core => core.Id);
-                return (ids.Select(id => byId.TryGetValue(id, out var core) ? core :
-                    throw new ArgumentException($"Physical core {id} is unavailable. Available IDs: {string.Join(",", byId.Keys)}.")).ToArray(), false);
+                throw new ArgumentException($"Requested {count} cores; available physical core count is {available.Length}.");
             }
-            count = Math.Min(ids.Length, available.Length);
-            warning = $"-forceusecore is unavailable on macOS. Using -corecount {count}; macOS chooses the actual cores.";
+            return (available.Take(count).ToArray(), option);
         }
-        else
+
+        int[] ids = value.Split(',').Select(s => ParseNumber(s.Trim(), option)).ToArray();
+        if (ids.Distinct().Count() != ids.Length) { throw new ArgumentException($"Duplicate ID in {option}."); }
+        bool logical = option == "-forceuselogiccore";
+        if (OperatingSystem.IsMacOS())
         {
-            count = ParseNumber(value, "-corecount");
+            int count = logical
+                ? MacCores.PhysicalBudget(ids.Length, available.Length, MacCores.LogicalCpuCount)
+                : Math.Min(ids.Length, available.Length);
+            warning = $"{option} selects a budget of {count} physical cores on macOS; macOS chooses the actual CPUs.";
+            return (available.Take(count).ToArray(), option);
         }
-        if (count < 1 || count > available.Length)
+
+        if (logical)
         {
-            throw new ArgumentException($"Requested {count} cores; available physical core count is {available.Length}.");
+            var byCpu = available.SelectMany(core => core.LogicalCpus.Select(cpu => (cpu, core)))
+                .ToDictionary(pair => pair.cpu, pair => pair.core);
+            // Group in request order so client reservations still operate on whole physical cores.
+            var groups = ids.GroupBy(cpu => byCpu.TryGetValue(cpu, out var core) ? core :
+                throw new ArgumentException($"Logical CPU {cpu} is unavailable. Available IDs: {string.Join(",", byCpu.Keys)}."));
+            return (groups.Select(group => group.Key with { LogicalCpus = group.ToArray() }).ToArray(), option);
         }
-        return (available.Take(count).ToArray(), false);
+
+        var byId = available.ToDictionary(core => core.Id);
+        return (ids.Select(id => byId.TryGetValue(id, out var core) ? core :
+            throw new ArgumentException($"Physical core {id} is unavailable. Available IDs: {string.Join(",", byId.Keys)}.")).ToArray(), option);
     }
 
     private static int ParseNumber(string text, string option) =>
@@ -70,10 +82,12 @@ internal sealed record PhysicalCore(int Id, int Performance, int[] LogicalCpus)
     internal static int CurrentNativeThreadId => OperatingSystem.IsWindows() ? WindowsCores.GetCurrentThreadId() :
         OperatingSystem.IsLinux() ? LinuxCores.gettid() : 0;
 
-    internal void Bind(int threadId = 0)
+    internal void Bind(int threadId = 0) => Bind(LogicalCpus, threadId);
+
+    internal static void Bind(int[] cpus, int threadId = 0)
     {
-        if (OperatingSystem.IsWindows()) { WindowsCores.Bind(LogicalCpus, threadId); }
-        else if (OperatingSystem.IsLinux()) { LinuxCores.Bind(LogicalCpus, threadId); }
+        if (OperatingSystem.IsWindows()) { WindowsCores.Bind(cpus, threadId); }
+        else if (OperatingSystem.IsLinux()) { LinuxCores.Bind(cpus, threadId); }
     }
 
     internal static void BindWithinBudget(int[] cpus)
@@ -100,6 +114,15 @@ internal sealed record PhysicalCore(int Id, int Performance, int[] LogicalCpus)
 
 internal static class MacCores
 {
+    internal static int LogicalCpuCount => Read("hw.logicalcpu");
+
+    internal static int PhysicalBudget(int requestedLogical, int physical, int logical)
+    {
+        if (logical < physical) { throw new InvalidOperationException("Invalid macOS logical CPU count."); }
+        // macOS chooses CPU placement. Round a partial physical core up and cap the budget.
+        return (int)(((long)Math.Min(requestedLogical, logical) * physical + logical - 1) / logical);
+    }
+
     [DllImport("libSystem.B.dylib")]
     private static extern int sysctlbyname(string name, out int value, ref nuint size, IntPtr newValue, nuint newSize);
 
