@@ -43,8 +43,10 @@ namespace Barotrauma
         private static int updateCount = 0;
         private GameplaySimulation gameplaySimulation;
         private Exception gameplaySimulationFailure;
-        private readonly Queue<(Action Run, Action Discard)> mainThreadWorldHandoffs = new();
+        private readonly Queue<(Action Run, Action Discard, bool RequiresInputBoundary)> mainThreadWorldHandoffs = new();
         internal static bool HasGameplaySimulation => Instance?.gameplaySimulation != null;
+        internal static bool CanPrepareWorldImage => Instance?.gameplaySimulation?.BetweenSimulationSteps == true;
+        internal static bool IsGameplayStepRunning => Instance?.gameplaySimulation?.IsRunningStep == true;
         public static int CurrentUpdateRate
         {
             get; private set;
@@ -343,6 +345,7 @@ namespace Barotrauma
 
         public void ApplyGraphicsSettings(bool recalculateFontsAndStyles = false)
         {
+            StopGameplaySimulation();
             static void updateConfig()
             {
                 var config = GameSettings.CurrentConfig;
@@ -501,7 +504,12 @@ namespace Barotrauma
 
         internal static void StopGameplaySimulation()
         {
-            if (Instance is not { gameplaySimulation: { } simulation } game) { return; }
+            if (Instance is not { } game) { return; }
+            if (game.gameplaySimulation is not { } simulation)
+            {
+                if (game.ownsBorrowedWorld && Thread.CurrentThread == MainThread) { game.stopBorrowedWorld = true; }
+                return;
+            }
             if (ThreadManager.IsClientSimulationThread)
             {
                 throw new InvalidOperationException("A client world transition must be dispatched to the main thread.");
@@ -511,40 +519,86 @@ namespace Barotrauma
             updateCount += simulation.TakeCompletedSteps();
         }
 
-        internal static bool TryProcessGameplayHandoff(Action process)
+        internal static bool TryProcessGameplayHandoff(Action process) => ProcessHandoff(process, presentation: false);
+        internal static bool TryCaptureWorldImage(Action draw) => ProcessHandoff(draw, presentation: true);
+
+        internal static void ReloadGraphicsResource(Action reload)
+        {
+            if (GameplaySimulation.CurrentStep is { } step) { step.RunExclusive(reload); }
+            else if (ThreadManager.Current is { } threads && Thread.CurrentThread != threads.MainThread)
+            {
+                threads.TryPostToMainThread(() => ReloadGraphicsResource(reload));
+            }
+            else if (Instance is { gameplaySimulation: not null } game) { game.WithInterfaceWorld(reload, submitReadyImage: false); }
+            else { reload(); }
+        }
+
+        // UI input and callbacks must run once, even if a simulation step is in progress.
+        // A step can itself request main-thread work before it can finish.
+        private void WithInterfaceWorld(Action process, bool submitReadyImage = true)
+        {
+            while (true)
+            {
+                // Audio and HUD can wait for the simulation owner. Submit an
+                // already recorded image before that wait consumes the overlap.
+                if (submitReadyImage && IsGameplayStepRunning && GameScreen.HasPendingWorldImage && CanCaptureParallelDraw())
+                {
+                    GameScreen.SubmitReadyWorldImage();
+                }
+
+                if (ProcessHandoff(process, presentation: true, required: true)) { return; }
+                CrossThread.ProcessTasks();
+                ProcessMidStepHandoff();
+            }
+        }
+
+        private bool ownsBorrowedWorld, stopBorrowedWorld;
+
+        private static bool ProcessHandoff(Action process, bool presentation, bool required = false)
         {
             if (Instance is not { gameplaySimulation: { } simulation } game)
             {
                 process();
                 return true;
             }
-            if (!simulation.TryPauseAtHandoff()) { return false; }
+            if (!(presentation ? simulation.TryBeginPresentation(required) : simulation.TryPauseAtHandoff())) { return false; }
 
             var previousSession = GameSession;
             int? previousRound = previousSession?.RoundWorldRevision;
             var previousLevel = Level.Loaded;
             var previousClient = Client;
             game.gameplaySimulation = null;
+            game.ownsBorrowedWorld = true;
+            game.stopBorrowedWorld = false;
             bool resume = false;
             try
             {
                 process();
+                if (required && Client?.AwaitingWorldOwnership != true)
+                {
+                    // Use the interface's existing lease if frame pacing skipped an idle window.
+                    game.DrainMainThreadWorldHandoffs(betweenStepsOnly: true);
+                }
                 MessageBoxInput.Publish();
-                resume = ReferenceEquals(previousSession, GameSession) &&
+                resume = !game.stopBorrowedWorld && ReferenceEquals(previousSession, GameSession) &&
                     previousRound == GameSession?.RoundWorldRevision &&
                     ReferenceEquals(previousLevel, Level.Loaded) && ReferenceEquals(previousClient, Client) &&
                     !IsExiting && !game.loadingScreenOpen && !game.Paused && Screen.Selected == GameScreen &&
-                    GameSession?.IsRunning == true && (Client == null || Client.CanRunIndependentWorld);
+                    GameSession?.IsRunning == true && (Client == null || Client.CanRunIndependentWorld ||
+                        (required && Client.AwaitingWorldOwnership));
             }
             finally
             {
+                game.ownsBorrowedWorld = false;
                 if (resume)
                 {
                     game.gameplaySimulation = simulation;
-                    simulation.ResumeAfterHandoff();
+                    if (presentation) { simulation.EndPresentation(resume: true); }
+                    else { simulation.ResumeAfterHandoff(); }
                 }
                 else
                 {
+                    if (presentation) { simulation.EndPresentation(resume: false); }
                     simulation.Stop(flushCommands: false);
                     updateCount += simulation.TakeCompletedSteps();
                 }
@@ -568,21 +622,15 @@ namespace Barotrauma
             {
                 return false;
             }
-            simulation.PostCommand(command);
+            var world = WorldStamp.Capture();
+            simulation.PostCommand(() =>
+            {
+                if (world.IsCurrent) { command(); }
+            });
             return true;
         }
 
-        internal static void RunWorldUI(Action action)
-        {
-            if (ThreadManager.IsClientSimulationThread)
-            {
-                TryPostWorldWork(action, static () => { }, onMainThread: true);
-            }
-            else
-            {
-                action();
-            }
-        }
+        internal static void RunWorldUI(Action action) => GuiThreadOwnership.Post(action);
 
         internal readonly record struct WorldStamp(GameSession Session, int? Round, Level Level, GameClient Client)
         {
@@ -626,7 +674,13 @@ namespace Barotrauma
             }
         }
 
-        internal static bool TryPostWorldWork(Action action, Action discard, bool onMainThread)
+        internal static bool TryPostWorldWork(Action action, Action discard, bool onMainThread) =>
+            EnqueueWorldWork(action, discard, onMainThread, requiresInputBoundary: true);
+
+        internal static bool TryPostGuiWorldWork(Action action, Action discard) =>
+            EnqueueWorldWork(action, discard, onMainThread: true, requiresInputBoundary: false);
+
+        private static bool EnqueueWorldWork(Action action, Action discard, bool onMainThread, bool requiresInputBoundary)
         {
             var world = WorldStamp.Capture();
             return ThreadManager.Current?.TryPostToMainThread(() =>
@@ -641,7 +695,7 @@ namespace Barotrauma
                 }
                 else if (onMainThread)
                 {
-                    game.mainThreadWorldHandoffs.Enqueue((RunInRequestedWorld, discard));
+                    game.mainThreadWorldHandoffs.Enqueue((RunInRequestedWorld, discard, requiresInputBoundary));
                 }
                 else
                 {
@@ -665,11 +719,27 @@ namespace Barotrauma
         private void ProcessMidStepHandoff()
         {
             if (gameplaySimulation is not { NeedsExclusiveAccess: true } simulation) { return; }
+            // A GUI query can immediately lead to another query in the same tick.
+            // Service a short burst without waiting a render frame between them.
+            long deadline = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 500;
+            do
+            {
+                bool guiQuery = simulation.IsGuiQuery;
+                ProcessExclusiveRequest(simulation);
+                if (!guiQuery) { break; }
+            }
+            while (gameplaySimulation == simulation && simulation.HasFollowupRequest(deadline));
+        }
+
+        private void ProcessExclusiveRequest(GameplaySimulation simulation)
+        {
             var session = GameSession;
             var revision = session?.RoundWorldRevision;
             var level = Level.Loaded;
             var client = Client;
             gameplaySimulation = null;
+            ownsBorrowedWorld = true;
+            stopBorrowedWorld = false;
             bool completed = false;
             try
             {
@@ -679,7 +749,8 @@ namespace Barotrauma
             }
             finally
             {
-                if (completed && !IsExiting && GameSession == session && session?.RoundWorldRevision == revision &&
+                ownsBorrowedWorld = false;
+                if (completed && !stopBorrowedWorld && !IsExiting && GameSession == session && session?.RoundWorldRevision == revision &&
                     level == Level.Loaded && client == Client && Screen.Selected == GameScreen)
                 {
                     gameplaySimulation = simulation;
@@ -695,11 +766,20 @@ namespace Barotrauma
 
         private void ProcessMainThreadWorldHandoffs()
         {
-            if (mainThreadWorldHandoffs.Count == 0 || Client?.AwaitingWorldOwnership == true) { return; }
-            TryProcessGameplayHandoff(() =>
+            if (!mainThreadWorldHandoffs.TryPeek(out var next) || Client?.AwaitingWorldOwnership == true) { return; }
+
+            // GUI batches can use an idle slot without reserving the next simulation step.
+            bool betweenStepsOnly = !next.RequiresInputBoundary;
+            ProcessHandoff(() => DrainMainThreadWorldHandoffs(betweenStepsOnly), presentation: betweenStepsOnly);
+        }
+
+        private void DrainMainThreadWorldHandoffs(bool betweenStepsOnly)
+        {
+            // Keep FIFO order when GUI work shares the queue with input-ordered world commands.
+            while (mainThreadWorldHandoffs.TryPeek(out var next) && (!betweenStepsOnly || !next.RequiresInputBoundary))
             {
-                while (mainThreadWorldHandoffs.TryDequeue(out var handoff)) { handoff.Run(); }
-            });
+                mainThreadWorldHandoffs.Dequeue().Run();
+            }
         }
 
         private void Load(CancellationToken stopping)
@@ -1114,7 +1194,7 @@ namespace Barotrauma
 
                     if (gameplaySimulation != null)
                     {
-                        GameScreen.UpdateWorldAudio((float)Timing.Step);
+                        WithInterfaceWorld(() => GameScreen.UpdateWorldAudio((float)Timing.Step));
                     }
                     else
                     {
@@ -1250,17 +1330,15 @@ namespace Barotrauma
                         StopGameplaySimulation();
                     }
 
-                    Screen.Selected.AddToGUIUpdateList();
-
-                    Client?.AddToGUIUpdateList();
-
-                    SubmarinePreview.AddToGUIUpdateList();
-
-                    FileSelection.AddToGUIUpdateList();
-
-                    DebugConsole.AddToGUIUpdateList();
-
-                    DebugConsole.Update((float)Timing.Step);
+                    WithInterfaceWorld(() =>
+                    {
+                        Screen.Selected.AddToGUIUpdateList();
+                        Client?.AddToGUIUpdateList();
+                        SubmarinePreview.AddToGUIUpdateList();
+                        FileSelection.AddToGUIUpdateList();
+                        DebugConsole.AddToGUIUpdateList();
+                        DebugConsole.Update((float)Timing.Step);
+                    });
 
                     if (!Paused && !awaitingNetworkWorld)
                     {
@@ -1269,7 +1347,9 @@ namespace Barotrauma
                             if (gameplaySimulation == null)
                             {
                                 MessageBoxInput.Publish();
+                                GameScreen.CaptureParallelDrawData = CanCaptureParallelDraw();
                                 GameScreen.CapturePresentation(new ClientSimulationTick(0, Stopwatch.GetTimestamp(), 0));
+                                GameScreen.BeginPresentationCycle();
                                 gameplaySimulation = new GameplaySimulation(GameScreen, PlayerInput.ReadPlatformSample(),
                                     error => gameplaySimulationFailure = error);
                             }
@@ -1300,9 +1380,13 @@ namespace Barotrauma
 
                     if (gameplaySimulation != null)
                     {
-                        GameScreen.UpdateWorldInterface((float)Timing.Step);
+                        WithInterfaceWorld(() =>
+                        {
+                            GameScreen.UpdateWorldInterface((float)Timing.Step);
+                            GUI.Update((float)Timing.Step);
+                        });
                     }
-                    GUI.Update((float)Timing.Step);
+                    else { GUI.Update((float)Timing.Step); }
 
 #if DEBUG
                     if (DebugDraw && GUI.MouseOn != null && PlayerInput.IsCtrlDown() && PlayerInput.KeyHit(Keys.G))
@@ -1368,7 +1452,9 @@ namespace Barotrauma
                 GameScreen.RefreshGameplayProjection();
                 if (captureGameplayFrame)
                 {
+                    GameScreen.CaptureParallelDrawData = CanCaptureParallelDraw();
                     GameScreen.CapturePresentation();
+                    GameScreen.BeginPresentationCycle();
                 }
             }
 
@@ -1402,9 +1488,73 @@ namespace Barotrauma
 #endif
         }
         
-        /// <summary>
-        /// This is called when the game should draw itself.
-        /// </summary>
+        private static readonly ParallelPatchContract drawPatchContract = new(
+            [typeof(GameMain).GetMethod(nameof(Draw), BindingFlags.Instance | BindingFlags.NonPublic),
+             typeof(GameMain).GetMethod(nameof(EndDraw), BindingFlags.Instance | BindingFlags.NonPublic),
+             typeof(Game).GetMethod("DoDraw", BindingFlags.Instance | BindingFlags.NonPublic),
+             typeof(Game).GetMethod(nameof(BeginDraw), BindingFlags.Instance | BindingFlags.NonPublic),
+             typeof(Game).GetMethod(nameof(EndDraw), BindingFlags.Instance | BindingFlags.NonPublic)],
+            [typeof(GameScreen).GetMethod(nameof(GameScreen.Draw)), typeof(GUI).GetMethod(nameof(GUI.Draw), [typeof(Camera), typeof(SpriteBatch)])],
+            []);
+        private long drawHandoffRequested;
+        internal static bool DrawingExclusiveWorld { get; private set; }
+        private bool CanCaptureParallelDraw() => Screen.Selected == GameScreen && !loadingScreenOpen && !DebugDraw &&
+            !LightManager.DebugLos && PluginData.LoadedPluginData.IsEmpty && drawPatchContract.CanRun();
+
+        protected override void DrawFrame(GameTime gameTime)
+        {
+            if (gameplaySimulation == null)
+            {
+                drawHandoffRequested = 0;
+                DrawingExclusiveWorld = HasLoaded && Screen.Selected == GameScreen && !CanCaptureParallelDraw();
+                try { base.DrawFrame(gameTime); }
+                finally { DrawingExclusiveWorld = false; }
+                return;
+            }
+            // While the worker still owns the world, a draw with no pending
+            // commands can only repeat the image already on the display.
+            if (drawHandoffRequested == 0 && GameScreen.CaptureParallelDrawData &&
+                gameplaySimulation.IsRunningStep && GameScreen.CanWaitForWorldImage &&
+                Timing.FrameLimit <= 0 && !GameSettings.CurrentConfig.Graphics.VSync)
+            {
+                gameplaySimulation.WaitForPresentationOpportunity();
+            }
+
+            GameScreen.CaptureParallelDrawData = CanCaptureParallelDraw();
+            if (drawHandoffRequested == 0 && GameScreen.CaptureParallelDrawData)
+            {
+                base.DrawFrame(gameTime);
+                return;
+            }
+
+            DrawAtHandoff(gameTime);
+        }
+
+        private void DrawAtHandoff(GameTime gameTime)
+        {
+            // A code plugin can attach arbitrary GUI draw delegates without a
+            // Harmony transaction. Cover dynamically added callbacks as well.
+            if (drawHandoffRequested == 0) { drawHandoffRequested = Stopwatch.GetTimestamp(); }
+            bool drew = ProcessHandoff(() =>
+            {
+                long start = Stopwatch.GetTimestamp();
+                PerformanceCounter.AddElapsedTicks("Draw:CompatibilityWait", start - drawHandoffRequested);
+                drawHandoffRequested = 0;
+                DrawingExclusiveWorld = true;
+                try { base.DrawFrame(gameTime); }
+                finally
+                {
+                    DrawingExclusiveWorld = false;
+                    PerformanceCounter.AddElapsedTicks("Draw:CompatibilityExclusive", Stopwatch.GetTimestamp() - start);
+                }
+            }, presentation: true);
+            if (!drew)
+            {
+                GameScreen?.BeginPresentationCycle();
+                gameplaySimulation?.WaitForPresentationOpportunity();
+            }
+        }
+
         protected override void Draw(GameTime gameTime)
         {
             Stopwatch sw = new Stopwatch();
@@ -1470,6 +1620,12 @@ namespace Barotrauma
             sw.Stop();
             PerformanceCounter.AddElapsedTicks("Draw", sw.ElapsedTicks);
             PerformanceCounter.DrawTimeGraph.Update(sw.ElapsedTicks * 1000.0f / (float)Stopwatch.Frequency);
+        }
+
+        protected override void EndDraw()
+        {
+            GameScreen?.BeginPresentationCycle();
+            base.EndDraw();
         }
 
 

@@ -68,6 +68,155 @@ namespace Microsoft.Xna.Framework.Graphics
         private readonly RenderTargetBinding[] _currentRenderTargetBindings = new RenderTargetBinding[4];
         private int _currentRenderTargetCount;
         private readonly RenderTargetBinding[] _tempRenderTargetBinding = new RenderTargetBinding[1];
+        private RenderTarget2D presentationTarget;
+
+        private GraphicsCommandFrame recordingFrame;
+        private GraphicsCommandFrame.Storage recycledCommandStorage;
+
+        internal GraphicsCommandFrame.Storage RentCommandStorage()
+        {
+            var storage = recycledCommandStorage;
+            recycledCommandStorage = null;
+            return storage ?? new GraphicsCommandFrame.Storage();
+        }
+
+        internal void RecycleCommandStorage(GraphicsCommandFrame.Storage storage)
+        {
+            recycledCommandStorage = storage;
+        }
+        internal GraphicsCommandFrame RecordingFrame =>
+            Environment.CurrentManagedThreadId == submissionThread ? recordingFrame : null;
+
+        internal void DrawSpriteBatchQuads(VertexPositionColorTexture[] vertices, int vertexCount, short[] immutableIndices)
+        {
+            int primitiveCount = (vertexCount / 4) * 2;
+            var declaration = VertexPositionColorTexture.VertexDeclaration;
+            if (RecordingFrame is { } recording)
+            {
+                // SpriteBatch only replaces its generated index array on growth.
+                // Captured commands can retain that array, while vertices are reused.
+                var (snapshot, offset) = recording.CaptureSpriteVertices(vertices, vertexCount);
+                recording.Record(() => DrawUserIndexedPrimitives(PrimitiveType.TriangleList,
+                    snapshot, offset, vertexCount, immutableIndices, 0, primitiveCount, declaration));
+                return;
+            }
+
+            DrawUserIndexedPrimitives(PrimitiveType.TriangleList,
+                vertices, 0, vertexCount, immutableIndices, 0, primitiveCount, declaration);
+        }
+
+        private void RecordInitialGraphicsState(GraphicsCommandFrame frame)
+        {
+            var targets = frame.Targets;
+            var viewport = frame.Viewport;
+            var scissor = frame.Scissor;
+            var blend = frame.Blend;
+            var blendFactor = frame.BlendFactor;
+            var depth = frame.DepthStencil;
+            var rasterizer = frame.Rasterizer;
+            var indices = frame.Indices;
+            var vertexShader = _vertexShader;
+            var pixelShader = _pixelShader;
+            var vertices = new VertexBufferBinding[_vertexBuffers.Count];
+            for (int i = 0; i < vertices.Length; i++) { vertices[i] = _vertexBuffers.Get(i); }
+            frame.Record(() =>
+            {
+                SetRenderTargets(targets);
+                Viewport = viewport;
+                ScissorRectangle = scissor;
+                BlendState = blend;
+                BlendFactor = blendFactor;
+                DepthStencilState = depth;
+                RasterizerState = rasterizer;
+                Indices = indices;
+                SetVertexBuffers(vertices);
+                VertexShader = vertexShader;
+                PixelShader = pixelShader;
+            });
+
+            Textures.RecordInitialState(frame);
+            SamplerStates.RecordInitialState(frame);
+            if (GraphicsCapabilities.SupportsVertexTextures)
+            {
+                VertexTextures.RecordInitialState(frame);
+                VertexSamplerStates.RecordInitialState(frame);
+            }
+            _vertexConstantBuffers.RecordInitialState(frame);
+            _pixelConstantBuffers.RecordInitialState(frame);
+        }
+
+        internal void RequireImmediateOperation([System.Runtime.CompilerServices.CallerMemberName] string operation = "")
+        {
+            if (RecordingFrame != null)
+                throw new InvalidOperationException($"{operation} cannot execute during graphics command capture.");
+        }
+
+        /// <summary>Captures graphics work on the submission thread without drawing it.</summary>
+        public GraphicsCommandFrame CaptureDrawCommands(Action capture)
+        {
+            CheckSubmissionThread();
+            if (capture == null) { throw new ArgumentNullException(nameof(capture)); }
+            if (RecordingFrame != null) { throw new InvalidOperationException("Nested graphics command capture."); }
+            var frame = new GraphicsCommandFrame(this);
+            RecordInitialGraphicsState(frame);
+            recordingFrame = frame;
+            try
+            {
+                capture();
+                return frame;
+            }
+            catch
+            {
+                recordingFrame = null;
+                frame.Dispose();
+                throw;
+            }
+            finally { recordingFrame = null; }
+        }
+
+        /// <summary>
+        /// Routes back-buffer draws, including nested passes that restore the back buffer,
+        /// to a presentation texture. Dispose the scope on the submission thread before presenting.
+        /// </summary>
+        public PresentationTargetScope CapturePresentationTarget(RenderTarget2D target)
+        {
+            CheckSubmissionThread();
+            if (target == null) { throw new ArgumentNullException(nameof(target)); }
+            var previous = presentationTarget;
+            var priorBindings = RenderTargetCount == 0 ? null : GetRenderTargets();
+            var priorViewport = Viewport;
+            var priorScissor = ScissorRectangle;
+            SetRenderTarget(target);
+            presentationTarget = target;
+            return new PresentationTargetScope(this, previous, priorBindings, priorViewport, priorScissor);
+        }
+
+        public readonly struct PresentationTargetScope : IDisposable
+        {
+            private readonly GraphicsDevice device;
+            private readonly RenderTarget2D previous;
+            private readonly RenderTargetBinding[] priorBindings;
+            private readonly Viewport priorViewport;
+            private readonly Rectangle priorScissor;
+
+            internal PresentationTargetScope(GraphicsDevice device, RenderTarget2D previous, RenderTargetBinding[] priorBindings,
+                Viewport priorViewport, Rectangle priorScissor)
+            {
+                this.device = device;
+                this.previous = previous;
+                this.priorBindings = priorBindings;
+                this.priorViewport = priorViewport;
+                this.priorScissor = priorScissor;
+            }
+
+            public void Dispose()
+            {
+                device.presentationTarget = previous;
+                device.SetRenderTargets(priorBindings);
+                device.Viewport = priorViewport;
+                device.ScissorRectangle = priorScissor;
+            }
+        }
 
         internal GraphicsCapabilities GraphicsCapabilities { get; private set; }
 
@@ -352,7 +501,7 @@ namespace Microsoft.Xna.Framework.Graphics
         {
             get
             {
-                return _rasterizerState;
+                return RecordingFrame?.Rasterizer ?? _rasterizerState;
             }
 
             set
@@ -360,6 +509,14 @@ namespace Microsoft.Xna.Framework.Graphics
                 CheckSubmissionThread();
                 if (value == null)
                     throw new ArgumentNullException("value");
+
+                if (RecordingFrame is { } recording)
+                {
+                    if (recording.Rasterizer == value) { return; }
+                    recording.Rasterizer = value;
+                    recording.Record(() => RasterizerState = value);
+                    return;
+                }
 
                 // Don't set the same state twice!
                 if (_rasterizerState == value)
@@ -397,9 +554,17 @@ namespace Microsoft.Xna.Framework.Graphics
         /// </remarks>
         public Color BlendFactor
         {
-            get { return _blendFactor; }
+            get { return RecordingFrame?.BlendFactor ?? _blendFactor; }
             set
             {
+                if (RecordingFrame is { } recording)
+                {
+                    if (recording.BlendFactor == value) { return; }
+                    recording.BlendFactor = value;
+                    recording.Record(() => BlendFactor = value);
+                    return;
+                }
+
                 if (_blendFactor == value)
                     return;
                 _blendFactor = value;
@@ -409,12 +574,21 @@ namespace Microsoft.Xna.Framework.Graphics
 
         public BlendState BlendState
         {
-			get { return _blendState; }
+			get { return RecordingFrame?.Blend ?? _blendState; }
 			set
             {
                 CheckSubmissionThread();
                 if (value == null)
                     throw new ArgumentNullException("value");
+
+                if (RecordingFrame is { } recording)
+                {
+                    if (recording.Blend == value) { return; }
+                    recording.Blend = value;
+                    recording.BlendFactor = value.BlendFactor;
+                    recording.Record(() => BlendState = value);
+                    return;
+                }
 
                 // Don't set the same state twice!
                 if (_blendState == value)
@@ -448,12 +622,20 @@ namespace Microsoft.Xna.Framework.Graphics
 
         public DepthStencilState DepthStencilState
         {
-            get { return _depthStencilState; }
+            get { return RecordingFrame?.DepthStencil ?? _depthStencilState; }
             set
             {
                 CheckSubmissionThread();
                 if (value == null)
                     throw new ArgumentNullException("value");
+
+                if (RecordingFrame is { } recording)
+                {
+                    if (recording.DepthStencil == value) { return; }
+                    recording.DepthStencil = value;
+                    recording.Record(() => DepthStencilState = value);
+                    return;
+                }
 
                 // Don't set the same state twice!
                 if (_depthStencilState == value)
@@ -503,6 +685,11 @@ namespace Microsoft.Xna.Framework.Graphics
         public void Clear(Color color)
         {
             CheckSubmissionThread();
+            if (RecordingFrame is { } recording)
+            {
+                recording.Record(() => Clear(color));
+                return;
+            }
             var options = ClearOptions.Target;
             options |= ClearOptions.DepthBuffer;
             options |= ClearOptions.Stencil;
@@ -517,6 +704,11 @@ namespace Microsoft.Xna.Framework.Graphics
         public void Clear(ClearOptions options, Color color, float depth, int stencil)
         {
             CheckSubmissionThread();
+            if (RecordingFrame is { } recording)
+            {
+                recording.Record(() => Clear(options, color, depth, stencil));
+                return;
+            }
             PlatformClear(options, color.ToVector4(), depth, stencil);
 
             unchecked
@@ -528,6 +720,11 @@ namespace Microsoft.Xna.Framework.Graphics
 		public void Clear(ClearOptions options, Vector4 color, float depth, int stencil)
 		{
             CheckSubmissionThread();
+            if (RecordingFrame is { } recording)
+            {
+                recording.Record(() => Clear(options, color, depth, stencil));
+                return;
+            }
             PlatformClear(options, color, depth, stencil);
 
             unchecked
@@ -609,6 +806,7 @@ namespace Microsoft.Xna.Framework.Graphics
         public void Present()
         {
             CheckSubmissionThread();
+            RequireImmediateOperation();
             // We cannot present with a RT set on the device.
             if (_currentRenderTargetCount != 0)
                 throw new InvalidOperationException("Cannot call Present when a render target is active.");
@@ -642,6 +840,7 @@ namespace Microsoft.Xna.Framework.Graphics
 
         public void Reset(PresentationParameters presentationParameters)
         {
+            RequireImmediateOperation();
             if (presentationParameters == null)
                 throw new ArgumentNullException("presentationParameters");
 
@@ -706,12 +905,19 @@ namespace Microsoft.Xna.Framework.Graphics
         {
             get
             {
-                return _viewport;
+                return RecordingFrame?.Viewport ?? _viewport;
             }
 
             set
             {
                 CheckSubmissionThread();
+                if (RecordingFrame is { } recording)
+                {
+                    recording.Viewport = value;
+                    recording.Record(() => Viewport = value);
+                    return;
+                }
+
                 _viewport = value;
                 PlatformSetViewport(ref value);
             }
@@ -727,12 +933,20 @@ namespace Microsoft.Xna.Framework.Graphics
         {
             get
             {
-                return _scissorRectangle;
+                return RecordingFrame?.Scissor ?? _scissorRectangle;
             }
 
             set
             {
                 CheckSubmissionThread();
+                if (RecordingFrame is { } recording)
+                {
+                    if (recording.Scissor == value) { return; }
+                    recording.Scissor = value;
+                    recording.Record(() => ScissorRectangle = value);
+                    return;
+                }
+
                 if (_scissorRectangle == value)
                     return;
 
@@ -745,7 +959,7 @@ namespace Microsoft.Xna.Framework.Graphics
         {
             get
             {
-                return _currentRenderTargetCount;
+                return RecordingFrame?.Targets.Length ?? _currentRenderTargetCount;
             }
         }
 
@@ -780,6 +994,16 @@ namespace Microsoft.Xna.Framework.Graphics
 		public void SetRenderTargets(params RenderTargetBinding[] renderTargets)
 		{
             CheckSubmissionThread();
+            if ((renderTargets == null || renderTargets.Length == 0) && presentationTarget != null)
+            {
+                _tempRenderTargetBinding[0] = new RenderTargetBinding(presentationTarget);
+                renderTargets = _tempRenderTargetBinding;
+            }
+            if (RecordingFrame is { } recording)
+            {
+                recording.RecordTargets(renderTargets);
+                return;
+            }
             // Avoid having to check for null and zero length.
             var renderTargetCount = 0;
             if (renderTargets != null)
@@ -878,6 +1102,10 @@ namespace Microsoft.Xna.Framework.Graphics
 
 		public RenderTargetBinding[] GetRenderTargets()
 		{
+            if (RecordingFrame is { } recording)
+            {
+                return (RenderTargetBinding[])recording.Targets.Clone();
+            }
             // Return a correctly sized copy our internal array.
             var bindings = new RenderTargetBinding[_currentRenderTargetCount];
             Array.Copy(_currentRenderTargetBindings, bindings, _currentRenderTargetCount);
@@ -886,12 +1114,22 @@ namespace Microsoft.Xna.Framework.Graphics
 
         public void GetRenderTargets(RenderTargetBinding[] outTargets)
         {
+            if (RecordingFrame is { } recording)
+            {
+                Array.Copy(recording.Targets, outTargets, recording.Targets.Length);
+                return;
+            }
             Debug.Assert(outTargets.Length == _currentRenderTargetCount, "Invalid outTargets array length!");
             Array.Copy(_currentRenderTargetBindings, outTargets, _currentRenderTargetCount);
         }
 
         public void SetVertexBuffer(VertexBuffer vertexBuffer)
         {
+            if (RecordingFrame is { } recording)
+            {
+                recording.Record(() => SetVertexBuffer(vertexBuffer));
+                return;
+            }
             _vertexBuffersDirty |= (vertexBuffer == null)
                                    ? _vertexBuffers.Clear()
                                    : _vertexBuffers.Set(vertexBuffer, 0);
@@ -899,6 +1137,11 @@ namespace Microsoft.Xna.Framework.Graphics
 
         public void SetVertexBuffer(VertexBuffer vertexBuffer, int vertexOffset)
         {
+            if (RecordingFrame is { } recording)
+            {
+                recording.Record(() => SetVertexBuffer(vertexBuffer, vertexOffset));
+                return;
+            }
             // Validate vertexOffset.
             if (vertexOffset < 0
                 || vertexBuffer == null && vertexOffset != 0
@@ -914,6 +1157,12 @@ namespace Microsoft.Xna.Framework.Graphics
 
         public void SetVertexBuffers(params VertexBufferBinding[] vertexBuffers)
         {
+            if (RecordingFrame is { } recording)
+            {
+                var bindings = vertexBuffers == null ? null : (VertexBufferBinding[])vertexBuffers.Clone();
+                recording.Record(() => SetVertexBuffers(bindings));
+                return;
+            }
             if (vertexBuffers == null || vertexBuffers.Length == 0)
             {
                 _vertexBuffersDirty |= _vertexBuffers.Clear();
@@ -932,6 +1181,13 @@ namespace Microsoft.Xna.Framework.Graphics
 
         private void SetIndexBuffer(IndexBuffer indexBuffer)
         {
+            if (RecordingFrame is { } recording)
+            {
+                if (recording.Indices == indexBuffer) { return; }
+                recording.Indices = indexBuffer;
+                recording.Record(() => SetIndexBuffer(indexBuffer));
+                return;
+            }
             if (_indexBuffer == indexBuffer)
                 return;
 
@@ -939,7 +1195,7 @@ namespace Microsoft.Xna.Framework.Graphics
             _indexBufferDirty = true;
         }
 
-        public IndexBuffer Indices { set { SetIndexBuffer(value); } get { return _indexBuffer; } }
+        public IndexBuffer Indices { set { SetIndexBuffer(value); } get { return RecordingFrame is { } recording ? recording.Indices : _indexBuffer; } }
 
         internal Shader VertexShader
         {
@@ -947,6 +1203,11 @@ namespace Microsoft.Xna.Framework.Graphics
 
             set
             {
+                if (RecordingFrame is { } recording)
+                {
+                    recording.Record(() => VertexShader = value);
+                    return;
+                }
                 if (_vertexShader == value)
                     return;
 
@@ -962,6 +1223,11 @@ namespace Microsoft.Xna.Framework.Graphics
 
             set
             {
+                if (RecordingFrame is { } recording)
+                {
+                    recording.Record(() => PixelShader = value);
+                    return;
+                }
                 if (_pixelShader == value)
                     return;
 
@@ -973,6 +1239,11 @@ namespace Microsoft.Xna.Framework.Graphics
 
         internal void SetConstantBuffer(ShaderStage stage, int slot, ConstantBuffer buffer)
         {
+            if (RecordingFrame is { } recording)
+            {
+                buffer.RecordBinding(recording, stage, slot);
+                return;
+            }
             if (stage == ShaderStage.Vertex)
                 _vertexConstantBuffers[slot] = buffer;
             else
@@ -1008,6 +1279,11 @@ namespace Microsoft.Xna.Framework.Graphics
         public void DrawIndexedPrimitives(PrimitiveType primitiveType, int baseVertex, int startIndex, int primitiveCount)
         {
             CheckSubmissionThread();
+            if (RecordingFrame is { } recording)
+            {
+                recording.Record(() => DrawIndexedPrimitives(primitiveType, baseVertex, startIndex, primitiveCount));
+                return;
+            }
             if (_vertexShader == null)
                 throw new InvalidOperationException("Vertex shader must be set before calling DrawIndexedPrimitives.");
 
@@ -1077,6 +1353,12 @@ namespace Microsoft.Xna.Framework.Graphics
             if (vertexDeclaration == null)
                 throw new ArgumentNullException("vertexDeclaration");
 
+            if (RecordingFrame is { } recording)
+            {
+                var vertices = recording.Copy(vertexData, vertexOffset, vertexCount);
+                recording.Record(() => DrawUserPrimitives(primitiveType, vertices, 0, primitiveCount, vertexDeclaration));
+                return;
+            }
             PlatformDrawUserPrimitives<T>(primitiveType, vertexData, vertexOffset, vertexDeclaration, vertexCount);
 
             unchecked
@@ -1095,6 +1377,11 @@ namespace Microsoft.Xna.Framework.Graphics
         public void DrawPrimitives(PrimitiveType primitiveType, int vertexStart, int primitiveCount)
         {
             CheckSubmissionThread();
+            if (RecordingFrame is { } recording)
+            {
+                recording.Record(() => DrawPrimitives(primitiveType, vertexStart, primitiveCount));
+                return;
+            }
             if (_vertexShader == null)
                 throw new InvalidOperationException("Vertex shader must be set before calling DrawPrimitives.");
 
@@ -1155,6 +1442,13 @@ namespace Microsoft.Xna.Framework.Graphics
         public void DrawUserIndexedPrimitives<T>(PrimitiveType primitiveType, T[] vertexData, int vertexOffset, int numVertices, short[] indexData, int indexOffset, int primitiveCount, VertexDeclaration vertexDeclaration) where T : struct
         {
             CheckSubmissionThread();
+            if (RecordingFrame is { } recording)
+            {
+                var vertices = recording.Copy(vertexData, vertexOffset, numVertices);
+                var indices = recording.Copy(indexData, indexOffset, GetElementCountArray(primitiveType, primitiveCount));
+                recording.Record(() => DrawUserIndexedPrimitives(primitiveType, vertices, 0, numVertices, indices, 0, primitiveCount, vertexDeclaration));
+                return;
+            }
             // These parameter checks are a duplicate of the checks in the int[] overload of DrawUserIndexedPrimitives.
             // Inlined here for efficiency.
 
@@ -1237,6 +1531,13 @@ namespace Microsoft.Xna.Framework.Graphics
         public void DrawUserIndexedPrimitives<T>(PrimitiveType primitiveType, T[] vertexData, int vertexOffset, int numVertices, int[] indexData, int indexOffset, int primitiveCount, VertexDeclaration vertexDeclaration) where T : struct
         {
             CheckSubmissionThread();
+            if (RecordingFrame is { } recording)
+            {
+                var vertices = recording.Copy(vertexData, vertexOffset, numVertices);
+                var indices = recording.Copy(indexData, indexOffset, GetElementCountArray(primitiveType, primitiveCount));
+                recording.Record(() => DrawUserIndexedPrimitives(primitiveType, vertices, 0, numVertices, indices, 0, primitiveCount, vertexDeclaration));
+                return;
+            }
             // These parameter checks are a duplicate of the checks in the short[] overload of DrawUserIndexedPrimitives.
             // Inlined here for efficiency.
 
@@ -1310,6 +1611,11 @@ namespace Microsoft.Xna.Framework.Graphics
         public void DrawInstancedPrimitives(PrimitiveType primitiveType, int baseVertex, int startIndex, int primitiveCount, int instanceCount)
         {
             CheckSubmissionThread();
+            if (RecordingFrame is { } recording)
+            {
+                recording.Record(() => DrawInstancedPrimitives(primitiveType, baseVertex, startIndex, primitiveCount, instanceCount));
+                return;
+            }
             if (_vertexShader == null)
                 throw new InvalidOperationException("Vertex shader must be set before calling DrawInstancedPrimitives.");
 
@@ -1351,6 +1657,7 @@ namespace Microsoft.Xna.Framework.Graphics
         public void GetBackBufferData<T>(Rectangle? rect, T[] data, int startIndex, int elementCount)
             where T : struct
         {
+            RequireImmediateOperation();
             if (data == null)
                 throw new ArgumentNullException("data");
 

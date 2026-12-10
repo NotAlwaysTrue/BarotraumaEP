@@ -127,6 +127,9 @@ namespace Barotrauma
         }
 
 #if CLIENT
+        internal bool IsPlainRawText => GetType() == typeof(RichString) &&
+            originalStr.GetType() == typeof(RawLString) && postProcess == null;
+
         public RichString CaseTiedToFontAndStyle(GUIFont? font, GUIComponentStyle? componentStyle)
         {
             return new RichString(originalStr, shouldParseRichTextData, postProcess, font, componentStyle);

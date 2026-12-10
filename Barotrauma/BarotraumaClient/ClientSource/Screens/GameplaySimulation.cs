@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Threading;
 using Microsoft.Xna.Framework.Input;
 
@@ -12,6 +13,7 @@ internal sealed class GameplaySimulation : IDisposable
     private const int Stopping = 2;
     private const int AtHandoff = 3;
     private const int AwaitingExclusive = 4;
+    private const int Presenting = 5;
     [ThreadStatic] private static GameplaySimulation currentStep;
     internal static GameplaySimulation CurrentStep => currentStep;
     internal static MessageBoxInput.InputState CurrentMessageBoxInput => currentStep?.messageBoxInput ?? default;
@@ -23,6 +25,8 @@ internal sealed class GameplaySimulation : IDisposable
     private long exclusiveRequested;
     private readonly object stepGate = new();
     private bool stopRequested, abandonStep;
+    private bool stepWaitingForDraw;
+    private int stateBeforePresentation;
     private sealed class WorldReplacedException : Exception { }
 
     [SimulationThread]
@@ -35,6 +39,7 @@ internal sealed class GameplaySimulation : IDisposable
     }
 
     private bool isComponentUpdate;
+    internal bool IsGuiQuery { get; private set; }
 
     internal T RunExclusive<T>(Func<T> construct)
     {
@@ -43,11 +48,12 @@ internal sealed class GameplaySimulation : IDisposable
         return result;
     }
 
-    internal void RunExclusive(Action construct, bool componentUpdate = false)
+    internal void RunExclusive(Action construct, bool componentUpdate = false, bool guiQuery = false)
     {
         lock (stepGate)
         {
             isComponentUpdate = componentUpdate;
+            IsGuiQuery = guiQuery;
             pendingExclusive = construct;
             exclusiveRequested = System.Diagnostics.Stopwatch.GetTimestamp();
             Volatile.Write(ref state, AwaitingExclusive);
@@ -60,14 +66,34 @@ internal sealed class GameplaySimulation : IDisposable
     }
 
     internal bool NeedsExclusiveAccess => Volatile.Read(ref state) == AwaitingExclusive;
+    internal bool BetweenSimulationSteps => Volatile.Read(ref state) == BetweenSteps;
+    internal bool IsRunningStep => Volatile.Read(ref state) == RunningStep;
+
+    internal bool HasFollowupRequest(long deadline)
+    {
+        // Give the released worker a chance to publish its dependent request.
+        // Never sleep for an OS timer tick on the rendering thread.
+        long idleDeadline = Math.Min(deadline, Stopwatch.GetTimestamp() + Stopwatch.Frequency / 5000);
+        var wait = new SpinWait();
+        while (Stopwatch.GetTimestamp() < idleDeadline)
+        {
+            switch (Volatile.Read(ref state))
+            {
+                case AwaitingExclusive: return true;
+                case RunningStep: wait.SpinOnce(sleep1Threshold: -1); break;
+                default: return false;
+            }
+        }
+        return false;
+    }
 
     internal void ProcessExclusiveWork()
     {
         if (Volatile.Read(ref state) != AwaitingExclusive) { return; }
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        GameMain.PerformanceCounter?.AddElapsedTicks(isComponentUpdate ? "GUI:ItemUpdateWait" : "GUI:SpawnWait", start - exclusiveRequested);
+        GameMain.PerformanceCounter?.AddElapsedTicks(IsGuiQuery ? "GUI:QueryWait" : isComponentUpdate ? "GUI:ItemUpdateWait" : "GUI:SpawnWait", start - exclusiveRequested);
         try { pendingExclusive(); }
-        finally { GameMain.PerformanceCounter?.AddElapsedTicks(isComponentUpdate ? "GUI:ItemUpdateExclusive" : "GUI:SpawnExclusive", System.Diagnostics.Stopwatch.GetTimestamp() - start); }
+        finally { GameMain.PerformanceCounter?.AddElapsedTicks(IsGuiQuery ? "GUI:QueryExclusive" : isComponentUpdate ? "GUI:ItemUpdateExclusive" : "GUI:SpawnExclusive", System.Diagnostics.Stopwatch.GetTimestamp() - start); }
     }
 
     internal void ResumeExclusiveStep(bool abandon = false)
@@ -131,6 +157,45 @@ internal sealed class GameplaySimulation : IDisposable
         Volatile.Write(ref state, BetweenSteps);
     }
 
+    // A draw is read immediately or left on the display. It must not enqueue a
+    // marker behind input edges and wait for another simulation tick to service it.
+    internal bool TryBeginPresentation(bool required = false)
+    {
+        lock (stepGate)
+        {
+            if (required)
+            {
+                // The worker may be synchronously dispatching an ordinary main-thread
+                // task as well as a world handoff. Let the client service both queues.
+                if (state == RunningStep && !stopRequested) { Monitor.Wait(stepGate, 1); }
+                if (stopRequested || state is not (BetweenSteps or AtHandoff)) { return false; }
+            }
+            else if (state != BetweenSteps || stopRequested || handoffRequested || stepWaitingForDraw) { return false; }
+            stateBeforePresentation = state;
+            Volatile.Write(ref state, Presenting);
+            return true;
+        }
+    }
+
+    internal void EndPresentation(bool resume)
+    {
+        lock (stepGate)
+        {
+            if (!resume) { stopRequested = true; }
+            Volatile.Write(ref state, resume ? stateBeforePresentation : Stopping);
+            Monitor.PulseAll(stepGate);
+        }
+    }
+
+    internal void WaitForPresentationOpportunity()
+    {
+        lock (stepGate)
+        {
+            // A simulation step can need a main-thread callback before it ends.
+            if (state == RunningStep) { Monitor.Wait(stepGate, 1); }
+        }
+    }
+
     private static bool HasMouseEdge(MouseState current, MouseState previous) =>
         current.LeftButton != previous.LeftButton ||
         current.RightButton != previous.RightButton ||
@@ -145,6 +210,12 @@ internal sealed class GameplaySimulation : IDisposable
     {
         lock (stepGate)
         {
+            while (state == Presenting && !stopRequested)
+            {
+                stepWaitingForDraw = true;
+                Monitor.Wait(stepGate);
+            }
+            stepWaitingForDraw = false;
             if (stopRequested || state != BetweenSteps) { return; }
             Volatile.Write(ref state, RunningStep);
         }
@@ -170,7 +241,7 @@ internal sealed class GameplaySimulation : IDisposable
             lock (stepGate)
             {
                 Volatile.Write(ref state, stopRequested ? Stopping : pauseAfterStep ? AtHandoff : BetweenSteps);
-                if (stopRequested) { Monitor.PulseAll(stepGate); }
+                Monitor.PulseAll(stepGate);
             }
         }
     }

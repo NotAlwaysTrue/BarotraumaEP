@@ -14,16 +14,57 @@ internal sealed class WorldRenderPoses
     private readonly Dictionary<PhysicsBody, BodyPose> bodies = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Submarine, SubmarinePose> submarines = new(ReferenceEqualityComparer.Instance);
     private readonly List<MapEntity> visibleEntities = new();
+    internal MapRenderFrame Map { get; } = new();
+    internal static MapRenderFrame CurrentMap => currentFrame?.Map;
     private readonly List<Character> characters = new();
     private readonly List<Hull> hulls = new();
     private readonly List<Gap> gaps = new();
     private readonly List<MapEntity> highlightedEntities = new();
     private readonly List<IDrawableComponent> lightMapComponents = new();
     private readonly List<ElectricalDischarger> electricalDischargers = new();
+    private readonly List<ElectricalDischarger.Node> electricityNodes = new();
+    private readonly Dictionary<ElectricalDischarger, ElectricalDischarger.RenderState> discharges = new();
     private readonly List<LightSource> lights = new();
+    private readonly LevelObjectManager.SceneryFrame scenery = new();
+    internal static LevelObjectManager.SceneryFrame Scenery => currentFrame?.scenery;
+    internal void CaptureScenery(Level level, Rectangle view, float zoom) => scenery.Capture(level, view, zoom);
+    private readonly HullLightFrame hullLights = new();
+    internal sealed class LosFrame
+    {
+        internal readonly LosGeometryBatch Geometry = new();
+        internal Vector2? TargetPosition;
+        internal bool HasGeometry;
+        internal long Revision;
+    }
+    private readonly LosFrame los = new();
+    internal LosFrame CapturedLos => los;
+    internal static LosFrame Los => currentFrame?.los;
+    internal void CaptureLos(Rectangle view)
+    {
+        los.Revision++;
+        var target = LightManager.ViewTarget;
+        los.TargetPosition = target?.WorldPosition;
+        los.HasGeometry = target != null && GameMain.LightManager.LosEnabled && GameMain.LightManager.LosMode != LosMode.None;
+        if (los.HasGeometry)
+        {
+            using var scope = new DrawScope(this, 1.0f);
+            LightManager.BuildLosGeometry(los.Geometry, target, view, allowPatchedMethods: false);
+        }
+    }
+    internal static HullLightFrame HullLights => currentFrame?.hullLights;
+    private readonly List<SpeechBubbleManager.Sample> speechBubbles = new();
+    internal static IReadOnlyList<SpeechBubbleManager.Sample> SpeechBubbles => currentFrame?.speechBubbles;
     private readonly List<BackgroundCreature> backgroundCreatures = new();
     private readonly Dictionary<BackgroundCreature, BackgroundCreature.RenderState> backgroundCreatureStates = new();
     private readonly Dictionary<Character, CharacterRenderState> characterStates = new(ReferenceEqualityComparer.Instance);
+    private readonly List<Character.MessageSample> characterMessages = new();
+    private readonly List<Limb.Appearance> appearanceStorage = new();
+    private readonly List<Ragdoll.DrawState> ragdollStorage = new();
+    private readonly Dictionary<Ragdoll, Ragdoll.DrawState> ragdolls = new();
+    internal static Ragdoll.DrawState GetRagdoll(Ragdoll ragdoll) => currentFrame?.ragdolls.GetValueOrDefault(ragdoll);
+    private readonly Dictionary<Limb, Limb.Appearance> appearances = new();
+    internal static Limb.Appearance GetAppearance(Limb limb) => currentFrame?.appearances.GetValueOrDefault(limb);
+    private readonly List<AITarget.DebugSample> debugTargets = new();
     private readonly List<CharacterHUD.WorldInteractionIcon> interactionIcons = new();
     private readonly Dictionary<DeformableSprite, DeformableSprite.Deformation> deformations = new();
     private readonly Dictionary<Item, Item.HudState> itemHudStates = new();
@@ -50,19 +91,24 @@ internal sealed class WorldRenderPoses
 
     private readonly record struct SubmarinePose(Vector2 PreviousPosition, Vector2 Position);
 
-    private readonly record struct CharacterRenderState(bool IsVisible, float SpaceHerpesStrength);
+    private readonly record struct CharacterRenderState(bool IsVisible, bool DrawLast, bool Deformed, float SpaceHerpesStrength,
+        PhysicsBody Anchor, int MessageStart, int MessageCount, bool Enabled, bool OnlySevered);
 
     internal void Capture()
     {
+        appearances.Clear();
+        ragdolls.Clear();
         submarines.Clear();
         bodies.Clear();
         visibleEntities.Clear();
         visibleEntities.AddRange(Submarine.SimulationVisibleEntities ?? MapEntity.MapEntityList);
+        Map.Capture(visibleEntities);
         characters.Clear();
         characters.AddRange(Character.CharacterList);
         controlledCharacter = Character.Controlled;
         hulls.Clear();
         hulls.AddRange(Hull.HullList);
+        hullLights.Capture();
         gaps.Clear();
         gaps.AddRange(Gap.GapList);
         highlightedEntities.Clear();
@@ -71,7 +117,27 @@ internal sealed class WorldRenderPoses
         lightMapComponents.AddRange(ItemComponent.DrawInLightMap);
         electricalDischargers.Clear();
         electricalDischargers.AddRange(ElectricalDischarger.List);
+        electricityNodes.Clear();
+        discharges.Clear();
+        foreach (var discharger in electricalDischargers)
+        {
+            discharges[discharger] = discharger.CaptureElectricity(electricityNodes);
+        }
         characterStates.Clear();
+        characterMessages.Clear();
+        debugTargets.Clear();
+        if (GameMain.DebugDraw && AITarget.ShowAITargets)
+        {
+            foreach (var entity in MapEntity.MapEntityList)
+            {
+                if (entity.AiTarget is { } target) { debugTargets.Add(target.CaptureDebugSample()); }
+            }
+            foreach (var character in characters)
+            {
+                if (character.AiTarget is { } target) { debugTargets.Add(target.CaptureDebugSample()); }
+            }
+        }
+        SpeechBubbleManager.Capture(speechBubbles);
 
         foreach (Submarine submarine in Submarine.Loaded)
         {
@@ -126,16 +192,19 @@ internal sealed class WorldRenderPoses
     internal static float InterpolationAlpha => currentAlpha;
     internal static IReadOnlyList<BackgroundCreature> BackgroundCreatures => currentFrame?.backgroundCreatures;
 
+    private readonly DeformableSprite.FrameDeformations backgroundDeformations = new();
+
     internal void CaptureBackgroundCreatures(BackgroundCreatureManager manager)
     {
         backgroundCreatures.Clear();
         backgroundCreatureStates.Clear();
+        backgroundDeformations.BeginCapture();
         if (manager == null) { return; }
 
         backgroundCreatures.AddRange(manager.VisibleCreatures);
         foreach (BackgroundCreature creature in backgroundCreatures)
         {
-            backgroundCreatureStates[creature] = creature.CaptureRenderState();
+            backgroundCreatureStates[creature] = creature.CaptureRenderState(backgroundDeformations);
         }
     }
 
@@ -161,6 +230,13 @@ internal sealed class WorldRenderPoses
         (IReadOnlyCollection<IDrawableComponent>)currentFrame?.lightMapComponents ?? ItemComponent.DrawInLightMap;
     internal static IEnumerable<ElectricalDischarger> ElectricalDischargers =>
         (IEnumerable<ElectricalDischarger>)currentFrame?.electricalDischargers ?? ElectricalDischarger.List;
+
+    internal static ReadOnlySpan<ElectricalDischarger.Node> GetElectricity(ElectricalDischarger source,
+        out ElectricalDischarger.RenderState state)
+    {
+        if (!currentFrame.discharges.TryGetValue(source, out state)) { return default; }
+        return CollectionsMarshal.AsSpan(currentFrame.electricityNodes).Slice(state.Start, state.Count);
+    }
 
     internal static IEnumerable<CharacterHUD.WorldInteractionIcon> InteractionIcons =>
         currentFrame?.hasInteractionHud == true ? currentFrame.interactionIcons : null;
@@ -280,6 +356,7 @@ internal sealed class WorldRenderPoses
     internal static Camera Camera => currentCamera;
 
     internal IReadOnlyList<Character> Characters => characters;
+    internal IReadOnlyList<AITarget.DebugSample> DebugTargets => debugTargets;
 
     internal static bool HasSimulationSnapshot => currentFrame?.hasInteractionHud == true;
 
@@ -302,14 +379,59 @@ internal sealed class WorldRenderPoses
 
     internal void CaptureCharacterVisuals()
     {
+        int count = 0;
         foreach (Character character in characters)
         {
             bool visible = character.IsVisible;
             float spaceHerpesStrength = visible && character.Enabled
                 ? ReadSpaceHerpesStrength(character)
                 : 0.0f;
-            characterStates[character] = new CharacterRenderState(visible, spaceHerpesStrength);
+            bool deformed = false;
+            if (visible)
+            {
+                int index = ragdolls.Count;
+                if (index == ragdollStorage.Count) { ragdollStorage.Add(new()); }
+                var ragdoll = character.AnimController;
+                var drawState = ragdollStorage[index];
+                drawState.Capture(ragdoll);
+                ragdolls.Add(ragdoll, drawState);
+                foreach (var limb in character.AnimController.Limbs)
+                {
+                    if (count == appearanceStorage.Count) { appearanceStorage.Add(new()); }
+                    var appearance = appearanceStorage[count++];
+                    appearance.Capture(limb);
+                    appearances[limb] = appearance;
+                    deformed |= appearance.Deformed != null;
+                }
+            }
+            int start = characterMessages.Count;
+            character.CaptureGUIMessages(characterMessages);
+            characterStates[character] = new CharacterRenderState(visible, visible && character.Params.DrawLast,
+                deformed, spaceHerpesStrength, character.AnimController.MainLimb?.body, start, characterMessages.Count - start,
+                character.Enabled, character.InvisibleTimer > 0);
         }
+        if (count < appearanceStorage.Count) { appearanceStorage.RemoveRange(count, appearanceStorage.Count - count); }
+        if (ragdolls.Count < ragdollStorage.Count) { ragdollStorage.RemoveRange(ragdolls.Count, ragdollStorage.Count - ragdolls.Count); }
+    }
+
+    internal bool DrawCharacterInPass(Character character, bool deformed, bool firstPass) =>
+        characterStates.TryGetValue(character, out var state) && state.IsVisible &&
+        state.DrawLast != firstPass && state.Deformed == deformed;
+
+    internal static bool CanDrawCharacter(Character character, out bool onlySevered)
+    {
+        var state = currentFrame.characterStates.GetValueOrDefault(character);
+        onlySevered = state.OnlySevered;
+        return state.Enabled;
+    }
+
+    internal static ReadOnlySpan<Character.MessageSample> GetCharacterMessages(Character character, out Vector2 anchor)
+    {
+        var state = currentFrame.characterStates.GetValueOrDefault(character);
+        anchor = Vector2.Zero;
+        if (state.MessageCount == 0) { return default; }
+        if (state.Anchor != null) { TryBodyPosition(state.Anchor, out anchor); }
+        return CollectionsMarshal.AsSpan(currentFrame.characterMessages).Slice(state.MessageStart, state.MessageCount);
     }
 
     internal static bool TryCharacterVisibility(Character character, out bool visible)

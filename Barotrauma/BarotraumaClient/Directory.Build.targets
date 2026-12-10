@@ -1,0 +1,28 @@
+<Project>
+  <ItemGroup>
+    <ProjectReference Include="../../BuildScripts/GuiDispatch/GuiDispatch.csproj"
+                      ReferenceOutputAssembly="false" Private="false" OutputItemType="GuiDispatchTool"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishReadyToRun" />
+  </ItemGroup>
+  <Target Name="GenerateGuiDispatch" AfterTargets="CoreCompile"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(SkipCompilerExecution)' != 'true'"
+          Inputs="@(IntermediateAssembly);@(GuiDispatchTool);$(MSBuildThisFileFullPath)"
+          Outputs="$(IntermediateOutputPath)gui-dispatch/$(TargetFileName);$(IntermediateOutputPath)gui-dispatch.stamp">
+    <WriteLinesToFile File="$(IntermediateOutputPath)gui-dispatch-references.txt" Lines="@(ReferencePath->'%(FullPath)')" Overwrite="true" />
+    <Exec Command="dotnet &quot;@(GuiDispatchTool)&quot; &quot;@(IntermediateAssembly)&quot; &quot;$(IntermediateOutputPath)gui-dispatch-references.txt&quot;" />
+    <Touch Files="$(IntermediateOutputPath)gui-dispatch.stamp" AlwaysCreate="true" />
+    <ItemGroup>
+      <FileWrites Include="$(IntermediateOutputPath)gui-dispatch.stamp;$(IntermediateOutputPath)gui-dispatch-references.txt;$(IntermediateOutputPath)gui-dispatch/$(TargetFileName);$(IntermediateOutputPath)gui-dispatch/$(TargetName).pdb" />
+    </ItemGroup>
+  </Target>
+  <Target Name="UseGuiDispatchAssembly" AfterTargets="GenerateGuiDispatch" BeforeTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Condition="!Exists('$(IntermediateOutputPath)gui-dispatch/$(TargetFileName)')" Text="Build the client before publishing its GUI-dispatched assembly." />
+    <ItemGroup>
+      <IntermediateAssembly Remove="@(IntermediateAssembly)" />
+      <IntermediateAssembly Include="$(IntermediateOutputPath)gui-dispatch/$(TargetFileName)" />
+      <_DebugSymbolsIntermediatePath Remove="@(_DebugSymbolsIntermediatePath)" />
+      <_DebugSymbolsIntermediatePath Include="$(IntermediateOutputPath)gui-dispatch/$(TargetName).pdb" />
+    </ItemGroup>
+  </Target>
+</Project>

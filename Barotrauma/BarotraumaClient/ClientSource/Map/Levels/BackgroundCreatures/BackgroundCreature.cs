@@ -1,4 +1,4 @@
-﻿using Barotrauma.SpriteDeformations;
+using Barotrauma.SpriteDeformations;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
@@ -44,10 +44,25 @@ namespace Barotrauma
         private bool flippedHorizontally;
 
         internal readonly record struct RenderState(Vector2 PreviousPosition, Vector2 Position, float Depth,
-            Vector2 Velocity, bool Flipped, float Alpha, Vector2[,] Deformation, Vector2[,] LightDeformation);
+            bool Flipped, float Alpha, float Rotation, float Scale, bool FadeOut, float FadeOutDepth,
+            Sprite Sprite, DeformableSprite Deformable, Sprite LightSprite, DeformableSprite DeformableLight,
+            Vector2[,] Deformation, Vector2[,] LightDeformation,
+            DeformableSprite.Deformation CapturedDeformation, DeformableSprite.Deformation CapturedLightDeformation);
 
-        internal RenderState CaptureRenderState() => new(previousPosition, position, Depth, Velocity,
-            flippedHorizontally, alpha, CurrentSpriteDeformation, CurrentLightSpriteDeformation);
+        internal RenderState CaptureRenderState(DeformableSprite.FrameDeformations deformations = null)
+        {
+            float rotation = 0.0f;
+            if (!Prefab.DisableRotation)
+            {
+                rotation = MathUtils.VectorToAngle(new Vector2(velocity.X, -velocity.Y));
+                if (flippedHorizontally) { rotation -= MathHelper.Pi; }
+            }
+            return new(previousPosition, position, Depth, flippedHorizontally, alpha, rotation, GetScale(Depth),
+                Prefab.FadeOut, Prefab.FadeOutDepth, Prefab.Sprite, Prefab.DeformableSprite,
+                Prefab.LightSprite, Prefab.DeformableLightSprite,
+                deformations == null ? CurrentSpriteDeformation : null, deformations == null ? CurrentLightSpriteDeformation : null,
+                deformations?.Capture(CurrentSpriteDeformation), deformations?.Capture(CurrentLightSpriteDeformation));
+        }
 
         public Vector2[,] CurrentSpriteDeformation
         {
@@ -271,22 +286,24 @@ namespace Barotrauma
         public void DrawLightSprite(SpriteBatch spriteBatch, Camera cam)
         {
             if (!TryGetRenderState(out RenderState state)) { return; }
-            Draw(spriteBatch, cam, Prefab.LightSprite, Prefab.DeformableLightSprite, state.LightDeformation, Color.White * state.Alpha, state);
+            Draw(spriteBatch, cam, state.LightSprite, state.DeformableLight, state.LightDeformation,
+                state.CapturedLightDeformation, Color.White * state.Alpha, state);
         }
 
         public void Draw(SpriteBatch spriteBatch, Camera cam)
         {
             if (!TryGetRenderState(out RenderState state)) { return; }
             Color color =
-                Prefab.FadeOut ?
-                Color.Lerp(Color.White, Level.Loaded.BackgroundColor, state.Depth / Prefab.FadeOutDepth) * state.Alpha :
+                state.FadeOut ?
+                Color.Lerp(Color.White, WorldRenderPoses.Scenery?.BackgroundColor ?? Level.Loaded.BackgroundColor, state.Depth / state.FadeOutDepth) * state.Alpha :
                 Color.White * state.Alpha;
 
             Draw(spriteBatch,
                 cam,
-                Prefab.Sprite,
-                Prefab.DeformableSprite,
+                state.Sprite,
+                state.Deformable,
                 state.Deformation,
+                state.CapturedDeformation,
                 color, state);
         }
 
@@ -298,21 +315,14 @@ namespace Barotrauma
         }
 
         private void Draw(SpriteBatch spriteBatch, Camera cam, Sprite sprite, DeformableSprite deformableSprite,
-            Vector2[,] currentSpriteDeformation, Color color, RenderState state)
+            Vector2[,] currentSpriteDeformation, DeformableSprite.Deformation capturedDeformation, Color color, RenderState state)
         {
             if (sprite == null && deformableSprite == null) { return; }
             if (color.A == 0) { return; }
 
-            float rotation = 0.0f;
-            if (!Prefab.DisableRotation)
-            {
-                rotation = MathUtils.VectorToAngle(new Vector2(state.Velocity.X, -state.Velocity.Y));
-                if (state.Flipped) { rotation -= MathHelper.Pi; }
-            }
-
             Vector2 drawPosition = ProjectDrawPosition(cam, state.Position, state.Depth);
-
-            float scale = GetScale(state.Depth);
+            float rotation = state.Rotation;
+            float scale = state.Scale;
             sprite?.Draw(spriteBatch,
                 new Vector2(drawPosition.X, -drawPosition.Y),
                 color,
@@ -323,21 +333,19 @@ namespace Barotrauma
 
             if (deformableSprite != null)
             {
-                if (currentSpriteDeformation != null)
+                var position = new Vector3(drawPosition.X, drawPosition.Y, Math.Min(state.Depth / MaxDepth, 1.0f));
+                if (capturedDeformation != null)
                 {
-                    deformableSprite.Deform(currentSpriteDeformation);
+                    deformableSprite.DrawCaptured(cam, position, deformableSprite.Origin, rotation, Vector2.One * scale,
+                        color, capturedDeformation, mirror: state.Flipped);
                 }
                 else
                 {
-                    deformableSprite.Reset();
+                    if (currentSpriteDeformation != null) { deformableSprite.Deform(currentSpriteDeformation); }
+                    else { deformableSprite.Reset(); }
+                    deformableSprite.Draw(cam, position, deformableSprite.Origin, rotation, Vector2.One * scale,
+                        color, mirror: state.Flipped);
                 }
-                deformableSprite?.Draw(cam,
-                    new Vector3(drawPosition.X, drawPosition.Y, Math.Min(state.Depth / MaxDepth, 1.0f)),
-                    deformableSprite.Origin,
-                    rotation,
-                    Vector2.One * scale,
-                    color,
-                    mirror: state.Flipped);
             }
         }
 

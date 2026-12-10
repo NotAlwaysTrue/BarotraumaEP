@@ -50,6 +50,19 @@ namespace Barotrauma
 
     public static class GUI
     {
+        /// <summary>
+        /// Runs a compound UI update on the main thread, in order with other updates
+        /// from the gameplay simulation. Use this when constructing controls or
+        /// editing their exposed collections. Pending work belongs to the current round.
+        /// </summary>
+        [DispatchesPresentationValues]
+        public static void ScheduleUpdate(Action update)
+        {
+            ArgumentNullException.ThrowIfNull(update);
+            if (!ThreadManager.IsClientSimulationThread) { GuiThreadOwnership.Check(); }
+            GuiThreadOwnership.Post(update);
+        }
+
         // Controls where a line is drawn for given coords.
         public enum OutlinePosition
         {
@@ -707,6 +720,23 @@ namespace Barotrauma
             if (anyDrawn)
             {
                 DrawCursor(spriteBatch);
+            }
+        }
+
+        // The update list can still include world HUD controls from the last
+        // tick. Only draw controls underneath a currently registered message box.
+        internal static void DrawWithoutWorld(SpriteBatch spriteBatch)
+        {
+            var boxes = GUIMessageBox.MessageBoxes;
+            if (boxes.Count == 0) { return; }
+            foreach (var component in updateList)
+            {
+                for (var parent = component; parent != null; parent = parent.Parent)
+                {
+                    if (!boxes.Contains(parent)) { continue; }
+                    component.DrawAuto(spriteBatch);
+                    break;
+                }
             }
         }
 

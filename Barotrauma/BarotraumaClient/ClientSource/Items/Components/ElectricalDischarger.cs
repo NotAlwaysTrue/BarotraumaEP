@@ -2,6 +2,8 @@ using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Barotrauma.Particles;
 
 namespace Barotrauma.Items.Components
@@ -120,35 +122,60 @@ namespace Barotrauma.Items.Components
             }
         }
 
+        internal readonly record struct RenderState(int Start, int Count, int FrameOffset, Color FirstColor,
+            Color SecondColor, Vector2 RandomScale, Vector2 Scale);
+
+        internal RenderState CaptureElectricity(List<Node> destination)
+        {
+            int start = destination.Count;
+            if (timer > 0.0f || Screen.Selected is not { IsEditor: false }) { destination.AddRange(nodes); }
+            return GetRenderState(start, destination.Count - start);
+        }
+
+        private RenderState GetRenderState(int start, int count) =>
+            new(start, count, frameOffset, CurrentElectricityColor1, CurrentElectricityColor2,
+                ElectricityScaleRandomMultiplier, CurrentElectricityScale);
+
         public void DrawElectricity(SpriteBatch spriteBatch)
         {
-            if (timer <= 0.0f && Screen.Selected is { IsEditor: false }) { return; }
-            for (int i = 0; i < nodes.Count; i++)
+            RenderState state;
+            ReadOnlySpan<Node> samples;
+            if (WorldRenderPoses.HasFrame)
             {
-                if (nodes[i].Length <= 1.0f) { continue; }
-                var node = nodes[i];
+                samples = WorldRenderPoses.GetElectricity(this, out state);
+            }
+            else
+            {
+                if (timer <= 0.0f && Screen.Selected is { IsEditor: false }) { return; }
+                samples = CollectionsMarshal.AsSpan(nodes);
+                state = GetRenderState(0, samples.Length);
+            }
+            for (int i = 0; i < samples.Length; i++)
+            {
+                var node = samples[i];
+                if (node.Length <= 1.0f) { continue; }
                 electricitySprite.Draw(spriteBatch,
-                    (i + frameOffset) % electricitySprite.FrameCount,
+                    (i + state.FrameOffset) % electricitySprite.FrameCount,
                     new Vector2(node.WorldPosition.X, -node.WorldPosition.Y),
-                    Color.Lerp(CurrentElectricityColor1, CurrentElectricityColor2, Rand.Range(0.0f, 1.0f)),
+                    Color.Lerp(state.FirstColor, state.SecondColor, Rand.Range(0.0f, 1.0f)),
                     electricitySprite.Origin, -node.Angle - MathHelper.PiOver2,
                     new Vector2(
-                        Math.Min(node.Length / electricitySprite.FrameSize.X, 1.0f) * Rand.Range(ElectricityScaleRandomMultiplier.X, ElectricityScaleRandomMultiplier.Y),
-                        node.Length / electricitySprite.FrameSize.Y) * CurrentElectricityScale);
+                        Math.Min(node.Length / electricitySprite.FrameSize.X, 1.0f) * Rand.Range(state.RandomScale.X, state.RandomScale.Y),
+                        node.Length / electricitySprite.FrameSize.Y) * state.Scale);
             }
 
             if (GameMain.DebugDraw)
             {
-                for (int i = 1; i < nodes.Count; i++)
+                for (int i = 1; i < samples.Length; i++)
                 {
                     GUI.DrawLine(spriteBatch, 
-                        new Vector2(nodes[i].WorldPosition.X, -nodes[i].WorldPosition.Y), 
-                        new Vector2(nodes[nodes[i].ParentIndex].WorldPosition.X, -nodes[nodes[i].ParentIndex].WorldPosition.Y),
+                        new Vector2(samples[i].WorldPosition.X, -samples[i].WorldPosition.Y),
+                        new Vector2(samples[samples[i].ParentIndex].WorldPosition.X, -samples[samples[i].ParentIndex].WorldPosition.Y),
                          Color.LightCyan,
                          width: 3);
 
-                    if (nodes[i].Length <= 1.0f) { continue; }
-                    GUI.DrawRectangle(spriteBatch, new Vector2(nodes[i].WorldPosition.X, -nodes[i].WorldPosition.Y), Vector2.One * 10, Color.LightCyan, isFilled: true);
+                    if (samples[i].Length <= 1.0f) { continue; }
+                    GUI.DrawRectangle(spriteBatch, new Vector2(samples[i].WorldPosition.X, -samples[i].WorldPosition.Y), Vector2.One * 10, Color.LightCyan, isFilled: true);
                 }
             }
         }

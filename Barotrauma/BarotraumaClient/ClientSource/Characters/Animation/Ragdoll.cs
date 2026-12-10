@@ -549,8 +549,68 @@ namespace Barotrauma
             }
         }
 
+        internal sealed class DrawState
+        {
+            private readonly List<(Limb Limb, bool Severed)> order = new();
+            private readonly List<LimbJoint> joints = new();
+            private readonly Dictionary<Sprite, float> depths = new();
+            private PhysicsBody collider;
+            private bool simplePhysics;
+            private Color colliderColor;
+            private Color? highlight;
+
+            internal void Capture(Ragdoll ragdoll)
+            {
+                order.Clear();
+                joints.Clear();
+                depths.Clear();
+                collider = ragdoll.Collider;
+                simplePhysics = ragdoll.simplePhysicsEnabled;
+                colliderColor = ragdoll.Character.IsPlayer ? Color.Cyan : Color.Magenta;
+                highlight = ragdoll.character.ExternalHighlight
+                    ? Color.Lerp(Color.White, GUIStyle.Orange, (float)Math.Sin(Timing.TotalTime * 3.5f)) : null;
+                if (simplePhysics || ragdoll.inversedLimbDrawOrder == null) { return; }
+                float offset = ragdoll.GetDepthOffset();
+                foreach (var limb in ragdoll.inversedLimbDrawOrder)
+                {
+                    order.Add((limb, limb.IsSevered));
+                    if (limb.ActiveSprite is { } sprite)
+                    {
+                        depths[sprite] = MathHelper.Clamp(sprite.Depth + offset, 0.001f, 0.999f);
+                    }
+                }
+                joints.AddRange(ragdoll.LimbJoints);
+            }
+
+            internal void Draw(SpriteBatch spriteBatch, Camera cam, bool severedOnly)
+            {
+                collider?.UpdateDrawPosition();
+                if (simplePhysics) { collider?.DebugDraw(spriteBatch, colliderColor); return; }
+                var previous = drawDepths;
+                drawDepths = depths;
+                try
+                {
+                    foreach (var entry in order)
+                    {
+                        if (!severedOnly || entry.Severed) { entry.Limb.Draw(spriteBatch, cam, highlight); }
+                    }
+                }
+                finally { drawDepths = previous; }
+                foreach (var joint in joints) { joint.Draw(spriteBatch); }
+            }
+        }
+
+        [ThreadStatic] private static Dictionary<Sprite, float> drawDepths;
+        internal static float GetSpriteDrawDepth(Sprite sprite, float fallback) =>
+            drawDepths != null && drawDepths.TryGetValue(sprite, out float depth) ? depth : fallback;
+
         public void Draw(SpriteBatch spriteBatch, Camera cam, bool onlyDrawSeveredLimbs)
         {
+            if (WorldRenderPoses.HasFrame)
+            {
+                WorldRenderPoses.GetRagdoll(this)?.Draw(spriteBatch, cam, onlyDrawSeveredLimbs);
+                return;
+            }
             if (simplePhysicsEnabled)
             {
                 //only draw the collider in simple physics mode

@@ -1,4 +1,4 @@
-﻿// MonoGame - Copyright (C) The MonoGame Team
+// MonoGame - Copyright (C) The MonoGame Team
 // This file is subject to the terms and conditions defined in
 // file 'LICENSE.txt', which is part of this source code package.
 
@@ -84,6 +84,7 @@ namespace Microsoft.Xna.Framework.Graphics
             if (BufferUsage == BufferUsage.WriteOnly)
                 throw new NotSupportedException("This IndexBuffer was created with a usage type of BufferUsage.WriteOnly. Calling GetData on a resource that was created with BufferUsage.WriteOnly is not supported.");
 
+            GraphicsDevice.RequireImmediateOperation();
             PlatformGetData<T>(offsetInBytes, data, startIndex, elementCount);
         }
 
@@ -119,6 +120,12 @@ namespace Microsoft.Xna.Framework.Graphics
             if (data.Length < (startIndex + elementCount))
                 throw new InvalidOperationException("The array specified in the data parameter is not the correct size for the amount of data requested.");
 
+            if (GraphicsDevice.RecordingFrame is { } recording)
+            {
+                var snapshot = recording.Copy(data, startIndex, elementCount);
+                recording.RecordUpload(this, () => SetDataInternal(offsetInBytes, snapshot, 0, elementCount, options));
+                return;
+            }
             PlatformSetDataInternal<T>(offsetInBytes, data, startIndex, elementCount, options);
         }
 	}

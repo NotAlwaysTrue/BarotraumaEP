@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
 using Barotrauma.IO;
@@ -197,6 +197,9 @@ namespace Barotrauma
         }
 
         public void ReloadTexture()
+            => GameMain.ReloadGraphicsResource(ReloadTextureOnOwner);
+
+        private void ReloadTextureOnOwner()
         {
             var oldTexture = texture;
             if (texture == null)
@@ -204,20 +207,26 @@ namespace Barotrauma
                 DebugConsole.ThrowError("Sprite: Failed to reload the texture, texture is null.");
                 return;
             }
-            texture.Dispose();
-            texture = TextureLoader.FromFile(FilePath.Value, Compress, contentPackage: SourceElement?.ContentPackage);
-            Identifier pathKey = FullPath.ToIdentifier();
-            if (textureRefCounts.ContainsKey(pathKey))
+            var replacement = TextureLoader.FromFile(FilePath.Value, Compress, contentPackage: SourceElement?.ContentPackage);
+            if (replacement == null || ReferenceEquals(replacement, oldTexture)) { return; }
+            lock (list)
             {
-                textureRefCounts[pathKey].Texture = texture;
-            }
-            foreach (Sprite sprite in LoadedSprites)
-            {
-                if (sprite.texture == oldTexture)
+                if (!ReferenceEquals(texture, oldTexture))
                 {
-                    sprite.texture = texture;
+                    RetireTexture(replacement, fromFinalizer: false);
+                    return;
+                }
+                if (textureRefCounts.TryGetValue(FullPath.ToIdentifier(), out var counter)) { counter.Texture = replacement; }
+                texture = replacement;
+                foreach (var reference in list)
+                {
+                    if (reference.TryGetTarget(out var sprite) && ReferenceEquals(sprite.texture, oldTexture))
+                    {
+                        sprite.texture = replacement;
+                    }
                 }
             }
+            RetireTexture(oldTexture, fromFinalizer: false);
         }
 
         public static Texture2D LoadTexture(string file, bool compress = true, ContentPackage contentPackage = null)
@@ -295,7 +304,7 @@ namespace Barotrauma
         {
             if (Texture == null) { return; }
             //DrawSilhouette(spriteBatch, pos, origin, rotate, scale, spriteEffect, depth);
-            spriteBatch.Draw(texture, pos + offset, sourceRect, color, rotation + rotate, origin, scale, spriteEffect, depth ?? this.depth);
+            spriteBatch.Draw(texture, pos + offset, sourceRect, color, rotation + rotate, origin, scale, spriteEffect, depth ?? Depth);
         }
 
         internal (Texture2D Texture, Rectangle Source, Vector2 Offset) CaptureLoadedSprite(int animationFrame)
@@ -317,7 +326,7 @@ namespace Barotrauma
             {
                 for (int y = -1; y <= 1; y += 2)
                 {
-                    spriteBatch.Draw(texture, pos + offset + new Vector2(x, y), sourceRect, Color.Black, rotation + rotate, origin, scale, spriteEffect, (depth ?? this.depth) + 0.01f);
+                    spriteBatch.Draw(texture, pos + offset + new Vector2(x, y), sourceRect, Color.Black, rotation + rotate, origin, scale, spriteEffect, (depth ?? Depth) + 0.01f);
                 }
             }
         }
@@ -343,12 +352,26 @@ namespace Barotrauma
             Vector2? textureScale = null,
             float? depth = null)
         {
-            if (Texture == null) { return; }
+            DrawTiledSample(CaptureTiledSprite() with { Effects = spriteEffects }, spriteBatch, position, targetSize,
+                rotation, origin, color, startOffset, textureScale, depth);
+        }
 
-            bool flipHorizontal = (spriteEffects & SpriteEffects.FlipHorizontally) == SpriteEffects.FlipHorizontally; // optimized from spriteEffects.HasFlag(SpriteEffects.FlipHorizontally)
+        internal readonly record struct TiledSample(Texture2D Texture, Rectangle Source, SpriteEffects Effects,
+            float Rotation, float Depth);
+
+        internal TiledSample CaptureTiledSprite() => new(Texture, sourceRect, effects, rotation, Depth);
+
+        internal static void DrawTiledSample(TiledSample sample, ISpriteBatch spriteBatch,
+            Vector2 position, Vector2 targetSize, float rotation = 0f, Vector2? origin = null, Color? color = null,
+            Vector2? startOffset = null, Vector2? textureScale = null, float? depth = null)
+        {
+            if (sample.Texture == null || sample.Source.Width <= 0 || sample.Source.Height <= 0) { return; }
+            Rectangle sourceRect = sample.Source;
+            SpriteEffects spriteEffects = sample.Effects;
+            bool flipHorizontal = (spriteEffects & SpriteEffects.FlipHorizontally) == SpriteEffects.FlipHorizontally;
             bool flipVertical = (spriteEffects & SpriteEffects.FlipVertically) == SpriteEffects.FlipVertically; // optimized from spriteEffects.HasFlag(SpriteEffects.FlipVertically)
 
-            float addedRotation = rotation + this.rotation;
+            float addedRotation = rotation + sample.Rotation;
             if (flipHorizontal != flipVertical) { addedRotation = -addedRotation; }
 
             Vector2 advanceX = addedRotation == 0.0f ? Vector2.UnitX : new Vector2((float)Math.Cos(addedRotation), (float)Math.Sin(addedRotation));
@@ -378,7 +401,7 @@ namespace Barotrauma
                 transformedPos = advanceX * transformedPos.X + advanceY * transformedPos.Y;
                 transformedPos += position - transformedOrigin;
                 spriteBatch.Draw(
-                    texture: texture,
+                    texture: sample.Texture,
                     position: transformedPos,
                     sourceRectangle: sliceRect,
                     color: drawColor,
@@ -386,7 +409,7 @@ namespace Barotrauma
                     origin: Vector2.Zero,
                     scale: scale,
                     effects: spriteEffects,
-                    layerDepth: depth ?? this.depth);
+                    layerDepth: depth ?? sample.Depth);
             }
 
             //wrap the drawOffset inside the sourceRect
@@ -482,17 +505,22 @@ namespace Barotrauma
                 }
             }
 
+            RetireTexture(released, fromFinalizer);
+        }
+
+        private static void RetireTexture(Texture2D released, bool fromFinalizer)
+        {
             // The graphics device disposes its resources during shutdown. A
             // finalizer must never wait for the main thread to process work.
             if (GameMain.IsExiting) { return; }
             var threads = ThreadManager.Current;
             if (fromFinalizer || (threads != null && Thread.CurrentThread != threads.MainThread))
             {
-                threads?.TryPostToMainThread(released.Dispose);
+                threads?.TryPostToMainThread(() => GameScreen.RetireResource(released));
             }
             else
             {
-                released.Dispose();
+                GameScreen.RetireResource(released);
             }
         }
     }

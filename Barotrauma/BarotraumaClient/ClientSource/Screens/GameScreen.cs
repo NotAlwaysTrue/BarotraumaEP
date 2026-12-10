@@ -19,6 +19,8 @@ namespace Barotrauma
         private RenderTarget2D renderTargetFinal;
 
         private RenderTarget2D renderTargetDamageable;
+        private RenderTarget2D completedImage;
+        private PresentationStamp? completedImageStamp;
 
         public readonly Effect DamageEffect;
         private readonly Texture2D damageStencil;
@@ -26,15 +28,18 @@ namespace Barotrauma
 
         private float fadeToBlackState;
         private readonly Camera renderCamera = new(presentationOnly: true);
-        private (PresentationFrame Frame, float Alpha)? mapDrawState;
+        private (PresentationFrame Frame, float Alpha, bool LosPrepared)? mapDrawState;
 
         private sealed class PresentationFrame
         {
             internal WaterRenderFrame Water { get; } = new();
+            internal PositionIndicatorFrame Indicators { get; } = new();
             internal WorldRenderPoses Poses { get; } = new();
             internal Camera.RenderState Camera;
             internal ClientSimulationTick? Tick;
-            internal WorldSnapshot<WorldEffects> Effects;
+            internal PresentationStamp Stamp;
+            internal bool HasDrawData;
+            internal WorldEffects Effects;
             internal Vector2? ListenerTarget;
             internal readonly CharacterHealth.WindowView[] HealthWindows = new CharacterHealth.WindowView[4];
             internal CharacterHealth.WindowIntent HealthWindowIntent;
@@ -48,41 +53,103 @@ namespace Barotrauma
             }
         }
 
+        private readonly record struct PresentationStamp(GameMain.WorldStamp World, long ResourceRevision)
+        {
+            internal bool IsCurrent(PresentationResources owner) =>
+                World.IsCurrent && ResourceRevision == owner.Revision;
+        }
+
         private readonly record struct WorldEffects(
-            bool ControlledCharacter, bool HasLosTarget, float ObstructVision, Vector2 Cursor,
+            bool ControlledCharacter, LosMode LosMode, float LosAlpha,
+            float ObstructVision, Vector2 Cursor,
             float DamageOverlay, float Blur, float Distortion, float RadialDistortion,
             float CharacterChromaticAberration, float LevelChromaticAberration,
-            float Grain, Color GrainColor, float FadeToBlack);
+            float Grain, Color GrainColor, float FadeToBlack, bool ChromaticAberrationEnabled, bool RadialDistortionEnabled);
 
         private PresentationFrameBuffer<PresentationFrame> presentationFrames = NewPresentation();
 
         private static PresentationFrameBuffer<PresentationFrame> NewPresentation() =>
             new(static () => new PresentationFrame());
 
-        private PresentationFrame interfaceFrame;
+        // Only the main thread advances the consumer slot. All consumers in this
+        // presentation cycle share that slot and its interpolation instant.
+        private float presentationAlpha;
+        internal volatile bool CaptureParallelDrawData = true;
+        private readonly PresentationResources resources = new();
 
-        private PresentationFrame ReadPresentation()
+        // A frame whose capture began before the release may still reference the resource.
+        internal static void RetireResource(GraphicsResource resource)
         {
-            if (GameMain.HasGameplaySimulation && interfaceFrame != null)
+            if (resource == null || GameMain.IsExiting) { return; }
+            if (ThreadManager.Current is { } threads && Thread.CurrentThread != threads.MainThread)
             {
-                return interfaceFrame;
+                threads.TryPostToMainThread(() => RetireResource(resource));
+                return;
             }
-            interfaceFrame = null;
-            return Volatile.Read(ref presentationFrames).ReadLatest();
+            if (GameMain.GameScreen is { } screen && (Screen.Selected == screen || screen.resources.Drawing))
+            {
+                screen.resources.Retire(resource);
+                if (Screen.Selected != screen) { screen.resources.ReleaseThrough(screen.resources.Revision); }
+            }
+            else
+            {
+                resource.Dispose();
+            }
+        }
+
+        internal void BeginPresentationCycle()
+        {
+            Volatile.Read(ref presentationFrames).BeginReadCycle();
+            if (Screen.Selected != this) { DiscardPendingWorldImage(); }
+            if (resources.HasRetired && Screen.Selected != this && !GameMain.HasGameplaySimulation)
+            {
+                ResetPresentation();
+            }
+        }
+
+        private PresentationFrame ReadPresentation(bool requireDrawData = true)
+        {
+            if (GameMain.DrawingExclusiveWorld)
+            {
+                presentationAlpha = (float)Timing.Alpha;
+                return null;
+            }
+            var presentation = Volatile.Read(ref presentationFrames).ReadForCycle(out bool firstRead);
+            if (firstRead)
+            {
+                presentationAlpha = presentation?.InterpolationAlpha() ?? (float)Timing.Alpha;
+                if (presentation != null) { resources.ReleaseThrough(presentation.Stamp.ResourceRevision); }
+                if (presentation?.Tick is { } tick)
+                {
+                    GameMain.PerformanceCounter?.AddElapsedTicks("Draw:PresentationAge", Math.Max(0L, Stopwatch.GetTimestamp() - tick.Deadline));
+                }
+            }
+            return presentation != null && presentation.Stamp.IsCurrent(resources) &&
+                (presentation.HasDrawData || !requireDrawData) ? presentation : null;
         }
 
         private void ResetPresentation()
         {
-            interfaceFrame = null;
+            DiscardPendingWorldImage();
+            WaterRenderer.Instance?.InvalidateGeometry();
             Volatile.Write(ref presentationFrames, NewPresentation());
+            completedImageStamp = null;
+            RetireResource(completedImage);
+            completedImage = null;
+            lastImageTime = 0;
+            lastIdleSubmissionStep = -1;
+            resources.ReleaseThrough(resources.Revision);
         }
 
         [SimulationThread]
         internal void CapturePresentation(ClientSimulationTick? tick = null)
         {
+            long start = Stopwatch.GetTimestamp();
             var frames = Volatile.Read(ref presentationFrames);
             var frame = frames.Writable;
+            frame.Stamp = new PresentationStamp(GameMain.WorldStamp.Capture(), resources.Revision);
             frame.Tick = tick;
+            frame.HasDrawData = CaptureParallelDrawData;
             Rectangle view = cam.GetSimulationView();
             frame.Camera = cam.CaptureRenderState();
             Character controlled = Character.Controlled;
@@ -100,10 +167,16 @@ namespace Barotrauma
             frame.HealthWindows[2] = CharacterHealth.WindowView.Capture(controlled?.FocusedCharacter, controlled);
             var requested = frame.HealthWindowIntent is { } intent && intent.World.IsCurrent ? intent.Target : CharacterHealth.OpenHealthWindow;
             frame.HealthWindows[3] = CharacterHealth.WindowView.Capture(requested?.Character, controlled);
-            frame.Effects = new(GameMain.WorldStamp.Capture(), CaptureWorldEffects());
             frame.ListenerTarget = (controlled?.ViewTarget ?? controlled)?.WorldPosition;
+            if (!frame.HasDrawData)
+            {
+                frames.Publish();
+                return;
+            }
+            frame.Effects = CaptureWorldEffects();
             Submarine.CullEntitiesInView(view);
             frame.Poses.Capture();
+            if (controlled == null) { frame.Indicators.Capture(frame.Poses.Characters); }
             frame.Poses.CaptureInteractionHud(tick.HasValue);
             using (new WorldRenderPoses.DrawScope(frame.Poses, 1.0f))
             {
@@ -112,10 +185,13 @@ namespace Barotrauma
             frame.Poses.CaptureCharacterVisuals();
             frame.Poses.CaptureDeformations();
             frame.Poses.CaptureLights(GameMain.LightManager.Lights);
+            frame.Poses.CaptureLos(view);
             frame.Poses.CaptureBackgroundCreatures(Level.Loaded?.BackgroundCreatureManager);
+            frame.Poses.CaptureScenery(Level.Loaded, view, cam.Zoom);
             GameMain.ParticleManager.CaptureRenderFrame(frame.Poses.Particles);
-            Hull.CaptureWaterFrame(frame.Water, WaterRenderer.Instance.WavePos);
+            Hull.CaptureWaterFrame(frame.Water, WaterRenderer.Instance.WavePos, frame.Camera.InterpolationBounds());
             frames.Publish();
+            GameMain.PerformanceCounter?.AddElapsedTicks("Simulation:CapturePresentation", Stopwatch.GetTimestamp() - start);
         }
 
         internal void RefreshGameplayProjection()
@@ -144,10 +220,11 @@ namespace Barotrauma
 
         internal void UpdateWorldAudio(float deltaTime)
         {
-            var presentation = ReadPresentation();
-            float alpha = presentation?.InterpolationAlpha() ?? 1.0f;
+            var presentation = ReadPresentation(requireDrawData: false);
+            if (presentation == null && GameMain.HasGameplaySimulation) { return; }
+            float alpha = presentationAlpha;
             Camera camera = PrepareRenderCamera(presentation, alpha);
-            using var poses = new WorldRenderPoses.DrawScope(presentation?.Poses, alpha, camera);
+            using var poses = new WorldRenderPoses.DrawScope(presentation is { HasDrawData: true } ? presentation.Poses : null, alpha, camera);
             Vector2 position = presentation?.ListenerTarget ?? camera.WorldViewCenter;
             GameMain.SoundManager.ListenerPosition = new Vector3(position, -100.0f / camera.Zoom);
             SoundPlayer.Update(deltaTime);
@@ -155,15 +232,27 @@ namespace Barotrauma
 
         internal void UpdateWorldInterface(float deltaTime)
         {
-            var presentation = ReadPresentation();
-            float alpha = presentation?.InterpolationAlpha() ?? 1.0f;
+            var presentation = ReadPresentation(requireDrawData: false);
+            if (presentation == null && GameMain.HasGameplaySimulation) { return; }
+            float alpha = presentationAlpha;
             Camera camera = PrepareRenderCamera(presentation, alpha);
-            using var poses = new WorldRenderPoses.DrawScope(presentation?.Poses, alpha, camera);
+            using var poses = new WorldRenderPoses.DrawScope(presentation is { HasDrawData: true } ? presentation.Poses : null, alpha, camera);
             Character controlled = WorldRenderPoses.RenderControlledCharacter;
             if (controlled != null && WorldRenderPoses.TryGetItemHud(controlled, out Item selected, out _, out var equipped))
             {
                 selected?.UpdateHUD(camera, controlled, deltaTime);
                 foreach (Item item in equipped) { item.UpdateHUD(camera, controlled, deltaTime); }
+            }
+            else if (controlled != null && !GameMain.HasGameplaySimulation)
+            {
+                if (controlled.SelectedItem is { } item && controlled.CanInteractWith(item)) { item.UpdateHUD(camera, controlled, deltaTime); }
+                if (controlled.Inventory != null)
+                {
+                    foreach (Item held in controlled.Inventory.AllItems)
+                    {
+                        if (controlled.HasEquippedItem(held)) { held.UpdateHUD(camera, controlled, deltaTime); }
+                    }
+                }
             }
             if (presentation != null)
             {
@@ -195,14 +284,18 @@ namespace Barotrauma
             float obstructVision = controlled != null && (controlled.ViewTarget == controlled || controlled.ViewTarget == null)
                 ? controlled.ObstructVisionAmount
                 : 0.0f;
-            return new WorldEffects(controlled != null, LightManager.ViewTarget != null, obstructVision,
+            LightManager lights = GameMain.LightManager;
+            LosMode losMode = lights.LosEnabled && LightManager.ViewTarget != null ? lights.LosMode : LosMode.None;
+            var graphics = GameSettings.CurrentConfig.Graphics;
+            return new WorldEffects(controlled != null, losMode, lights.LosAlpha, obstructVision,
                 controlled?.CursorWorldPosition ?? Vector2.Zero,
                 controlled?.CharacterHealth?.DamageOverlayTimer ?? 0.0f,
                 controlled?.BlurStrength ?? 0.0f, controlled?.DistortStrength ?? 0.0f,
                 controlled?.RadialDistortStrength ?? 0.0f,
                 controlled?.ChromaticAberrationStrength ?? 0.0f,
                 Level.Loaded?.Renderer?.ChromaticAberrationStrength ?? 0.0f,
-                controlled?.GrainStrength ?? 0.0f, controlled?.GrainColor ?? Color.Transparent, fadeToBlackState);
+                controlled?.GrainStrength ?? 0.0f, controlled?.GrainColor ?? Color.Transparent, fadeToBlackState,
+                graphics.ChromaticAberration, graphics.RadialDistortion);
         }
 
         private Camera PrepareRenderCamera(PresentationFrame presentation, float alpha)
@@ -298,10 +391,14 @@ namespace Barotrauma
 
         private void CreateRenderTargets(GraphicsDevice graphics)
         {
-            renderTarget?.Dispose();
-            renderTargetBackground?.Dispose();
-            renderTargetWater?.Dispose();
-            renderTargetFinal?.Dispose();
+            RetireResource(completedImage);
+            completedImage = null;
+            completedImageStamp = null;
+            RetireResource(renderTarget);
+            RetireResource(renderTargetBackground);
+            RetireResource(renderTargetWater);
+            RetireResource(renderTargetFinal);
+            RetireResource(renderTargetDamageable);
             renderTarget = new RenderTarget2D(graphics, GameMain.GraphicsWidth, GameMain.GraphicsHeight, false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.PreserveContents);
             renderTargetBackground = new RenderTarget2D(graphics, GameMain.GraphicsWidth, GameMain.GraphicsHeight);
             renderTargetWater = new RenderTarget2D(graphics, GameMain.GraphicsWidth, GameMain.GraphicsHeight);
@@ -313,9 +410,9 @@ namespace Barotrauma
         {
             if (GameMain.HasGameplaySimulation && !WorldRenderPoses.HasFrame)
             {
-                var frame = Volatile.Read(ref presentationFrames).ReadLatest();
-                interfaceFrame = frame;
-                using var poses = new WorldRenderPoses.DrawScope(frame?.Poses, frame?.InterpolationAlpha() ?? 1.0f);
+                var frame = ReadPresentation();
+                if (frame == null) { return; }
+                using var poses = new WorldRenderPoses.DrawScope(frame.Poses, presentationAlpha);
                 AddGameplayToGUIUpdateList();
                 return;
             }
@@ -363,10 +460,189 @@ namespace Barotrauma
             }
         }
         
+        private sealed record PendingWorldImage(GraphicsCommandFrame Commands, PresentationStamp Stamp,
+            PresentationFrameBuffer<PresentationFrame> Generation, long CapturedAt, long? StepDeadline);
+
+        private PendingWorldImage pendingWorldImage;
+        private long lastIdleSubmissionStep = -1;
+        private long worldCommandCaptureTicks;
+        private long worldCommandSubmissionTicks;
+
+        private static readonly long simulationStepTicks = Stopwatch.Frequency / ClientSimulationTick.Rate;
+        private static readonly long submissionGuardTicks = Stopwatch.Frequency / 1000;
+
+        internal bool HasPendingWorldImage => pendingWorldImage != null;
+        internal bool CanWaitForWorldImage => pendingWorldImage == null &&
+            lastDrawnWorldImage == CompletedWorldImages && completedImageStamp is { } stamp && stamp.IsCurrent(resources);
+
+        internal void SubmitReadyWorldImage()
+        {
+            if (pendingWorldImage is not { } frame) { return; }
+            using var drawScope = resources.BeginDraw();
+            TrySubmitWorldImage(frame);
+        }
+
+        private void DiscardPendingWorldImage()
+        {
+            var pending = pendingWorldImage;
+            pendingWorldImage = null;
+            pending?.Commands.Dispose();
+        }
+
+        // The world owner builds the command snapshot at a safe point. If the
+        // producer has not started its next step, keep displaying the prior image.
+        // The graphics thread can submit the whole new image during that step.
+        private void PresentWorld(double deltaTime, GraphicsDevice graphics, SpriteBatch spriteBatch)
+        {
+            if (pendingWorldImage is { } previous)
+            {
+                if (previous.Generation != presentationFrames || !previous.Stamp.IsCurrent(resources))
+                {
+                    DiscardPendingWorldImage();
+                }
+                else
+                {
+                    TrySubmitWorldImage(previous);
+                    DrawCompletedImage(graphics, spriteBatch);
+                    return;
+                }
+            }
+
+            var generation = presentationFrames;
+            var frame = GameMain.CanPrepareWorldImage ? ReadPresentation() : null;
+            if (frame != null)
+            {
+                long start = Stopwatch.GetTimestamp();
+                Camera camera = PrepareRenderCamera(frame, presentationAlpha);
+                GameMain.LightManager.DrawCapturedObstruction(graphics, spriteBatch, camera, frame.Effects.Cursor,
+                    frame.Poses.CapturedLos, frame.Effects.ObstructVision);
+                GameMain.PerformanceCounter.AddElapsedTicks("Draw:Map:LOS", Stopwatch.GetTimestamp() - start);
+                WaterRenderer.Instance.PrepareGeometry(frame.Water, camera, presentationAlpha);
+
+                GameMain.TryCaptureWorldImage(() =>
+                {
+                    if (generation != presentationFrames || generation.HasUnreadPublication ||
+                        !frame.Stamp.IsCurrent(resources)) { return; }
+                    long captureStart = Stopwatch.GetTimestamp();
+                    completedImage ??= new RenderTarget2D(graphics, GameMain.GraphicsWidth, GameMain.GraphicsHeight,
+                        false, graphics.PresentationParameters.BackBufferFormat, graphics.PresentationParameters.DepthStencilFormat,
+                        graphics.PresentationParameters.MultiSampleCount, RenderTargetUsage.PreserveContents);
+                    var commands = graphics.CaptureDrawCommands(() =>
+                    {
+                        using var target = graphics.CapturePresentationTarget(completedImage);
+                        long hudStart = QueueWorldDraw(deltaTime, graphics, spriteBatch, frame, losPrepared: true);
+                        SubmitWorldHud(spriteBatch, hudStart);
+                    });
+                    long now = Stopwatch.GetTimestamp();
+                    worldCommandCaptureTicks = now - start;
+                    pendingWorldImage = new PendingWorldImage(commands, frame.Stamp, generation, now, frame.Tick?.Deadline);
+                    GameMain.PerformanceCounter.AddElapsedTicks("Draw:WorldImageExclusive", now - captureStart);
+                });
+
+                if (pendingWorldImage is { } current) { TrySubmitWorldImage(current, allowIdleSubmission: true); }
+            }
+
+            DrawCompletedImage(graphics, spriteBatch);
+        }
+
+        [SnapshotDraw]
+        private void TrySubmitWorldImage(PendingWorldImage frame, bool allowIdleSubmission = false)
+        {
+            if (frame.Generation != presentationFrames || !frame.Stamp.IsCurrent(resources))
+            {
+                DiscardPendingWorldImage();
+                return;
+            }
+
+            bool simulationWasRunning = GameMain.IsGameplayStepRunning;
+            long start = Stopwatch.GetTimestamp();
+            bool submitInIdleWindow = !simulationWasRunning && allowIdleSubmission && worldCommandSubmissionTicks > 0 &&
+                frame.StepDeadline is { } deadline && deadline != lastIdleSubmissionStep &&
+                deadline + simulationStepTicks - start >=
+                    worldCommandCaptureTicks + worldCommandSubmissionTicks + submissionGuardTicks;
+            if (!simulationWasRunning && !submitInIdleWindow && start - frame.CapturedAt < simulationStepTicks)
+            {
+                return;
+            }
+
+            if (submitInIdleWindow)
+            {
+                // Keep one capture's worth of time for the frame that will
+                // be submitted alongside the next simulation step.
+                lastIdleSubmissionStep = frame.StepDeadline.Value;
+            }
+
+            pendingWorldImage = null;
+            var previousImage = completedImageStamp;
+            completedImageStamp = null;
+            frame.Commands.Submit();
+            long now = Stopwatch.GetTimestamp();
+            worldCommandSubmissionTicks = now - start;
+            GameMain.PerformanceCounter.AddElapsedTicks("Draw:WorldCommandSubmission", worldCommandSubmissionTicks);
+            GameMain.PerformanceCounter.AddElapsedTicks("Draw:WorldCommandWait", start - frame.CapturedAt);
+            if (!frame.Stamp.IsCurrent(resources) || frame.Generation != presentationFrames) { return; }
+
+            if (simulationWasRunning && GameMain.IsGameplayStepRunning)
+            {
+                CompletedWorldImagesDuringSimulation++;
+            }
+            if (submitInIdleWindow) { CompletedWorldImagesInIdleWindow++; }
+
+            completedImageStamp = frame.Stamp;
+            if (previousImage != completedImageStamp) { lastImageTime = 0; }
+            if (lastImageTime != 0) { GameMain.PerformanceCounter.AddElapsedTicks("Draw:WorldImageInterval", now - lastImageTime); }
+            lastImageTime = now;
+            CompletedWorldImages++;
+        }
+
+        [SnapshotDraw]
+        private void DrawCompletedImage(GraphicsDevice graphics, SpriteBatch spriteBatch)
+        {
+            if (completedImageStamp is { } stamp && stamp.IsCurrent(resources) && Screen.Selected == this)
+            {
+                spriteBatch.Begin(SpriteSortMode.Deferred, BlendState.Opaque, SamplerState.PointClamp);
+                spriteBatch.Draw(completedImage, graphics.Viewport.Bounds, Color.White);
+                spriteBatch.End();
+                lastDrawnWorldImage = CompletedWorldImages;
+            }
+            else
+            {
+                graphics.Clear(Color.Black);
+                if (GUIMessageBox.MessageBoxes.Count > 0)
+                {
+                    GameMain.TryCaptureWorldImage(() =>
+                    {
+                        spriteBatch.Begin(SpriteSortMode.Deferred, null, GUI.SamplerState, null, GameMain.ScissorTestEnable);
+                        GUI.DrawWithoutWorld(spriteBatch);
+                        spriteBatch.End();
+                    });
+                }
+            }
+        }
+
+        private long lastImageTime;
+        private long lastDrawnWorldImage;
+        internal long CompletedWorldImages { get; private set; }
+        internal long CompletedWorldImagesDuringSimulation { get; private set; }
+        internal long CompletedWorldImagesInIdleWindow { get; private set; }
+
         public override void Draw(double deltaTime, GraphicsDevice graphics, SpriteBatch spriteBatch)
         {
-            var presentation = ReadPresentation();
-            float alpha = presentation?.InterpolationAlpha() ?? (float)Timing.Alpha;
+            using var resourceScope = resources.BeginDraw();
+            if (GameMain.HasGameplaySimulation)
+            {
+                PresentWorld(deltaTime, graphics, spriteBatch);
+                return;
+            }
+            DiscardPendingWorldImage();
+            long hudStart = QueueWorldDraw(deltaTime, graphics, spriteBatch, ReadPresentation());
+            SubmitWorldHud(spriteBatch, hudStart);
+        }
+
+        private long QueueWorldDraw(double deltaTime, GraphicsDevice graphics, SpriteBatch spriteBatch,
+            PresentationFrame presentation, bool losPrepared = false)
+        {
+            float alpha = presentationAlpha;
             Camera cam = PrepareRenderCamera(presentation, alpha);
             using var drawPoses = new WorldRenderPoses.DrawScope(presentation?.Poses, alpha, cam);
             if (presentation == null)
@@ -380,17 +656,11 @@ namespace Barotrauma
             Stopwatch sw = new Stopwatch();
             sw.Start();
 
-            bool skippedPass = false;
             var previousMapState = mapDrawState;
-            mapDrawState = (presentation, alpha);
+            mapDrawState = (presentation, alpha, losPrepared);
             try
             {
                 DrawMap(graphics, spriteBatch, deltaTime);
-            }
-            catch (Exception e) when (CanSkipDrawPass())
-            {
-                SkipDrawPass("world", e, graphics, spriteBatch);
-                skippedPass = true;
             }
             finally
             {
@@ -399,76 +669,39 @@ namespace Barotrauma
 
             sw.Stop();
             GameMain.PerformanceCounter.AddElapsedTicks("Draw:Map", sw.ElapsedTicks);
-            sw.Restart();
+            long hudStart = Stopwatch.GetTimestamp();
 
             spriteBatch.Begin(SpriteSortMode.Deferred, null, GUI.SamplerState, null, GameMain.ScissorTestEnable);
-            try
+            Character controlled = WorldRenderPoses.RenderControlledCharacter;
+            if (controlled != null && cam != null) { controlled.DrawHUD(spriteBatch, cam); }
+
+            if (GameMain.GameSession != null) { GameMain.GameSession.Draw(spriteBatch); }
+
+            if (controlled == null && !GUI.DisableHUD)
             {
-                Character controlled = WorldRenderPoses.RenderControlledCharacter;
-                if (controlled != null && cam != null) { controlled.DrawHUD(spriteBatch, cam); }
-
-                if (GameMain.GameSession != null) { GameMain.GameSession.Draw(spriteBatch); }
-
-                if (controlled == null && !GUI.DisableHUD)
-                {
-                    DrawPositionIndicators(spriteBatch, characters, cam);
-                }
-
-                if (!GUI.DisableHUD)
-                {
-                    foreach (Character c in characters)
-                    {
-                        c.DrawGUIMessages(spriteBatch, cam);
-                    }
-                }
-
-                GUI.Draw(cam, spriteBatch);
-
-                spriteBatch.End();
+                DrawPositionIndicators(spriteBatch, characters, cam);
             }
-            catch (Exception e) when (CanSkipDrawPass())
+
+            if (!GUI.DisableHUD)
             {
-                SkipDrawPass("HUD", e, graphics, spriteBatch);
-                skippedPass = true;
+                foreach (Character c in characters)
+                {
+                    c.DrawGUIMessages(spriteBatch, cam);
+                }
             }
-            if (!skippedPass) { consecutiveSkippedDrawFrames = 0; }
 
-            sw.Stop();
-            GameMain.PerformanceCounter.AddElapsedTicks("Draw:HUD", sw.ElapsedTicks);
-            sw.Restart();
+            GUI.Draw(cam, spriteBatch);
+            return hudStart;
         }
 
-        // Drop a draw pass that throws while the simulation runs (usually a read racing a world update).
-        private const int MaxConsecutiveSkippedDrawFrames = 60;
-        private static int consecutiveSkippedDrawFrames;
-        private static int skippedDrawPassesSinceLog;
-        private static long nextDrawSkipLogTicks;
+        private static void SubmitWorldHud(SpriteBatch spriteBatch, long hudStart)
+        {
+            spriteBatch.End();
+            GameMain.PerformanceCounter.AddElapsedTicks("Draw:HUD", Stopwatch.GetTimestamp() - hudStart);
+        }
+
+        // Retained for diagnostics clients compiled against the previous renderer.
         public static int SkippedDrawPasses { get; private set; }
-
-        private static bool CanSkipDrawPass()
-        {
-#if DEBUG
-            return false;
-#else
-            // A pass that keeps failing is likely a real bug, so let it crash.
-            return GameMain.HasGameplaySimulation && consecutiveSkippedDrawFrames < MaxConsecutiveSkippedDrawFrames;
-#endif
-        }
-
-        private static void SkipDrawPass(string pass, Exception e, GraphicsDevice graphics, SpriteBatch spriteBatch)
-        {
-            spriteBatch.Abandon();
-            graphics.SetRenderTarget(null);
-            graphics.ScissorRectangle = graphics.Viewport.Bounds;
-            consecutiveSkippedDrawFrames++;
-            SkippedDrawPasses++;
-            skippedDrawPassesSinceLog++;
-            long now = Environment.TickCount64;
-            if (now < nextDrawSkipLogTicks) { return; }
-            nextDrawSkipLogTicks = now + 10000;
-            DebugConsole.NewMessage($"Skipped {skippedDrawPassesSinceLog} draw pass(es) because of an exception in the {pass} pass while the simulation thread was running (total {SkippedDrawPasses}): {e.Message}\n{e.StackTrace.CleanupStackTrace()}", Color.Red);
-            skippedDrawPassesSinceLog = 0;
-        }
 
         private static void UpdateCharacterVisibility(IReadOnlyList<Character> characters, Rectangle view, bool updateDrawPositions)
         {
@@ -489,125 +722,40 @@ namespace Barotrauma
             }
         }
         
+        private readonly PositionIndicatorFrame liveIndicators = new();
+
         private void DrawPositionIndicators(SpriteBatch spriteBatch, IReadOnlyList<Character> characters, Camera cam)
         {
-            Sprite subLocationSprite = GUIStyle.SubLocationIcon.Value?.Sprite;
-            Sprite shuttleSprite = GUIStyle.ShuttleIcon.Value?.Sprite;
-            Sprite wreckSprite = GUIStyle.WreckIcon.Value?.Sprite;
-            Sprite caveSprite = GUIStyle.CaveIcon.Value?.Sprite;
-            Sprite outpostSprite = GUIStyle.OutpostIcon.Value?.Sprite;
-            Sprite ruinSprite = GUIStyle.RuinIcon.Value?.Sprite;
-            Sprite enemySprite = GUIStyle.EnemyIcon.Value?.Sprite;
-            Sprite corpseSprite = GUIStyle.CorpseIcon.Value?.Sprite;
-            Sprite beaconSprite = GUIStyle.BeaconIcon.Value?.Sprite;
-
-            foreach (Submarine sub in Submarine.MainSubs)
+            var indicators = ReadPresentation()?.Indicators;
+            if (indicators == null)
             {
-                if (sub == null) { continue; }
-                if (Level.Loaded != null && sub.WorldPosition.Y < Level.MaxEntityDepth) { continue; }
-
-                Vector2 position = sub.SubBody != null ? sub.WorldPosition : sub.HiddenSubPosition;
-
-                Color indicatorColor = sub == Submarine.MainSub ? Color.LightBlue * 0.5f : GUIStyle.Red * 0.5f;
-                Sprite displaySprite = sub.Info.HasTag(SubmarineTag.Shuttle) ? shuttleSprite : subLocationSprite;
-                if (displaySprite != null)
-                {
-                    GUI.DrawIndicator(
-                        spriteBatch, position, cam,
-                        Math.Max(sub.Borders.Width, sub.Borders.Height),
-                        displaySprite, indicatorColor);
-                }
+                liveIndicators.Capture(characters);
+                indicators = liveIndicators;
             }
-            
-            if (!GameMain.DevMode) { return;}
-            
-            if (Level.Loaded != null)
-            {
-                foreach (Level.Cave cave in Level.Loaded.Caves)
-                {
-                    Vector2 position = cave.StartPos.ToVector2();
-                    
-                    Color indicatorColor = Color.Yellow * 0.5f;
-                    if (caveSprite != null)
-                    {
-                        GUI.DrawIndicator(
-                            spriteBatch, position, cam, hideDist: 3000f,
-                            caveSprite, indicatorColor);
-                    }
-                }
-            }
-            
-            foreach (Submarine submarine in Submarine.Loaded)
-            {
-                if (Submarine.MainSubs.Contains(submarine)) { continue; }
-                
-                Vector2 position = submarine.WorldPosition;
-
-                Color teamColorIndicator = submarine.TeamID switch
-                {
-                    CharacterTeamType.Team1 => Color.LightBlue * 0.5f,
-                    CharacterTeamType.Team2 => GUIStyle.Red * 0.5f,
-                    CharacterTeamType.FriendlyNPC => GUIStyle.Yellow * 0.5f,
-                    _ => Color.Green * 0.5f
-                };
-                
-                Color indicatorColor = submarine.Info.Type switch
-                {
-                    SubmarineType.Outpost => Color.LightGreen,
-                    SubmarineType.Wreck => Color.SaddleBrown,
-                    SubmarineType.BeaconStation => Color.Azure,
-                    SubmarineType.Ruin => Color.Purple,
-                    _ => teamColorIndicator
-                };
-                
-                Sprite displaySprite = submarine.Info.Type switch
-                {
-                    SubmarineType.Outpost => outpostSprite,
-                    SubmarineType.Wreck => wreckSprite,
-                    SubmarineType.BeaconStation => beaconSprite,
-                    SubmarineType.Ruin => ruinSprite,
-                    _ => subLocationSprite
-                };
-                
-                // use a little dimmer color for transports
-                if (submarine.Info.SubmarineClass == SubmarineClass.Transport) { indicatorColor *= 0.75f; }
-                
-                if (displaySprite != null)
-                {
-                    GUI.DrawIndicator(
-                        spriteBatch, position, cam, hideDist: Math.Max(submarine.Borders.Width, submarine.Borders.Height),
-                        displaySprite, indicatorColor);
-                }
-            }
-            
-            // markers for all enemies and corpses
-            foreach (Character character in characters)
-            {
-                Vector2 position = character.WorldPosition;
-                Color indicatorColor = Color.DarkRed * 0.5f;
-                if (character.IsDead) { indicatorColor = Color.DarkGray * 0.5f; }
-                
-                if (character.TeamID != CharacterTeamType.None) { continue;}
-                
-                Sprite displaySprite = character.IsDead ? corpseSprite : enemySprite;
-                
-                if (displaySprite != null)
-                {
-                    GUI.DrawIndicator(
-                        spriteBatch, position, cam, hideDist: 3000f,
-                        displaySprite, indicatorColor);
-                }
-            }
+            indicators.Draw(spriteBatch, cam);
         }
         
         // Keep the render passes in DrawMap so existing Harmony transpilers can match their IL.
         public void DrawMap(GraphicsDevice graphics, SpriteBatch spriteBatch, double deltaTime)
         {
+            using var resourceScope = resources.BeginDraw();
+            if (GameMain.HasGameplaySimulation && !mapDrawState.HasValue)
+            {
+                GameMain.TryCaptureWorldImage(() =>
+                {
+                    if (ReadPresentation() != null && !presentationFrames.HasUnreadPublication)
+                    {
+                        DrawMap(graphics, spriteBatch, deltaTime);
+                    }
+                });
+                return;
+            }
             var state = mapDrawState;
             var presentation = state.HasValue
                 ? state.Value.Frame
                 : ReadPresentation();
-            float alpha = state?.Alpha ?? presentation?.InterpolationAlpha() ?? (float)Timing.Alpha;
+            if (presentation == null && GameMain.HasGameplaySimulation) { return; }
+            float alpha = state?.Alpha ?? presentationAlpha;
             Camera cam = state.HasValue ? Cam : PrepareRenderCamera(presentation, alpha);
             using var drawPoses = new WorldRenderPoses.DrawScope(presentation?.Poses, alpha, cam);
 
@@ -622,7 +770,7 @@ namespace Barotrauma
             var water = presentation?.Water;
             var characters = presentation?.Poses.Characters ?? Character.CharacterList;
             WorldEffects effects = presentation is { } captured
-                ? captured.Effects.ReadCurrent()
+                ? captured.Effects
                 : GameMain.HasGameplaySimulation ? default : CaptureWorldEffects();
             if (presentation == null) { GameMain.ParticleManager.UpdateTransforms(); }
 
@@ -635,16 +783,24 @@ namespace Barotrauma
             sw.Start();
 
             GameMain.LightManager.ObstructVisionAmount = effects.ObstructVision;
-            GameMain.LightManager.UpdateObstructVision(graphics, spriteBatch, cam, effects.Cursor);
-
-            sw.Stop();
-            GameMain.PerformanceCounter.AddElapsedTicks("Draw:Map:LOS", sw.ElapsedTicks);
+            if (state?.LosPrepared != true)
+            {
+                GameMain.LightManager.UpdateObstructVision(graphics, spriteBatch, cam, effects.Cursor);
+                GameMain.PerformanceCounter.AddElapsedTicks("Draw:Map:LOS", sw.ElapsedTicks);
+            }
             sw.Restart();
 
 
-            static bool IsFromOutpostDrawnBehindSubs(Entity e)
-                => e.Submarine is { Info.OutpostGenerationParams.DrawBehindSubs: true };
+            static bool IsBackground(MapEntity e, bool outpost) =>
+                e is Structure s && (e.SpriteDepth >= 0.9f || s.Prefab.BackgroundSprite != null) &&
+                (e.Submarine is { Info.OutpostGenerationParams.DrawBehindSubs: true }) == outpost;
 
+            void DrawBackLayer(IReadOnlyList<MapEntity> layer, Predicate<MapEntity> filter)
+            {
+                if (layer == null) { Submarine.DrawBack(spriteBatch, false, filter); return; }
+                for (int i = 0; i < layer.Count; i++) { layer[i].Draw(spriteBatch, false, true); }
+            }
+            var map = presentation?.Poses.Map;
             //------------------------------------------------------------------------
             graphics.SetRenderTarget(renderTarget);
             graphics.Clear(Color.Transparent);
@@ -652,7 +808,7 @@ namespace Barotrauma
             //(= the background texture that's revealed when a wall is destroyed) into the background render target
             //These will be visible through the LOS effect.
             spriteBatch.Begin(SpriteSortMode.BackToFront, BlendState.NonPremultiplied, depthStencilState: DepthStencilState.None, transformMatrix: cam.Transform);
-            Submarine.DrawBack(spriteBatch, false, e => e is Structure s && (e.SpriteDepth >= 0.9f || s.Prefab.BackgroundSprite != null) && !IsFromOutpostDrawnBehindSubs(e));
+            DrawBackLayer(map?.Backgrounds, static e => IsBackground(e, false));
             spriteBatch.End();
 
             sw.Stop();
@@ -714,7 +870,7 @@ namespace Barotrauma
             }
 
             spriteBatch.Begin(SpriteSortMode.BackToFront, BlendState.NonPremultiplied, depthStencilState: DepthStencilState.None, transformMatrix: cam.Transform);
-            Submarine.DrawBack(spriteBatch, false, e => e is Structure s && (e.SpriteDepth >= 0.9f || s.Prefab.BackgroundSprite != null) && IsFromOutpostDrawnBehindSubs(e));
+            DrawBackLayer(map?.OutpostBackgrounds, static e => IsBackground(e, true));
             spriteBatch.End();
 
             //draw alpha blended particles that are in water and behind subs
@@ -750,7 +906,7 @@ namespace Barotrauma
 
             //Draw the rest of the structures, characters and front structures
             spriteBatch.Begin(SpriteSortMode.BackToFront, BlendState.NonPremultiplied, depthStencilState: DepthStencilState.None, transformMatrix: cam.Transform);
-            Submarine.DrawBack(spriteBatch, false, e => e is not Structure || e.SpriteDepth < 0.9f);
+            DrawBackLayer(map?.Interior, static e => e is not Structure || e.SpriteDepth < 0.9f);
             Submarine.DrawPaintedColors(spriteBatch, false, depth: 0.8f);
             DrawCharacters(deformed: false, firstPass: true);
             spriteBatch.End();
@@ -771,15 +927,14 @@ namespace Barotrauma
                 for (int i = characters.Count - 1; i >= 0; i--)
                 {
                     Character c = characters[i];
-                    if (!c.IsVisible) { continue; }
-                    if (c.Params.DrawLast == firstPass) { continue; }
-                    if (deformed)
+                    if (presentation != null)
                     {
-                        if (c.AnimController.Limbs.All(l => l.DeformSprite == null)) { continue; }
+                        if (!presentation.Poses.DrawCharacterInPass(c, deformed, firstPass)) { continue; }
                     }
-                    else
+                    else if (!c.IsVisible || c.Params.DrawLast == firstPass ||
+                        deformed != c.AnimController.Limbs.Any(l => l.DeformSprite != null))
                     {
-                        if (c.AnimController.Limbs.Any(l => l.DeformSprite != null)) { continue; }
+                        continue;
                     }
                     c.Draw(spriteBatch, Cam);
                 }
@@ -870,8 +1025,15 @@ namespace Barotrauma
             Level.Loaded?.DrawDebugOverlay(spriteBatch, cam);            
             if (GameMain.DebugDraw)
             {
-                MapEntity.MapEntityList.ForEach(me => me.AiTarget?.Draw(spriteBatch));
-                foreach (Character c in characters) { c.AiTarget?.Draw(spriteBatch); }
+                if (presentation != null)
+                {
+                    foreach (var target in presentation.Poses.DebugTargets) { target.Draw(spriteBatch, cam.Zoom); }
+                }
+                else
+                {
+                    MapEntity.MapEntityList.ForEach(me => me.AiTarget?.Draw(spriteBatch));
+                    foreach (Character c in characters) { c.AiTarget?.Draw(spriteBatch); }
+                }
                 if (GameMain.GameSession?.EventManager != null)
                 {
                     GameMain.GameSession.EventManager.DebugDraw(spriteBatch);
@@ -883,23 +1045,51 @@ namespace Barotrauma
             GameMain.PerformanceCounter.AddElapsedTicks("Draw:Map:FrontMisc", sw.ElapsedTicks);
             sw.Restart();
 
-            if (GameMain.LightManager.LosEnabled && GameMain.LightManager.LosMode != LosMode.None && effects.HasLosTarget)
-            {
-                GameMain.LightManager.LosEffect.CurrentTechnique = GameMain.LightManager.LosEffect.Techniques["LosShader"];
+            DrawMapComposition(graphics, spriteBatch, effects, cam.Zoom, water?.WavePosition ?? WaterRenderer.Instance.WavePos,
+                GameMain.LightManager.LosEffect, GameMain.LightManager.LosTexture, GameMain.LightManager.AmbientLight);
 
-                GameMain.LightManager.LosEffect.Parameters["blurDistance"].SetValue(0.005f);
-                GameMain.LightManager.LosEffect.Parameters["xTexture"].SetValue(renderTargetBackground);
-                GameMain.LightManager.LosEffect.Parameters["xLosTexture"].SetValue(GameMain.LightManager.LosTexture);
-                GameMain.LightManager.LosEffect.Parameters["xLosAlpha"].SetValue(GameMain.LightManager.LosAlpha);
+            SpeechBubbleManager.DrawSpeechBubbles(spriteBatch, cam);
+
+            if (effects.FadeToBlack > 0.0f)
+            {
+                spriteBatch.Begin(SpriteSortMode.Deferred);
+                GUI.DrawRectangle(spriteBatch, new Rectangle(0, 0, GameMain.GraphicsWidth, GameMain.GraphicsHeight), Color.Lerp(Color.TransparentBlack, Color.Black, effects.FadeToBlack), isFilled: true);
+                spriteBatch.End();
+            }
+
+            if (GameMain.LightManager.DebugLos)
+            {
+                GameMain.LightManager.DebugDrawLos(spriteBatch, cam);
+            }
+
+            sw.Stop();
+            GameMain.PerformanceCounter.AddElapsedTicks("Draw:Map:PostProcess", sw.ElapsedTicks);
+            sw.Restart();
+        }
+
+        // The render graph owns the textures and the distortions collected by its draw passes.
+        // Colors and optical effects come from the same world frame as the geometry.
+        [SnapshotDraw]
+        private void DrawMapComposition(GraphicsDevice graphics, SpriteBatch spriteBatch,
+            WorldEffects effects, float cameraZoom, Vector2 wavePosition, Effect losEffect, Texture2D losTexture, Color ambientLight)
+        {
+            if (effects.LosMode != LosMode.None)
+            {
+                losEffect.CurrentTechnique = losEffect.Techniques["LosShader"];
+
+                losEffect.Parameters["blurDistance"].SetValue(0.005f);
+                losEffect.Parameters["xTexture"].SetValue(renderTargetBackground);
+                losEffect.Parameters["xLosTexture"].SetValue(losTexture);
+                losEffect.Parameters["xLosAlpha"].SetValue(effects.LosAlpha);
 
                 Color losColor;
-                if (GameMain.LightManager.LosMode == LosMode.Transparent)
+                if (effects.LosMode == LosMode.Transparent)
                 {
                     //convert the los color to HLS and make sure the luminance of the color is always the same
                     //as the luminance of the ambient light color
                     float r = Math.Min(effects.DamageOverlay * 0.5f, 0.5f);
-                    Vector3 ambientLightHls = GameMain.LightManager.AmbientLight.RgbToHLS();
-                    Vector3 losColorHls = Color.Lerp(GameMain.LightManager.AmbientLight, Color.Red, r).RgbToHLS();
+                    Vector3 ambientLightHls = ambientLight.RgbToHLS();
+                    Vector3 losColorHls = Color.Lerp(ambientLight, Color.Red, r).RgbToHLS();
                     losColorHls.Y = ambientLightHls.Y;
                     losColor = ToolBox.HLSToRGB(losColorHls);
                 }
@@ -908,12 +1098,12 @@ namespace Barotrauma
                     losColor = Color.Black;
                 }
 
-                GameMain.LightManager.LosEffect.Parameters["xColor"].SetValue(losColor.ToVector4());
+                losEffect.Parameters["xColor"].SetValue(losColor.ToVector4());
 
                 graphics.BlendState = BlendState.NonPremultiplied;
                 graphics.SamplerStates[0] = SamplerState.PointClamp;
                 graphics.SamplerStates[1] = SamplerState.PointClamp;
-                GameMain.LightManager.LosEffect.CurrentTechnique.Passes[0].Apply();
+                losEffect.CurrentTechnique.Passes[0].Apply();
                 GraphicsQuad.Render();
                 graphics.SamplerStates[0] = SamplerState.LinearWrap;
                 graphics.SamplerStates[1] = SamplerState.LinearWrap;
@@ -934,12 +1124,12 @@ namespace Barotrauma
 
             float BlurStrength = effects.Blur * 0.005f;
             float DistortStrength = effects.Distortion;
-            Vector3 chromaticAberrationStrength = GameSettings.CurrentConfig.Graphics.ChromaticAberration ?
+            Vector3 chromaticAberrationStrength = effects.ChromaticAberrationEnabled ?
                 new Vector3(-0.02f, -0.01f, 0.0f) : Vector3.Zero;
 
             Vector3 aberrationScale = new Vector3(-0.03f, -0.015f, 0.0f);
             chromaticAberrationStrength += aberrationScale * effects.LevelChromaticAberration;
-            if (effects.ControlledCharacter && GameSettings.CurrentConfig.Graphics.RadialDistortion)
+            if (effects.ControlledCharacter && effects.RadialDistortionEnabled)
             {
                 chromaticAberrationStrength -= Vector3.One * effects.RadialDistortion;
             }
@@ -960,7 +1150,7 @@ namespace Barotrauma
             {
                 postProcessTechnique += "Distort";
                 PostProcessEffect.Parameters["distortScale"].SetValue(Vector2.One * DistortStrength);
-                PostProcessEffect.Parameters["distortUvOffset"].SetValue((water?.WavePosition ?? WaterRenderer.Instance.WavePos) * 0.001f);
+                PostProcessEffect.Parameters["distortUvOffset"].SetValue(wavePosition * 0.001f);
             }
 
             graphics.BlendState = BlendState.Opaque;
@@ -979,7 +1169,7 @@ namespace Barotrauma
 
                     PostProcessEffect.Parameters["positionalDistortionStrength"].SetValue(strength);
                     PostProcessEffect.Parameters["positionalDistortionOrigin"].SetValue(origin);
-                    PostProcessEffect.Parameters["positionalDistortionRadius"].SetValue(radius / 1000.0f * cam.Zoom);
+                    PostProcessEffect.Parameters["positionalDistortionRadius"].SetValue(radius / 1000.0f * cameraZoom);
                     PostProcessEffect.Parameters["positionalDistortionAspectRatio"].SetValue(GameMain.GraphicsWidth / (float)GameMain.GraphicsHeight);
                     PostProcessEffect.CurrentTechnique.Passes[0].Apply();
 
@@ -1007,24 +1197,6 @@ namespace Barotrauma
                 PostProcessEffect.CurrentTechnique.Passes[0].Apply();
             }
             GraphicsQuad.Render();
-
-            SpeechBubbleManager.DrawSpeechBubbles(spriteBatch, cam);
-
-            if (effects.FadeToBlack > 0.0f)
-            {
-                spriteBatch.Begin(SpriteSortMode.Deferred);
-                GUI.DrawRectangle(spriteBatch, new Rectangle(0, 0, GameMain.GraphicsWidth, GameMain.GraphicsHeight), Color.Lerp(Color.TransparentBlack, Color.Black, effects.FadeToBlack), isFilled: true);
-                spriteBatch.End();
-            }
-
-            if (GameMain.LightManager.DebugLos)
-            {
-                GameMain.LightManager.DebugDrawLos(spriteBatch, cam);
-            }
-
-            sw.Stop();
-            GameMain.PerformanceCounter.AddElapsedTicks("Draw:Map:PostProcess", sw.ElapsedTicks);
-            sw.Restart();
         }
 
         partial void UpdateProjSpecific(double deltaTime)

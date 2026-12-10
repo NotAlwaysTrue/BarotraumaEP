@@ -505,7 +505,7 @@ namespace Microsoft.Xna.Framework
                 _suppressDraw = false;
             else
             {
-                DoDraw(_gameTime);
+                DrawFrame(_gameTime);
             }
 
             if (_shouldExit)
@@ -654,6 +654,10 @@ namespace Microsoft.Xna.Framework
                 TouchPanelState.CurrentTimestamp = gameTime.TotalGameTime;
             }
         }
+
+        // Hosts with a concurrent simulation can acquire presentation ownership
+        // before any Draw hooks run, or leave the previously presented image up.
+        protected virtual void DrawFrame(GameTime gameTime) => DoDraw(gameTime);
 
         internal void DoDraw(GameTime gameTime)
         {

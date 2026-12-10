@@ -74,7 +74,14 @@ namespace Barotrauma
 
         public float Depth
         {
-            get { return depth; }
+            get
+            {
+#if CLIENT
+                return Ragdoll.GetSpriteDrawDepth(this, depth);
+#else
+                return depth;
+#endif
+            }
             set { depth = MathHelper.Clamp(value, 0.001f, 0.999f); }
         }
 
