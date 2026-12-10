@@ -34,11 +34,14 @@ internal sealed class WorldRenderPoses
         internal readonly LosGeometryBatch Geometry = new();
         internal Vector2? TargetPosition;
         internal bool HasGeometry;
+        internal long Revision;
     }
     private readonly LosFrame los = new();
+    internal LosFrame CapturedLos => los;
     internal static LosFrame Los => currentFrame?.los;
     internal void CaptureLos(Rectangle view)
     {
+        los.Revision++;
         var target = LightManager.ViewTarget;
         los.TargetPosition = target?.WorldPosition;
         los.HasGeometry = target != null && GameMain.LightManager.LosEnabled && GameMain.LightManager.LosMode != LosMode.None;

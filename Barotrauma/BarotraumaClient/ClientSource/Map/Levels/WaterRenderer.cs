@@ -86,6 +86,19 @@ namespace Barotrauma
         private readonly Vector3[] tempCorners = new Vector3[4];
         // Bound only while drawing on the render thread, including Harmony callbacks.
         private WaterRenderFrame activeFrame;
+        private (WaterRenderFrame Frame, long Revision, Matrix Camera, Rectangle View, float Alpha, int Width, int Height)? preparedGeometry;
+
+        internal void InvalidateGeometry() => preparedGeometry = null;
+
+        internal void PrepareGeometry(WaterRenderFrame frame, Camera cam, float alpha)
+        {
+            var key = (frame, frame.Revision, cam.Transform, cam.WorldView, frame.MovingSurfaces ? alpha : 0.0f,
+                GameMain.GraphicsWidth, GameMain.GraphicsHeight);
+            if (preparedGeometry == key) { return; }
+            ResetBuffers(frame);
+            Hull.UpdateVertices(cam, this, frame, alpha);
+            preparedGeometry = key;
+        }
 
         internal void DrawWaterFrame(SpriteBatch spriteBatch, RenderTarget2D texture, Camera cam, WaterRenderFrame frame, float alpha)
         {
@@ -93,14 +106,14 @@ namespace Barotrauma
             activeFrame = frame;
             try
             {
-                ResetBuffers();
                 if (frame == null)
                 {
+                    ResetBuffers();
                     Hull.UpdateVertices(cam, this);
                 }
                 else
                 {
-                    Hull.UpdateVertices(cam, this, frame, alpha);
+                    PrepareGeometry(frame, cam, alpha);
                 }
                 RenderWater(spriteBatch, texture, cam);
             }
@@ -183,7 +196,7 @@ namespace Barotrauma
 
             foreach (KeyValuePair<EntityGrid, VertexPositionColorTexture[]> subVerts in IndoorsVertices)
             {
-                if (!PositionInIndoorsBuffer.ContainsKey(subVerts.Key) || PositionInIndoorsBuffer[subVerts.Key] == 0) { continue; }
+                if (!PositionInIndoorsBuffer.TryGetValue(subVerts.Key, out int count) || count == 0) { continue; }
 
                 Vector2 submarinePosition = frame == null
                     ? subVerts.Key.Submarine?.WorldPosition ?? Vector2.Zero
@@ -201,7 +214,7 @@ namespace Barotrauma
 
                 WaterEffect.CurrentTechnique.Passes[0].Apply();
 
-                spriteBatch.GraphicsDevice.DrawUserPrimitives(PrimitiveType.TriangleList, subVerts.Value, 0, PositionInIndoorsBuffer[subVerts.Key] / 3);
+                spriteBatch.GraphicsDevice.DrawUserPrimitives(PrimitiveType.TriangleList, subVerts.Value, 0, count / 3);
             }
 
             WaterEffect.Parameters["xTexture"].SetValue((Texture2D)null);
@@ -232,9 +245,11 @@ namespace Barotrauma
         }
 
         private readonly List<EntityGrid> buffersToRemove = new List<EntityGrid>();
-        public void ResetBuffers()
+        public void ResetBuffers() => ResetBuffers(activeFrame);
+
+        private void ResetBuffers(WaterRenderFrame frame)
         {
-            WaterRenderFrame frame = activeFrame;
+            InvalidateGeometry();
             PositionInBuffer = 0;
             PositionInIndoorsBuffer.Clear();
             buffersToRemove.Clear();

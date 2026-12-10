@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -520,6 +520,7 @@ namespace Barotrauma
 
         public static void UpdateVertices(Camera cam, WaterRenderer renderer)
         {
+            var transform = WaterTextureTransform(cam);
             foreach (EntityGrid entityGrid in EntityGrids)
             {
                 if (!IntersectsWaterView(entityGrid.WorldRect, cam.WorldView)) { continue; }
@@ -528,7 +529,7 @@ namespace Barotrauma
                 foreach (Hull hull in allEntities)
                 {
                     UpdateVertices(cam, entityGrid, renderer, hull.rect, hull.Submarine?.DrawPosition ?? Vector2.Zero,
-                        hull.drawSurface, hull.update ? hull.waveY : ReadOnlySpan<float>.Empty, renderer.WavePos);
+                        hull.drawSurface, hull.update ? hull.waveY : ReadOnlySpan<float>.Empty, renderer.WavePos, transform);
                 }
             }
         }
@@ -538,10 +539,16 @@ namespace Barotrauma
             bounds.Y - bounds.Height <= view.Y && bounds.Y >= view.Y - view.Height;
 
         internal static void CaptureWaterFrame(WaterRenderFrame frame, Vector2 wavePosition)
+            => CaptureWaterFrame(frame, wavePosition, null);
+
+        internal static void CaptureWaterFrame(WaterRenderFrame frame, Vector2 wavePosition, Rectangle? view)
         {
             frame.Begin(wavePosition);
             foreach (EntityGrid grid in EntityGrids)
             {
+                var bounds = grid.WorldRect;
+                frame.InteriorOffsets[grid] = grid.Submarine?.WorldPosition ?? Vector2.Zero;
+                if (view is { } envelope && !IntersectsWaterView(bounds, envelope)) { continue; }
                 int first = frame.Surfaces.Count;
                 foreach (Hull hull in grid.GetAllEntities())
                 {
@@ -549,13 +556,13 @@ namespace Barotrauma
                     frame.AddSurface(hull.rect, sub?.PreviousDrawPosition ?? Vector2.Zero, sub?.Position ?? Vector2.Zero,
                         hull.drawSurface, hull.update ? hull.waveY : ReadOnlySpan<float>.Empty);
                 }
-                frame.Grids.Add(new WaterRenderFrame.Grid(grid, grid.WorldRect, first, frame.Surfaces.Count - first));
-                frame.InteriorOffsets[grid] = grid.Submarine?.WorldPosition ?? Vector2.Zero;
+                frame.Grids.Add(new WaterRenderFrame.Grid(grid, bounds, first, frame.Surfaces.Count - first));
             }
         }
 
         internal static void UpdateVertices(Camera cam, WaterRenderer renderer, WaterRenderFrame frame, float alpha)
         {
+            var transform = WaterTextureTransform(cam);
             foreach (var grid in frame.Grids)
             {
                 if (!IntersectsWaterView(grid.Bounds, cam.WorldView)) { continue; }
@@ -565,7 +572,7 @@ namespace Barotrauma
                     var surface = frame.Surfaces[i];
                     Vector2 subPosition = Vector2.Lerp(surface.PreviousSubPosition, surface.SubPosition, alpha);
                     UpdateVertices(cam, grid.Key, renderer, surface.Bounds, subPosition, surface.WaterLevel,
-                        frame.ReadWaves(surface), frame.WavePosition);
+                        frame.ReadWaves(surface), frame.WavePosition, transform);
                 }
             }
         }
@@ -575,8 +582,11 @@ namespace Barotrauma
         private static readonly Vector3[] prevCorners = new Vector3[2];
         private static readonly Vector2[] prevUVs = new Vector2[2];
 
+        private static Matrix WaterTextureTransform(Camera cam) =>
+            cam.Transform * Matrix.CreateOrthographic(GameMain.GraphicsWidth, GameMain.GraphicsHeight, -1, 1) * 0.5f;
+
         private static void UpdateVertices(Camera cam, EntityGrid entityGrid, WaterRenderer renderer,
-            Rectangle rect, Vector2 submarinePos, float drawSurface, ReadOnlySpan<float> waveY, Vector2 wavePosition)
+            Rectangle rect, Vector2 submarinePos, float drawSurface, ReadOnlySpan<float> waveY, Vector2 wavePosition, in Matrix transform)
         {
             //if there's no more space in the buffer, don't render the water in the hull
             //not an ideal solution, but this seems to only happen in cases where the missing
@@ -594,7 +604,6 @@ namespace Barotrauma
             if (bottom > cam.WorldView.Y || top < cam.WorldView.Y - cam.WorldView.Height) { return; }
             if (rect.X + submarinePos.X > cam.WorldView.Right || rect.Right + submarinePos.X < cam.WorldView.X) { return; }
 
-            Matrix transform = cam.Transform * Matrix.CreateOrthographic(GameMain.GraphicsWidth, GameMain.GraphicsHeight, -1, 1) * 0.5f;
             if (waveY.IsEmpty)
             {
                 // create the four corners of our triangle.
@@ -624,14 +633,12 @@ namespace Barotrauma
                 return;
             }
 
-            if (!renderer.IndoorsVertices.ContainsKey(entityGrid))
+            if (!renderer.IndoorsVertices.TryGetValue(entityGrid, out var indoorVertices))
             {
-                renderer.IndoorsVertices[entityGrid] = new VertexPositionColorTexture[WaterRenderer.DefaultIndoorsBufferSize];
+                indoorVertices = new VertexPositionColorTexture[WaterRenderer.DefaultIndoorsBufferSize];
+                renderer.IndoorsVertices.Add(entityGrid, indoorVertices);
             }
-            if (!renderer.PositionInIndoorsBuffer.ContainsKey(entityGrid))
-            {
-                renderer.PositionInIndoorsBuffer[entityGrid] = 0;
-            }
+            renderer.PositionInIndoorsBuffer.TryGetValue(entityGrid, out int indoorCount);
 
             float x = rect.X + submarinePos.X;
 
@@ -697,7 +704,7 @@ namespace Barotrauma
                     }
                 }
 
-                if (renderer.PositionInIndoorsBuffer[entityGrid] <= renderer.IndoorsVertices[entityGrid].Length - 12 &&
+                if (indoorCount <= indoorVertices.Length - 12 &&
                     cam.Zoom > 0.6f)
                 {
                     const float SurfaceSize = 10.0f;
@@ -717,30 +724,30 @@ namespace Barotrauma
                     surfaceOffset2.Y += (float)Math.Sin((rect.X + i * WaveWidth + width) * SineFrequency2 - wavePosition.X) * 2;
                     surfaceOffset2 *= surfaceScale;
 
-                    int posInBuffer = renderer.PositionInIndoorsBuffer[entityGrid];
+                    int posInBuffer = indoorCount;
 
-                    renderer.IndoorsVertices[entityGrid][posInBuffer + 0] = new VertexPositionColorTexture(corners[3] + surfaceOffset, renderer.IndoorsWaterColor, Vector2.Zero);
-                    renderer.IndoorsVertices[entityGrid][posInBuffer + 1] = new VertexPositionColorTexture(corners[2] + surfaceOffset2, renderer.IndoorsWaterColor, Vector2.Zero);
-                    renderer.IndoorsVertices[entityGrid][posInBuffer + 2] = new VertexPositionColorTexture(corners[5], renderer.IndoorsWaterColor, Vector2.Zero);
+                    indoorVertices[posInBuffer + 0] = new VertexPositionColorTexture(corners[3] + surfaceOffset, renderer.IndoorsWaterColor, Vector2.Zero);
+                    indoorVertices[posInBuffer + 1] = new VertexPositionColorTexture(corners[2] + surfaceOffset2, renderer.IndoorsWaterColor, Vector2.Zero);
+                    indoorVertices[posInBuffer + 2] = new VertexPositionColorTexture(corners[5], renderer.IndoorsWaterColor, Vector2.Zero);
 
-                    renderer.IndoorsVertices[entityGrid][posInBuffer + 3] = new VertexPositionColorTexture(corners[3] + surfaceOffset, renderer.IndoorsWaterColor, Vector2.Zero);
-                    renderer.IndoorsVertices[entityGrid][posInBuffer + 4] = new VertexPositionColorTexture(corners[5], renderer.IndoorsWaterColor, Vector2.Zero);
-                    renderer.IndoorsVertices[entityGrid][posInBuffer + 5] = new VertexPositionColorTexture(corners[4], renderer.IndoorsWaterColor, Vector2.Zero);
+                    indoorVertices[posInBuffer + 3] = new VertexPositionColorTexture(corners[3] + surfaceOffset, renderer.IndoorsWaterColor, Vector2.Zero);
+                    indoorVertices[posInBuffer + 4] = new VertexPositionColorTexture(corners[5], renderer.IndoorsWaterColor, Vector2.Zero);
+                    indoorVertices[posInBuffer + 5] = new VertexPositionColorTexture(corners[4], renderer.IndoorsWaterColor, Vector2.Zero);
 
                     posInBuffer += 6;
-                    renderer.PositionInIndoorsBuffer[entityGrid] = posInBuffer;
+                    indoorCount = posInBuffer;
 
                     if (surfaceScale > 0)
                     {
-                        renderer.IndoorsVertices[entityGrid][posInBuffer + 0] = new VertexPositionColorTexture(corners[3], renderer.IndoorsSurfaceTopColor, Vector2.Zero);
-                        renderer.IndoorsVertices[entityGrid][posInBuffer + 1] = new VertexPositionColorTexture(corners[2], renderer.IndoorsSurfaceTopColor, Vector2.Zero);
-                        renderer.IndoorsVertices[entityGrid][posInBuffer + 2] = new VertexPositionColorTexture(corners[2] + surfaceOffset2, renderer.IndoorsSurfaceBottomColor, Vector2.Zero);
+                        indoorVertices[posInBuffer + 0] = new VertexPositionColorTexture(corners[3], renderer.IndoorsSurfaceTopColor, Vector2.Zero);
+                        indoorVertices[posInBuffer + 1] = new VertexPositionColorTexture(corners[2], renderer.IndoorsSurfaceTopColor, Vector2.Zero);
+                        indoorVertices[posInBuffer + 2] = new VertexPositionColorTexture(corners[2] + surfaceOffset2, renderer.IndoorsSurfaceBottomColor, Vector2.Zero);
 
-                        renderer.IndoorsVertices[entityGrid][posInBuffer + 3] = new VertexPositionColorTexture(corners[3], renderer.IndoorsSurfaceTopColor, Vector2.Zero);
-                        renderer.IndoorsVertices[entityGrid][posInBuffer + 4] = new VertexPositionColorTexture(corners[2] + surfaceOffset2, renderer.IndoorsSurfaceBottomColor, Vector2.Zero);
-                        renderer.IndoorsVertices[entityGrid][posInBuffer + 5] = new VertexPositionColorTexture(corners[3] + surfaceOffset, renderer.IndoorsSurfaceBottomColor, Vector2.Zero);
+                        indoorVertices[posInBuffer + 3] = new VertexPositionColorTexture(corners[3], renderer.IndoorsSurfaceTopColor, Vector2.Zero);
+                        indoorVertices[posInBuffer + 4] = new VertexPositionColorTexture(corners[2] + surfaceOffset2, renderer.IndoorsSurfaceBottomColor, Vector2.Zero);
+                        indoorVertices[posInBuffer + 5] = new VertexPositionColorTexture(corners[3] + surfaceOffset, renderer.IndoorsSurfaceBottomColor, Vector2.Zero);
 
-                        renderer.PositionInIndoorsBuffer[entityGrid] += 6;
+                        indoorCount += 6;
                     }
                 }
 
@@ -751,6 +758,7 @@ namespace Barotrauma
                     width -= (int)Math.Max((x + WaveWidth) - (rect.Right + submarinePos.X), 0);
                 }
             }
+            renderer.PositionInIndoorsBuffer[entityGrid] = indoorCount;
         }
 
         public void ClientEventWrite(IWriteMessage msg, NetEntityEvent.IData extraData = null)

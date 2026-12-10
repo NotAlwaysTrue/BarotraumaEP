@@ -45,6 +45,7 @@ namespace Barotrauma
         private Exception gameplaySimulationFailure;
         private readonly Queue<(Action Run, Action Discard)> mainThreadWorldHandoffs = new();
         internal static bool HasGameplaySimulation => Instance?.gameplaySimulation != null;
+        internal static bool CanPrepareWorldImage => Instance?.gameplaySimulation?.BetweenSimulationSteps == true;
         public static int CurrentUpdateRate
         {
             get; private set;
@@ -1480,7 +1481,6 @@ namespace Barotrauma
             GameScreen.CaptureParallelDrawData = CanCaptureParallelDraw();
             if (drawHandoffRequested == 0 && GameScreen.CaptureParallelDrawData)
             {
-                drawHandoffRequested = 0;
                 base.DrawFrame(gameTime);
                 return;
             }

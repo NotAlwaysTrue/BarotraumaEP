@@ -794,19 +794,42 @@ namespace Barotrauma.Lights
                 }
             }
             if (allowPatchedMethods) { geometry.Build(convexHulls, camView, pos); }
-            else { geometry.BuildGeometry(convexHulls, camView, pos, allowPatchedMethods: false); }
+            else { geometry.Capture(convexHulls, camView, pos); }
         }
+
+        private (WorldRenderPoses.LosFrame Frame, long Revision, RenderTarget2D Target, Matrix Camera, Matrix ShaderCamera, float Scale)? preparedLos;
 
         public void UpdateObstructVision(GraphicsDevice graphics, SpriteBatch spriteBatch, Camera cam, Vector2 lookAtPosition)
         {
-            if ((!LosEnabled || LosMode == LosMode.None) && ObstructVisionAmount <= 0.0f) { return; }
+            preparedLos = null;
             var frame = WorldRenderPoses.Los;
             Vector2? targetPosition = frame != null ? frame.TargetPosition : ViewTarget?.WorldPosition;
+            DrawObstruction(graphics, spriteBatch, cam, lookAtPosition, frame, targetPosition, ObstructVisionAmount,
+                frame?.HasGeometry ?? (LosEnabled && LosMode != LosMode.None));
+        }
+
+        internal void DrawCapturedObstruction(GraphicsDevice graphics, SpriteBatch spriteBatch, Camera cam,
+            Vector2 cursor, WorldRenderPoses.LosFrame frame, float amount)
+        {
+            if ((!frame.HasGeometry && amount <= 0.0f) || !frame.TargetPosition.HasValue) { return; }
+            var key = (frame, frame.Revision, LosTexture, cam.Transform, cam.ShaderTransform, GameSettings.CurrentConfig.Graphics.LightMapScale);
+            if (preparedLos == key) { return; }
+            using (graphics.CapturePresentationTarget(LosTexture))
+            {
+                DrawObstruction(graphics, spriteBatch, cam, cursor, frame, frame.TargetPosition, amount, frame.HasGeometry);
+            }
+            preparedLos = key;
+        }
+
+        private void DrawObstruction(GraphicsDevice graphics, SpriteBatch spriteBatch, Camera cam, Vector2 lookAtPosition,
+            WorldRenderPoses.LosFrame frame, Vector2? targetPosition, float amount, bool drawGeometry)
+        {
+            if (!drawGeometry && amount <= 0.0f) { return; }
             if (!targetPosition.HasValue) { return; }
 
             graphics.SetRenderTarget(LosTexture);
 
-            if (ObstructVisionAmount > 0.0f)
+            if (amount > 0.0f)
             {
                 graphics.Clear(Color.Black);
                 Vector2 diff = lookAtPosition - targetPosition.Value;
@@ -817,9 +840,9 @@ namespace Barotrauma.Lights
                 //the visible area stretches to the maximum when the cursor is this far from the character
                 const float MaxOffset = 256.0f;
                 //the magic numbers here are just based on experimentation
-                float MinHorizontalScale = MathHelper.Lerp(3.5f, 1.5f, ObstructVisionAmount);
+                float MinHorizontalScale = MathHelper.Lerp(3.5f, 1.5f, amount);
                 float MaxHorizontalScale = 10.0f;
-                float VerticalScale = MathHelper.Lerp(4.0f, 1.25f, ObstructVisionAmount);
+                float VerticalScale = MathHelper.Lerp(4.0f, 1.25f, amount);
 
                 Vector2 scale = new Vector2(
                     MathHelper.Clamp(losOffset.Length() / MaxOffset, MinHorizontalScale, MaxHorizontalScale), VerticalScale);
@@ -843,12 +866,13 @@ namespace Barotrauma.Lights
 
             //--------------------------------------
 
-            if (LosEnabled && LosMode != LosMode.None)
+            if (drawGeometry)
             {
                 Matrix shadowTransform = cam.ShaderTransform
                     * Matrix.CreateOrthographic(GameMain.GraphicsWidth, GameMain.GraphicsHeight, -1, 1) * 0.5f;
                 var geometry = frame?.Geometry ?? losGeometry;
                 if (frame == null) { BuildLosGeometry(geometry, ViewTarget, cam.WorldView, allowPatchedMethods: true); }
+                else if (frame.HasGeometry) { geometry.PrepareCaptured(); }
                 if (frame == null || frame.HasGeometry)
                 {
                     if (geometry.ShadowCount > 0)
@@ -897,6 +921,7 @@ namespace Barotrauma.Lights
 
         private void ClearRenderLights()
         {
+            preparedLos = null;
             activeLights.Clear();
             activeShadowCastingLights.Clear();
         }
