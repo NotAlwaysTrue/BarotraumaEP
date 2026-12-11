@@ -153,12 +153,13 @@ namespace Barotrauma.Items.Components
                 case "clear_text" when signal.value != "0":
                     messageHistory.Clear();
 #if CLIENT
-                    //the GUI of a terminal created on the simulation thread is built later on the main thread, with its own filler block
-                    if (historyBox?.Content is { } history)
+                    //queued behind the GUI of earlier messages, which is built on the main thread when this runs on the simulation thread
+                    InitializeGUI(() =>
                     {
+                        if (historyBox?.Content is not { } history) { return; }
                         history.ClearChildren();
                         CreateFillerBlock();
-                    }
+                    });
 #endif
                     break;
             }

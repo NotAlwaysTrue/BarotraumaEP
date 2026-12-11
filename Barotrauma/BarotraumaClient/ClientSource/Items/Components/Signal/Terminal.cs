@@ -110,11 +110,7 @@ namespace Barotrauma.Items.Components
 
         partial void ShowOnDisplay(string input, bool addToHistory, Color color, bool isWelcomeMessage)
         {
-            InitializeGUI(() => ShowOnDisplayInternal(input, addToHistory, color, isWelcomeMessage));
-        }
-
-        private void ShowOnDisplayInternal(string input, bool addToHistory, Color color, bool isWelcomeMessage)
-        {
+            //the history is updated right away, only the GUI part may be deferred to the main thread
             if (addToHistory)
             {
                 messageHistory.Add(new TerminalMessage(input, color, isWelcomeMessage));
@@ -122,6 +118,14 @@ namespace Barotrauma.Items.Components
                 {
                     messageHistory.RemoveAt(0);
                 }
+            }
+            InitializeGUI(() => ShowOnDisplayInternal(input, addToHistory, color));
+        }
+
+        private void ShowOnDisplayInternal(string input, bool addToHistory, Color color)
+        {
+            if (addToHistory)
+            {
                 while (historyBox.Content.CountChildren > MaxMessages)
                 {
                     historyBox.RemoveChild(historyBox.Content.Children.First());
