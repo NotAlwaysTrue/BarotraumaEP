@@ -55,7 +55,12 @@ namespace Barotrauma.Plugins
         /// <summary>
         /// One of the plugin's assemblies is not a .dll file, or is outside the plugin's content package folder.
         /// </summary>
-        DisallowedAssemblyPath
+        DisallowedAssemblyPath,
+
+        /// <summary>
+        /// The plugin directly references a game member that is unavailable in this build.
+        /// </summary>
+        IncompatibleGameApi
     }
 
     public enum AssemblyVerificationResult
@@ -322,8 +327,9 @@ namespace Barotrauma.Plugins
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        internal static PluginLoadResult TryLoadPlugin(PluginInfoFile pluginInfoFile)
+        internal static PluginLoadResult TryLoadPlugin(PluginInfoFile pluginInfoFile, out string? failureDetails)
         {
+            failureDetails = null;
             if (pluginInfoFile.VerificationResult is AssemblyVerificationResult.InvalidSignature)
             {
                 return PluginLoadResult.InvalidSignature;
@@ -345,6 +351,7 @@ namespace Barotrauma.Plugins
             }
             catch (Exception)
             {
+                pluginLoadContext.Unload();
                 return PluginLoadResult.AssemblyFailedToLoad;
             }
 
@@ -377,8 +384,38 @@ namespace Barotrauma.Plugins
                 }
                 catch (Exception)
                 {
+                    pluginLoadContext.Unload();
                     return PluginLoadResult.AssemblyFailedToLoad;
                 }
+            }
+
+            try
+            {
+                foreach (Assembly assembly in pluginLoadContext.Assemblies)
+                {
+                    var missing = PluginAbiPreflight.FindMissingGameMembers(assembly).ToArray();
+                    string[] required = missing.Where(reference => !reference.Optional)
+                        .Select(reference => reference.Description).ToArray();
+                    if (required.Length > 0)
+                    {
+                        failureDetails = $"{Path.GetFileName(assembly.Location)} references unavailable game members.\n" +
+                            string.Join("\n", required);
+                        pluginLoadContext.Unload();
+                        return PluginLoadResult.IncompatibleGameApi;
+                    }
+
+                    foreach (var reference in missing)
+                    {
+                        DebugConsole.AddWarning($"Optional game member unavailable. {reference.Description}",
+                            pluginAssembly: assembly);
+                    }
+                }
+            }
+            catch (Exception e) when (e is IOException or BadImageFormatException or UnauthorizedAccessException)
+            {
+                failureDetails = e.Message;
+                pluginLoadContext.Unload();
+                return PluginLoadResult.AssemblyFailedToLoad;
             }
 
             List<IBarotraumaPlugin> pluginMains = [];
