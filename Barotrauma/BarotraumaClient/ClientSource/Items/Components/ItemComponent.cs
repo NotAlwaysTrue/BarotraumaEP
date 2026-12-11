@@ -827,12 +827,30 @@ namespace Barotrauma.Items.Components
 
         /// <summary>
         /// Runs the code that builds the component's GUI inside GuiFrame. If the GuiFrame creation was deferred,
-        /// this is also deferred to the main thread, after the frame has been created.
+        /// this is also deferred to the main thread, after the frame has been created. On the simulation thread it is posted to the main thread.
         /// </summary>
         protected void InitializeGUI(Action createGui)
         {
             if (!guiFrameDeferred)
             {
+                if (ThreadManager.IsClientSimulationThread)
+                {
+                    // GUI components can't be constructed on the simulation thread, the update queue keeps this in order with the other GUI updates of the step.
+                    GUI.ScheduleUpdate(() =>
+                    {
+                        if (item.Removed || guiFrame == null) { return; }
+                        try
+                        {
+                            createGui();
+                        }
+                        catch (Exception e)
+                        {
+                            deferredGuiFailed = true;
+                            DebugConsole.ThrowError($"Failed to create the GUI of the component \"{GetType().Name}\" in the item \"{item.Name}\". The HUD of the component is disabled.", e);
+                        }
+                    });
+                    return;
+                }
                 createGui();
                 return;
             }
