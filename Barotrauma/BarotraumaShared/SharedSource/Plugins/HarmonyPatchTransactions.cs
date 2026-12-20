@@ -155,6 +155,8 @@ internal sealed class HarmonyPatchTransactions : IDisposable
         MethodInfo? result;
         try
         {
+            // Remove guarded LuaCs prefixes before Harmony can emit a call to an unavailable game member.
+            LuaCsCompatibility.FilterPriorityPrefixes(method, info);
             result = rebuild(method, info);
         }
         catch (Exception installationFailure)

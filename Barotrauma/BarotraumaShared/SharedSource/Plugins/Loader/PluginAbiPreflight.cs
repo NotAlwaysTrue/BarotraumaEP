@@ -80,6 +80,8 @@ internal static class PluginAbiPreflight
         // A single MemberRef token can be shared by both a disabled prefix and live plugin code.
         // Deduplicate repeated instructions only within the same caller.
         var reported = new HashSet<int>();
+        bool deferredPriority = false;
+        string? directCaller = null;
         foreach (TypeDefinition type in module.GetTypes())
         {
             foreach (MethodDefinition caller in type.Methods)
@@ -91,6 +93,11 @@ internal static class PluginAbiPreflight
                     var reference = instruction.Operand as MemberReference;
                     if (reference is GenericInstanceMethod instance) { reference = instance.ElementMethod; }
                     if (reference == null) { continue; }
+                    // Disabling a Harmony registration cannot protect a direct call or a delegate.
+                    if (isMainAssembly && LuaCsCompatibility.IsPriorityPrefix(reference))
+                    {
+                        directCaller ??= caller.FullName;
+                    }
                     int token = reference.MetadataToken.ToInt32();
                     if (!missing.TryGetValue(token, out var member) || !reported.Add(token)) { continue; }
 
@@ -102,10 +109,15 @@ internal static class PluginAbiPreflight
                     else if (isMainAssembly && LuaCsCompatibility.CoversUpdatePriorityReference(module, caller, member))
                     {
                         handling = Disposition.DisableLuaCsUpdatePriority;
+                        deferredPriority = true;
                     }
                     yield return ($"{member.FullName} referenced by {caller.FullName}", handling);
                 }
             }
+        }
+        if (deferredPriority && directCaller != null)
+        {
+            yield return ($"LuaCs MapEntity_UpdateAll_Pre also referenced directly by {directCaller}", Disposition.Required);
         }
     }
 }

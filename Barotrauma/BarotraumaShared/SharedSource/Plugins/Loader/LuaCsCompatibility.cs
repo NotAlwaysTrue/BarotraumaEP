@@ -4,9 +4,13 @@ using System;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using HarmonyLib;
 using Mono.Cecil;
 
@@ -18,24 +22,49 @@ internal static class LuaCsCompatibility
     private const string UpdatePriorityServiceName = "Barotrauma.LuaCs.UpdatePriorityService";
     private const string EventPatchesServiceName = "Barotrauma.LuaCs.HarmonyEventPatchesService";
 
-    // Workshop 2559634234 client and server builds whose prefix and publisher semantics were checked.
-    // LuaCs uses assembly version 1.0.0.0 across releases and exposes no subscription query here.
-    private static readonly HashSet<Guid> gapOxygenModules =
-    [
-        new("ccbfc74d-465d-4bbd-a217-29266ccf03e7"), // Windows client
-        new("a97836a7-6ab0-44bd-9a24-7e2799fddb96"), // Windows server
-        new("cee25096-c1c4-4572-99e3-6f90e19100f9"), // Linux client
-        new("c1de6be9-8fb9-49bb-98bb-b2e5f4fd167a"), // Linux server
-        new("8a1d4d6c-ec04-4ebb-ac39-9d80d9bb9619"), // macOS client
-        new("601b482f-8461-4bc1-b649-5935b0195f66")  // macOS server
-    ];
+    // The fast path omits the whole callback, so a matching dictionary shape alone
+    // isn't sufficient. Check the audited empty-subscriber behavior, independent of
+    // assembly version, token numbering and compiler-generated closure numbering.
+    private static bool HasKnownOxygenBehavior(MethodInfo prefix, Type service, Type key)
+    {
+        string path = prefix.Module.Assembly.Location;
+        if (string.IsNullOrEmpty(path)) { return false; }
+        using var module = ModuleDefinition.ReadModule(path);
+        if (module.Mvid != prefix.Module.ModuleVersionId ||
+            module.LookupToken(prefix.MetadataToken) is not MethodDefinition callback ||
+            module.LookupToken(service.MetadataToken) is not TypeDefinition publisher ||
+            module.LookupToken(key.MetadataToken) is not TypeDefinition keyType) { return false; }
+
+        var publish = publisher.Methods.SingleOrDefault(m => m.Name == "PublishEvent" && m.HasGenericParameters);
+        var convert = keyType.Methods.SingleOrDefault(m => m.Name == "op_Implicit" &&
+            m.Parameters.Count == 1 && m.Parameters[0].ParameterType.FullName == typeof(Type).FullName);
+        if (publish == null || convert == null) { return false; }
+
+        // Cecil renders member references by signature. Changes to any of these
+        // methods turn off only the optimization, never the event or plugin.
+        var lines = new List<string>();
+        foreach (var method in new[] { callback, publish, convert })
+        {
+            if (!method.HasBody) { return false; }
+            lines.Add(method.FullName);
+            foreach (var instruction in method.Body.Instructions) { lines.Add(instruction.ToString()); }
+            foreach (var handler in method.Body.ExceptionHandlers)
+            {
+                lines.Add($"{handler.HandlerType}:{handler.CatchType?.FullName}:{handler.TryStart?.Offset}:" +
+                    $"{handler.TryEnd?.Offset}:{handler.HandlerStart?.Offset}:{handler.HandlerEnd?.Offset}");
+            }
+        }
+        string code = Regex.Replace(string.Join("\n", lines), "DisplayClass[0-9]+_", "DisplayClass_");
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(code))) ==
+            "C5A1D4B586DA8FE1C733240F8B62D82C8694ADB800A9CD8ABB761819DCA9CBA1";
+    }
 
     internal static Func<bool>? TryCreateGapOxygenSkip(MethodInfo prefix, MethodBase original)
     {
         if (original.DeclaringType != typeof(Gap) || original.Name != "UpdateOxygen" ||
             prefix.Name != "Gap_UpdateOxygen_Pre" || prefix.DeclaringType is not { } patches ||
             patches.FullName != EventPatchesServiceName || prefix.ReturnType != typeof(bool) ||
-            !IsLuaCsAssembly(patches.Assembly.GetName().Name) || !gapOxygenModules.Contains(prefix.Module.ModuleVersionId))
+            !prefix.IsStatic || patches.Assembly.GetName().Name != PriorityAssembly)
         {
             return null;
         }
@@ -44,10 +73,11 @@ internal static class LuaCsCompatibility
         {
             var serviceType = patches.Assembly.GetType("Barotrauma.LuaCs.EventService");
             var eventType = patches.Assembly.GetType("Barotrauma.LuaCs.Events.IEventGapOxygenUpdate");
+            if (serviceType == null || eventType == null) { return null; }
             var serviceField = AccessTools.DeclaredField(patches, "_eventService");
             var subscribers = AccessTools.DeclaredField(serviceType, "_subscribers");
             var disposed = AccessTools.DeclaredProperty(serviceType, "IsDisposed");
-            if (serviceType == null || eventType == null || serviceField == null || subscribers == null || disposed == null ||
+            if (serviceField == null || !serviceField.IsStatic || subscribers == null || disposed == null ||
                 !subscribers.FieldType.IsGenericType || subscribers.FieldType.GetGenericTypeDefinition() != typeof(ConcurrentDictionary<,>))
             {
                 return null;
@@ -59,7 +89,8 @@ internal static class LuaCsCompatibility
             var keyConstructor = keyType.GetConstructor([typeof(Type)]);
             var tryGetValue = dictionaryType.GetMethod("TryGetValue", [keyType, bucketType.MakeByRefType()]);
             var isEmpty = bucketType.GetProperty("IsEmpty");
-            if (keyConstructor == null || tryGetValue == null || isEmpty == null) { return null; }
+            if (keyConstructor == null || tryGetValue == null || isEmpty == null ||
+                keyType.DeclaringType != serviceType || !HasKnownOxygenBehavior(prefix, serviceType, keyType)) { return null; }
 
             // Read the live publisher and its typed event bucket. Lua aliases and C# subscriptions
             // share this bucket, and a reload can clear it or replace the publisher entirely.
@@ -75,104 +106,157 @@ internal static class LuaCsCompatibility
                         Expression.OrElse(Expression.Not(hasBucket), Expression.Property(bucket, isEmpty)))))).Compile();
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or NotSupportedException or
-            MemberAccessException or TypeLoadException or TargetInvocationException)
+            MemberAccessException or TypeLoadException or TargetInvocationException or IOException or
+            BadImageFormatException or UnauthorizedAccessException or AmbiguousMatchException)
         {
             // Keep the regular Harmony wrapper if the LuaCs adapter cannot be bound.
             return null;
         }
     }
 
-    // Workshop 2559634234, 1.0.125 for game 1.15.40.0. The UpdatePriorityService
-    // implementation matches across platforms for each side. Do not reuse gapOxygenModules:
-    // it covers a different service and different versions.
 #if CLIENT
     private const string PriorityAssembly = "LuaCsForBarotraumaPluginClient";
-    private static readonly HashSet<Guid> priorityModules =
-    [
-        new("2b992333-cb69-4d78-bf35-6e86c7f87afc"), // Windows
-        new("f59aad75-5754-4ee0-9f99-34e72d3ee36a"), // Linux
-        new("5331b7af-c733-446d-b712-d3635d982d66")  // macOS
-    ];
 #else
     private const string PriorityAssembly = "LuaCsForBarotraumaPluginServer";
-    private static readonly HashSet<Guid> priorityModules =
-    [
-        new("5f5d7645-3862-4439-ab67-8a81b91aebeb"), // Windows
-        new("18f49681-ad3b-4426-a083-3aeecda271be"), // Linux
-        new("c77f6711-dc63-4f78-ba72-c5812360301e")  // macOS
-    ];
 #endif
+    private const string MapPrefix = "MapEntity_UpdateAll_Pre";
+    private const string MapPrefixSignature = "System.Boolean " + UpdatePriorityServiceName +
+        "::" + MapPrefix + "(System.Single,Barotrauma.Camera)";
 
-    // The LuaCs service lives in a second assembly which can outlive a plugin reload.
-    // Keep evidence of a verified removal without rooting a collectible load context.
-    private static WeakReference<Assembly>? disabledPriorityAssembly;
+    internal static bool IsPriorityPrefix(MemberReference method) =>
+        method is MethodReference && method.Name == MapPrefix && method.FullName == MapPrefixSignature;
 
     internal static bool CoversUpdatePriorityReference(ModuleDefinition module, MethodDefinition caller, MemberReference member)
     {
-        return module.Assembly.Name.Name == PriorityAssembly && priorityModules.Contains(module.Mvid) &&
-            caller.IsStatic && !caller.HasGenericParameters &&
-            caller.FullName == "System.Boolean " + UpdatePriorityServiceName + "::MapEntity_UpdateAll_Pre(System.Single,Barotrauma.Camera)" &&
-            member is FieldReference && member.DeclaringType.Scope.Name == typeof(MapEntity).Assembly.GetName().Name &&
-            member.FullName == "System.Collections.Generic.List`1<Barotrauma.Gap> Barotrauma.MapEntity::gapUpdateList";
+        if (module.Assembly.Name.Name != PriorityAssembly ||
+            !caller.IsPrivate || !caller.IsStatic || caller.HasGenericParameters || !IsPriorityPrefix(caller) ||
+            member is not FieldReference || member.DeclaringType.Scope.Name != typeof(MapEntity).Assembly.GetName().Name ||
+            member.FullName != "System.Collections.Generic.List`1<Barotrauma.Gap> Barotrauma.MapEntity::gapUpdateList")
+        {
+            return false;
+        }
+
+        return caller.CustomAttributes.Any(a => a.AttributeType.FullName == typeof(HarmonyPrefix).FullName) &&
+            caller.CustomAttributes.Any(a => a.AttributeType.FullName == typeof(HarmonyPatch).FullName &&
+                a.ConstructorArguments.Count == 2 && a.ConstructorArguments[0].Value is TypeReference target &&
+                target.FullName == typeof(MapEntity).FullName && target.Scope.Name == member.DeclaringType.Scope.Name &&
+                a.ConstructorArguments[1].Value is nameof(MapEntity.UpdateAll));
     }
 
-    internal static bool DisableUpdatePriority(Assembly pluginAssembly, bool required)
-    {
-        string? assemblyName = pluginAssembly.GetName().Name;
-        if (!IsLuaCsAssembly(assemblyName)) { return !required; }
+    // LuaCs registers prefixes synchronously from a second assembly. Limit the filter
+    // to this load, and check both copies dynamically instead of pinning release IDs.
+    [ThreadStatic] private static PriorityGuard? loading;
+    private static WeakReference<Assembly>? disabledPriorityAssembly;
 
-        MethodInfo[] updateMethods =
+    private sealed class PriorityGuard(Assembly plugin)
+    {
+        internal readonly Guid ModuleId = plugin.ManifestModule.ModuleVersionId;
+        internal Type? Service;
+    }
+
+    internal static void FilterPriorityPrefixes(MethodBase original, PatchInfo info)
+    {
+        if (loading is not { } guard || original.Name != nameof(MapEntity.UpdateAll) ||
+            (original.DeclaringType != typeof(MapEntity) && original.DeclaringType != typeof(Character))) { return; }
+
+        bool map = original.DeclaringType == typeof(MapEntity);
+        info.prefixes = Array.FindAll(info.prefixes, patch =>
+        {
+            var method = patch.PatchMethod;
+            if (method.DeclaringType?.FullName != UpdatePriorityServiceName ||
+                method.Module.Assembly.GetName().Name != PriorityAssembly) { return true; }
+
+            if (patch.owner != UpdatePriorityOwner || method.Module.ModuleVersionId != guard.ModuleId ||
+                method.Name != (map ? MapPrefix : "Character_UpdateAll_Pre") ||
+                !method.IsStatic || method.ReturnType != typeof(bool) || !IsUpdateSignature(method) ||
+                !IsUpdateSignature(original))
+            {
+                throw new InvalidOperationException($"Unexpected LuaCs UpdatePriority registration: {method} on {original}.");
+            }
+            if (map) { guard.Service = method.DeclaringType; }
+            return false;
+        });
+
+        static bool IsUpdateSignature(MethodBase method) => method.GetParameters() is
+            [{ ParameterType: var delta }, { ParameterType: var camera }] && delta == typeof(float) && camera == typeof(Camera);
+    }
+
+    private sealed class UnverifiedPriorityException : Exception { }
+
+    internal static bool InitializePlugin(Assembly plugin, bool required, Action initialize)
+    {
+        if (!required)
+        {
+            try { initialize(); }
+            finally
+            {
+                if (IsLuaCsAssembly(plugin.GetName().Name)) { DisableUpdatePriority(plugin, null); }
+            }
+            return true;
+        }
+        if (plugin.GetName().Name != PriorityAssembly || HarmonyPatchTransactions.Active == null) { return false; }
+
+        var previous = loading;
+        var guard = new PriorityGuard(plugin);
+        loading = guard;
+        try
+        {
+            // Roll back other registrations from this Init if the required filter was not observed.
+            HarmonyPatchTransactions.RunPluginLoad(() =>
+            {
+                bool verified;
+                try { initialize(); }
+                finally { verified = DisableUpdatePriority(plugin, guard); }
+                if (!verified) { throw new UnverifiedPriorityException(); }
+            });
+            if (guard.Service != null) { disabledPriorityAssembly = new(guard.Service.Assembly); }
+            return true;
+        }
+        catch (UnverifiedPriorityException) { return false; }
+        finally { loading = previous; }
+    }
+
+    private static bool DisableUpdatePriority(Assembly plugin, PriorityGuard? guard)
+    {
+        MethodInfo[] updates =
         [
             AccessTools.DeclaredMethod(typeof(MapEntity), nameof(MapEntity.UpdateAll), [typeof(float), typeof(Camera)]),
             AccessTools.DeclaredMethod(typeof(Character), nameof(Character.UpdateAll), [typeof(float), typeof(Camera)])
         ];
-
-        // LuaCs installs these patches from a second copy of its assembly in the default load context.
-        MethodInfo? mapPrefix = FindPriorityPrefix(updateMethods[0]);
-        Type? serviceType = (mapPrefix ?? FindPriorityPrefix(updateMethods[1]))?.DeclaringType;
+        var installed = updates.Select(FindPrefix).FirstOrDefault(prefix => prefix != null);
+        Type? serviceType = guard?.Service ?? installed?.DeclaringType;
         if (serviceType == null)
         {
-            // On re-enable the surviving copy does not install the prefixes again.
-            // Absence alone is insufficient on a first load or after a version change.
-            return !required ||
-                (disabledPriorityAssembly?.TryGetTarget(out var previous) == true &&
-                 previous.ManifestModule.ModuleVersionId == pluginAssembly.ManifestModule.ModuleVersionId);
+            // On re-enable the surviving copy may not install the prefixes again.
+            return guard == null || (disabledPriorityAssembly?.TryGetTarget(out var previous) == true &&
+                previous.ManifestModule.ModuleVersionId == guard.ModuleId);
         }
-        disabledPriorityAssembly = null;
-        // If preflight deferred a required reference, verify the actual second copy too.
-        bool matched = !required || (mapPrefix?.Name == "MapEntity_UpdateAll_Pre" &&
-            mapPrefix.Module.ModuleVersionId == pluginAssembly.ManifestModule.ModuleVersionId);
 
-        try
-        {
-            FindActiveService(serviceType)?.Dispose();
-        }
+        disabledPriorityAssembly = null;
+        bool verified = guard == null || (guard.Service != null && installed == null);
+        try { FindActiveService(serviceType)?.Dispose(); }
         catch (Exception e)
         {
-            matched = false;
-            DebugConsole.AddWarning($"Could not dispose LuaCs UpdatePriorityService: {e.Message}", pluginAssembly: pluginAssembly);
+            verified = false;
+            DebugConsole.AddWarning($"Could not dispose LuaCs UpdatePriorityService: {e.Message}", pluginAssembly: plugin);
         }
 
-        // Initialization can fail after installing the prefixes but before publishing the service instance.
+        // Preserve cleanup for unguarded builds and partially initialized services.
         var harmony = new Harmony(UpdatePriorityOwner);
-        foreach (MethodInfo update in updateMethods)
+        foreach (var update in updates)
         {
-            if (FindPriorityPrefix(update) is { } prefix)
-            {
-                harmony.Unpatch(update, prefix);
-            }
+            if (FindPrefix(update) is { } prefix) { harmony.Unpatch(update, prefix); }
         }
 
-        if (!matched || updateMethods.Any(update => FindPriorityPrefix(update) != null)) { return false; }
-        if (required) { disabledPriorityAssembly = new WeakReference<Assembly>(serviceType.Assembly); }
+        if (!verified || updates.Any(update => FindPrefix(update) != null)) { return false; }
         DebugConsole.AddWarning("Disabled LuaCs UpdatePriorityService because it uses an incompatible simulation update path in BarotraumaEP.",
-            pluginAssembly: pluginAssembly);
+            pluginAssembly: plugin);
         return true;
 
-        MethodInfo? FindPriorityPrefix(MethodInfo update) => Harmony.GetPatchInfo(update)?.Prefixes
+        MethodInfo? FindPrefix(MethodInfo update) => Harmony.GetPatchInfo(update)?.Prefixes
             .FirstOrDefault(patch => patch.owner == UpdatePriorityOwner &&
                 patch.PatchMethod.DeclaringType?.FullName == UpdatePriorityServiceName &&
-                patch.PatchMethod.Module.Assembly.GetName().Name == assemblyName)?.PatchMethod;
+                patch.PatchMethod.Module.Assembly.GetName().Name == plugin.GetName().Name)?.PatchMethod;
     }
 
     internal static bool IsHttpCallback(MethodInfo method)

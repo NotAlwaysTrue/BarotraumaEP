@@ -409,7 +409,7 @@ namespace Barotrauma.Plugins
                     {
                         bool deferred = reference.Handling == PluginAbiPreflight.Disposition.DisableLuaCsUpdatePriority;
                         requirePriorityRemoval |= deferred;
-                        string reason = deferred ? "LuaCs UpdatePriority removal required." : "Optional game member unavailable.";
+                        string reason = deferred ? "LuaCs UpdatePriority must be disabled." : "Optional game member unavailable.";
                         DebugConsole.AddWarning($"{reason} {reference.Description}", pluginAssembly: assembly);
                     }
                 }
@@ -446,18 +446,11 @@ namespace Barotrauma.Plugins
                 GCHelperAssemblyPatcher.Patch(mainPluginAssembly);
             }
 
-            bool priorityRemoved;
+            bool compatibilityVerified;
             try
             {
-                try
-                {
-                    pluginMains.ForEach(static x => x.Init());
-                }
-                finally
-                {
-                    // Even a partially initialized service can leave Harmony prefixes installed.
-                    priorityRemoved = LuaCsCompatibility.DisableUpdatePriority(mainPluginAssembly, requirePriorityRemoval);
-                }
+                compatibilityVerified = LuaCsCompatibility.InitializePlugin(mainPluginAssembly, requirePriorityRemoval,
+                    () => pluginMains.ForEach(static x => x.Init()));
             }
             catch (Exception e)
             {
@@ -465,9 +458,9 @@ namespace Barotrauma.Plugins
                 UnloadPlugin(pluginInfoFile);
                 return PluginLoadResult.PluginThrewException;
             }
-            if (requirePriorityRemoval && !priorityRemoved)
+            if (!compatibilityVerified)
             {
-                failureDetails = "Could not verify removal of the LuaCs UpdatePriority patch required by ABI preflight.";
+                failureDetails = "Could not verify that LuaCs UpdatePriority was disabled for the missing MapEntity.gapUpdateList reference.";
                 UnloadPlugin(pluginInfoFile);
                 return PluginLoadResult.IncompatibleGameApi;
             }
