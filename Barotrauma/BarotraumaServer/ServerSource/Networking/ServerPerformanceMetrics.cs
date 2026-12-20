@@ -42,7 +42,12 @@ namespace Barotrauma
         double? Spike5mMilliseconds = null,
         double? Mean5mMilliseconds = null,
         IReadOnlyDictionary<string, ServerRollingModuleTiming> ModuleTimings5m = null,
-        string RoundStatus = null);
+        string RoundStatus = null,
+        double? UploadBytesPerSecond = null,
+        double? DownloadBytesPerSecond = null,
+        double[] GcCollectionsPerSecond = null,
+        double? GcPauseMilliseconds = null,
+        double? AllocatedBytesPerSecond = null);
 
     // Written and drained only by the game thread. No per-character probes or locks.
     internal sealed class ServerPerformanceMetrics

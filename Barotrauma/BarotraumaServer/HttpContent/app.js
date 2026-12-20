@@ -4,6 +4,7 @@ import { createServerManagement, isTokenRejected } from './management.js';
 
 const byId = id => document.getElementById(id);
 const tokenStorageKey = 'barotraumaPerformanceToken';
+const cutoffStorageKey = 'barotraumaPerformanceClearedThrough';
 const themeStorageKey = 'barotraumaMonitorTheme';
 const themeMedia = window.matchMedia('(prefers-color-scheme: dark)');
 
@@ -13,6 +14,7 @@ let authenticated = false;
 let lastData = null;
 let history = [];
 let historyLoaded = false;
+let clearedThrough = 0;
 let exporting = false;
 let recordingState = null;
 let recordingRevision = 0;
@@ -31,6 +33,7 @@ const managementPanel = enableManagement ? createServerManagement(
 
 try
 {
+    clearedThrough = Number(sessionStorage.getItem(cutoffStorageKey)) || 0;
     if (tokenEnabled)
     {
         token = sessionStorage.getItem(tokenStorageKey) || '';
@@ -62,36 +65,37 @@ function duration(value)
 
 function currentPage()
 {
-    return enableManagement && window.location.hash === '#server-management'
-        ? 'server-management' : 'dashboard';
+    const page = window.location.hash.slice(1);
+    return enableManagement && ['server-management', 'mod-settings'].includes(page) ? page : 'dashboard';
 }
 
 function updatePage()
 {
     const canViewPanel = !tokenEnabled || authenticated;
     const page = currentPage();
-    const management = canViewPanel && page === 'server-management';
     byId('login').hidden = canViewPanel;
-    byId('dashboard').hidden = !canViewPanel || management;
-    byId('serverManagement').hidden = !management;
+    byId('dashboard').hidden = !canViewPanel || page !== 'dashboard';
+    byId('serverManagement').hidden = !canViewPanel || page !== 'server-management';
+    byId('modSettings').hidden = !canViewPanel || page !== 'mod-settings';
     byId('pageTabs').hidden = !canViewPanel || !enableManagement;
     byId('panelRefresh').hidden = !canViewPanel;
     byId('logout').hidden = !tokenEnabled || !authenticated;
     byId('shutdownServer').hidden = !canViewPanel || !enableManagement;
-    managementPanel?.setVisible(management, canViewPanel);
+    managementPanel?.setPage(page, canViewPanel);
     updateNavStatus();
 
-    document.title = !canViewPanel || management ? 'Server Management' : 'Server Performance';
+    document.title = !canViewPanel || page === 'server-management' ? 'Server Management'
+        : page === 'mod-settings' ? 'Mod Settings' : 'Server Performance';
 
-    for (const [id, tabPage] of [['dashboardTab', 'dashboard'], ['managementTab', 'server-management']])
+    for (const tab of byId('pageTabs').querySelectorAll('a'))
     {
-        if (!byId('pageTabs').hidden && page === tabPage)
+        if (!byId('pageTabs').hidden && tab.hash === '#' + page)
         {
-            byId(id).setAttribute('aria-current', 'page');
+            tab.setAttribute('aria-current', 'page');
         }
         else
         {
-            byId(id).removeAttribute('aria-current');
+            tab.removeAttribute('aria-current');
         }
     }
 }
@@ -125,7 +129,7 @@ function applyTheme(theme, persist = false)
 
 function updateNavStatus()
 {
-    const showManagement = !byId('serverManagement').hidden ||
+    const showManagement = !byId('serverManagement').hidden || !byId('modSettings').hidden ||
         (byId('login').hidden && managementPanel?.isShuttingDown());
     byId('managementStatus').hidden = !showManagement;
     byId('status').hidden = showManagement || !byId('status').textContent;
@@ -185,6 +189,8 @@ for (const [key, { label, unit }] of Object.entries(chartMetrics))
 
 function renderChart()
 {
+    byId('clearHistory').disabled = !history.length;
+    byId('exportPerformance').disabled = exporting || !history.length;
     drawHistory(performanceChart, history, displayedMetric, chartRange.valueAsNumber);
 }
 
@@ -217,8 +223,24 @@ function updateChartMetric()
     updateChartRange();
 }
 
+function historyQuery()
+{
+    return clearedThrough ? '?after=' + clearedThrough : '';
+}
+
+function afterClear(sample)
+{
+    return !clearedThrough || Date.parse(sample.sampledAtUtc) > clearedThrough;
+}
+
 function addHistorySample(data)
 {
+    if (!afterClear(data)) { return; }
+    if (clearedThrough && Date.parse(data.sampledAtUtc) - clearedThrough >= historySeconds * 1000)
+    {
+        clearedThrough = 0;
+        try { sessionStorage.removeItem(cutoffStorageKey); } catch { }
+    }
     const previous = history.at(-1)?.uptimeSeconds;
     if (previous === data.uptimeSeconds) { return; }
     if (previous !== undefined && data.uptimeSeconds < previous)
@@ -243,17 +265,19 @@ async function loadHistory(requestToken, signal)
 {
     try
     {
-        const response = await fetch('/api/performance/history', {
+        const response = await fetch('/api/performance/history' + historyQuery(), {
             headers: performanceHeaders(requestToken), cache: 'no-store', signal
         });
         if (!response.ok) { return; }
         const samples = await response.json();
         if (token !== requestToken) { return; }
-        const merged = new Map(samples.map(sample => [sample.uptimeSeconds, sample]));
+        // Clear may have been clicked while this request was in flight.
+        const merged = new Map(samples.filter(afterClear).map(sample => [sample.uptimeSeconds, sample]));
         for (const sample of history) { merged.set(sample.uptimeSeconds, sample); }
         history = [...merged.values()].sort((a, b) => a.uptimeSeconds - b.uptimeSeconds).slice(-historySeconds);
         historyLoaded = true;
         renderChart();
+        renderModules();
     }
     catch
     {
@@ -318,7 +342,7 @@ async function exportPerformance(fullRecording)
     renderRecording();
     try
     {
-        const path = fullRecording ? '/api/performance/recording/export' : '/api/performance/export';
+        const path = fullRecording ? '/api/performance/recording/export' : '/api/performance/export' + historyQuery();
         const response = await fetch(path, {
             headers: performanceHeaders(requestToken), cache: 'no-store',
             signal: fullRecording ? undefined : AbortSignal.timeout(7000)
@@ -341,7 +365,7 @@ async function exportPerformance(fullRecording)
     finally
     {
         exporting = false;
-        byId('exportPerformance').disabled = !lastData;
+        byId('exportPerformance').disabled = !history.length;
         renderRecording();
     }
 }
@@ -380,15 +404,41 @@ function render(data)
     byId('heap').textContent = 'Managed heap ' + number(data.managedHeapBytes / 1048576) + ' MiB';
     byId('players').textContent = String(data.onlinePlayers);
     byId('uptime').textContent = duration(data.uptimeSeconds);
+    const bandwidth = value => Number.isFinite(value) ? number(value / 1024, 2) + ' KiB/s' : 'Unavailable';
+    byId('upload').textContent = 'Upload ' + bandwidth(data.uploadBytesPerSecond);
+    byId('download').textContent = 'Download ' + bandwidth(data.downloadBytesPerSecond);
+    byId('gcPause').textContent = number(data.gcPauseMilliseconds, 2) + ' ms';
+    byId('allocation').textContent = 'Allocation ' + number(data.allocatedBytesPerSecond / 1048576, 2) + ' MiB/s';
     byId('gc').textContent = 'GC generations 0 / 1 / 2: ' + data.gcCollections.join(' / ');
 
-    byId('exportPerformance').disabled = exporting;
     renderRecording();
     renderChart();
+    renderModules();
+}
+
+function renderModules()
+{
+    // Until the cutoff leaves the five-minute window, use only this tab's samples.
+    const totals = new Map();
+    if (clearedThrough)
+    {
+        for (const sample of history)
+        {
+            for (const timing of sample.modules)
+            {
+                const total = totals.get(timing.module) ?? { spike: 0, sum: 0, count: 0 };
+                total.spike = Math.max(total.spike, timing.maxMilliseconds);
+                total.sum += timing.averageMilliseconds * timing.samples;
+                total.count += timing.samples;
+                totals.set(timing.module, total);
+            }
+        }
+    }
     const rows = [];
     for (const [key, label] of Object.entries(moduleNames))
     {
-        const rolling = data.moduleTimings5m?.[key];
+        const rolling = lastData?.moduleTimings5m?.[key];
+        const total = totals.get(key);
         const row = document.createElement('tr');
         const name = document.createElement('td');
         const moduleLabel = document.createElement('span');
@@ -404,8 +454,8 @@ function render(data)
         row.append(name);
 
         for (const value of [
-            number(rolling?.spikeMilliseconds, 3),
-            number(rolling?.meanMilliseconds, 3)
+            number(clearedThrough ? total?.spike : rolling?.spikeMilliseconds, 3),
+            number(clearedThrough ? total?.sum / total?.count : rolling?.meanMilliseconds, 3)
         ])
         {
             const cell = document.createElement('td');
@@ -547,12 +597,19 @@ byId('themeToggle').addEventListener('click', () => {
     applyTheme(activeTheme === 'dark' ? 'light' : 'dark', true);
 });
 byId('panelRefresh').addEventListener('click', () => {
-    if (currentPage() === 'server-management') { managementPanel?.refresh(); }
+    if (currentPage() !== 'dashboard') { managementPanel?.refresh(); }
     else
     {
         if (managementPanel?.isShuttingDown()) { managementPanel.refresh(); }
         poll();
     }
+});
+byId('clearHistory').addEventListener('click', () => {
+    clearedThrough = Date.parse(history.at(-1).sampledAtUtc);
+    try { sessionStorage.setItem(cutoffStorageKey, String(clearedThrough)); } catch { }
+    history = [];
+    renderChart();
+    renderModules();
 });
 selectChartData.addEventListener('click', () => {
     metricPicker.hidden = !metricPicker.hidden;

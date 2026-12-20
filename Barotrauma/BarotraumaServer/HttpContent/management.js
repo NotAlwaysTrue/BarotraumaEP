@@ -149,6 +149,17 @@ export function createServerManagement(getToken, onUnauthorized, onShutdownStatu
     const dialogError = byId('managementDialogError');
     const dialogSubmit = byId('managementDialogSubmit');
     const permissionPreset = byId('permissionPreset');
+    const permissionTargets = byId('permissionTargets');
+    const permissionPlayers = byId('permissionPlayers');
+    const permissionSearch = byId('permissionSearch');
+    const modForm = byId('modSettingsForm');
+    const modStatus = byId('modSettingsStatus');
+    const modChoice = byId('modChoice');
+    const modFields = byId('modFields');
+    const loadMods = byId('loadModSettings');
+    const saveMod = byId('saveModSettings');
+    let mods = [];
+    const modChanges = new Map();
     const permissionPicker = createPermissionPicker(byId('permissionChoice'), byId('permissionSuggestions'), updatePermissionControls);
     const commandPicker = createPermissionPicker(byId('commandChoice'), byId('commandSuggestions'), updatePermissionControls);
     const addPermission = byId('addPermission');
@@ -234,6 +245,7 @@ export function createServerManagement(getToken, onUnauthorized, onShutdownStatu
     const failedSettings = new Set();
     let authorized = false;
     let visible = false;
+    let modsVisible = false;
     let state = null;
     let activeRequest = null;
     let mutating = false;
@@ -285,31 +297,73 @@ export function createServerManagement(getToken, onUnauthorized, onShutdownStatu
         return label;
     }
 
+    function playerLabel(player)
+    {
+        return player.steamId ? player.steamId + ' (' + player.name + ')' : player.name;
+    }
+
     function renderPlayers(entries)
     {
+        const pingText = player => Number.isFinite(player.pingMs) ? player.pingMs + ' ms' : '-';
+        // Keep focused action buttons in place when only latency changes.
+        const rowFields = ['id', 'name', 'steamId', 'owner', 'inGame', 'canBan'];
+        if (state?.players.length === entries.length &&
+            entries.every((player, i) => rowFields.every(key => state.players[i][key] === player[key])))
+        {
+            entries.forEach((player, i) => {
+                if (state.players[i].pingMs !== player.pingMs)
+                {
+                    players.children[i].querySelector('.player-ping').textContent = pingText(player);
+                }
+            });
+            return;
+        }
         byId('playerCount').textContent = '(' + entries.length + ')';
         const rows = entries.map(player => {
-            const row = document.createElement('tr');
-            row.insertCell().textContent = player.name;
-            row.insertCell().textContent = player.inGame ? 'In game' : 'Connected';
-            const actions = row.insertCell();
-            if (player.owner)
+            const row = document.createElement('li');
+            const identity = document.createElement('div');
+            identity.className = 'player-identity';
+            identity.textContent = player.steamId || player.name;
+            if (player.steamId)
             {
-                actions.textContent = 'Server owner';
-                return row;
+                const nickname = document.createElement('div');
+                nickname.className = 'detail';
+                nickname.textContent = player.name;
+                identity.append(nickname);
             }
+            const connection = document.createElement('div');
+            connection.className = 'player-connection';
+            connection.textContent = player.inGame ? 'In game' : 'Connected';
+            const ping = document.createElement('span');
+            ping.className = 'player-ping';
+            ping.textContent = pingText(player);
+            connection.append(' / Ping ', ping);
             const buttons = document.createElement('div');
             buttons.className = 'management-actions';
+            row.append(identity, connection, buttons);
+            if (player.owner)
+            {
+                buttons.textContent = 'Server owner';
+                return row;
+            }
             const kick = dangerButton('Kick', () => editPlayer('kick', player));
             const ban = dangerButton('Ban', () => editPlayer('ban', player));
             ban.disabled = !player.canBan;
             if (ban.disabled) { ban.title = 'Local player without a bannable account'; }
             const permissions = dangerButton('Set permissions', () => editPlayer('permissions', player));
             buttons.append(kick, ban, permissions);
-            actions.append(buttons);
             return row;
         });
-        players.replaceChildren(...rowsOrEmpty(rows, 3, 'No connected players.'));
+        if (!rows.length)
+        {
+            const empty = document.createElement('li');
+            empty.className = 'muted';
+            empty.textContent = 'No connected players.';
+            rows.push(empty);
+        }
+        const scrollTop = players.scrollTop;
+        players.replaceChildren(...rows);
+        players.scrollTop = scrollTop;
     }
 
     function renderBans(entries)
@@ -376,6 +430,11 @@ export function createServerManagement(getToken, onUnauthorized, onShutdownStatu
         saveAndEndRound.disabled = mutating || !state?.canSaveAndEndRound;
         shutdownServer.disabled = !authorized || mutating || shuttingDown;
         openBanList.disabled = mutating || !state;
+        byId('openPermissions').disabled = mutating || !state;
+        loadMods.disabled = mutating || !authorized || shuttingDown;
+        modFields.disabled = mutating || !state;
+        modChoice.disabled = mutating || modChanges.size > 0;
+        saveMod.disabled = mutating || !state || !modChanges.size;
         openServerLogs.disabled = !state;
         moreSettingsToggle.setAttribute('aria-disabled', String(!inLobby));
         if (!inLobby) { moreSettings.open = false; }
@@ -697,7 +756,7 @@ export function createServerManagement(getToken, onUnauthorized, onShutdownStatu
 
     function render(result)
     {
-        if (JSON.stringify(state?.players) !== JSON.stringify(result.players)) { renderPlayers(result.players); }
+        renderPlayers(result.players);
         if (JSON.stringify(state?.bans) !== JSON.stringify(result.bans)) { renderBans(result.bans); }
         if (JSON.stringify(state?.modes) !== JSON.stringify(result.modes))
         {
@@ -766,7 +825,8 @@ export function createServerManagement(getToken, onUnauthorized, onShutdownStatu
     async function request(command, success, save)
     {
         const isShutdown = command?.action === 'shutdownServer';
-        if (!authorized || shuttingDown || (!visible && !save && !isShutdown) || mutating || (!command && !success && activeRequest)) { return; }
+        const isModRequest = modsVisible && command?.action === 'modSettings';
+        if (!authorized || shuttingDown || (!visible && !isModRequest && !save && !isShutdown) || mutating || (!command && !success && activeRequest)) { return; }
         activeRequest?.abort();
         const controller = new AbortController();
         activeRequest = controller;
@@ -822,6 +882,14 @@ export function createServerManagement(getToken, onUnauthorized, onShutdownStatu
             const firstLoad = !state;
             save?.commit();
             if (result.permissionOptions) { permissionOptions = result.permissionOptions; }
+            if (result.mods)
+            {
+                mods = result.mods;
+                modForm.hidden = !mods.length;
+                setOptions(modChoice, mods.map(group => ({ value: group.id, label: group.name })));
+                if (modChoice.selectedIndex < 0) { modChoice.selectedIndex = 0; }
+                renderModFields(success);
+            }
             render(result);
             if (command?.action === 'campaignSaves') { renderCampaignSaves(result.campaignSaves); }
             if (['loadCampaign', 'createCampaign'].includes(command?.action) && campaignDialog.open) { campaignDialog.close(); }
@@ -850,7 +918,12 @@ export function createServerManagement(getToken, onUnauthorized, onShutdownStatu
                 ? 'Connection interrupted. Refresh to check server state.' : error.message;
             save?.fail();
             if (command?.action === 'permissionOptions') { byId('permissionOptionsStatus').hidden = true; }
-            if (campaignDialog.open && ['campaignSaves', 'loadCampaign', 'createCampaign'].includes(command?.action))
+            if (command?.action === 'modSettings')
+            {
+                modStatus.textContent = message;
+                modStatus.classList.add('warning');
+            }
+            else if (campaignDialog.open && ['campaignSaves', 'loadCampaign', 'createCampaign'].includes(command?.action))
             {
                 campaignStatus.textContent = message;
                 campaignStatus.classList.add('warning');
@@ -898,7 +971,9 @@ export function createServerManagement(getToken, onUnauthorized, onShutdownStatu
         const banDuration = byId('banDuration');
         banDuration.hidden = command.action !== 'ban';
         banDuration.querySelector('input').disabled = banDuration.hidden;
-        byId('permissionEditor').hidden = command.action !== 'permissions';
+        byId('permissionEditor').hidden = true;
+        byId('permissionOptionsStatus').hidden = true;
+        permissionTargets.hidden = command.action !== 'permissions' || Boolean(command.playerId);
         dialog.classList.toggle('permissions-dialog', command.action === 'permissions');
         dialogError.hidden = true;
         dialogSubmit.textContent = label;
@@ -911,7 +986,7 @@ export function createServerManagement(getToken, onUnauthorized, onShutdownStatu
     {
         if (mutating || shuttingDown) { return; }
         const labels = { kick: 'Kick', ban: 'Ban', permissions: 'Set permissions for' };
-        openDialog({ action, playerId: player.id }, labels[action] + ' ' + player.name,
+        openDialog({ action, playerId: player.id }, labels[action] + ' ' + playerLabel(player),
             labels[action]);
         if (action === 'permissions')
         {
@@ -924,13 +999,15 @@ export function createServerManagement(getToken, onUnauthorized, onShutdownStatu
 
     function permissionPlayer()
     {
-        return state?.players.find(player => player.id === dialogAction?.playerId);
+        const selected = player => player.id === dialogAction?.playerId && !player.owner;
+        return state?.players.find(selected) ?? permissionOptions?.offlinePlayers.find(selected);
     }
 
     function updatePermissionControls()
     {
         const player = permissionPlayer();
         const disabled = mutating || !permissionOptions || !player;
+        permissionTargets.disabled = mutating || !permissionOptions;
         permissionPreset.disabled = disabled;
         permissionPicker.setDisabled(disabled || !permissionPicker.count);
         commandPicker.setDisabled(disabled || !commandPicker.count);
@@ -956,13 +1033,67 @@ export function createServerManagement(getToken, onUnauthorized, onShutdownStatu
         list.scrollTop = scrollTop;
     }
 
-    function renderPermissionEditor()
+    function renderPermissionPlayers()
+    {
+        const query = permissionSearch.value.trim().toLowerCase();
+        const scrollTop = permissionPlayers.scrollTop;
+        const rows = [];
+        function addPlayer(entry, online)
+        {
+            if (entry.owner || !playerLabel(entry).toLowerCase().includes(query)) { return; }
+            const row = document.createElement('li');
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.value = entry.id;
+            button.setAttribute('aria-pressed', String(entry.id === dialogAction.playerId));
+            const identity = document.createElement('span');
+            identity.textContent = playerLabel(entry);
+            const status = document.createElement('span');
+            status.className = 'detail';
+            status.textContent = online ? 'Online' : entry.byName ? 'Offline (name only)'
+                : entry.byAddress ? 'Offline (address #' + entry.id.slice(0, 6) + ')' : 'Offline';
+            button.append(identity, status);
+            row.append(button);
+            rows.push(row);
+        }
+        if (permissionOptions)
+        {
+            for (const entry of state.players) { addPlayer(entry, true); }
+            for (const entry of permissionOptions.offlinePlayers) { addPlayer(entry, false); }
+        }
+        permissionPlayers.replaceChildren(...rows);
+        permissionPlayers.scrollTop = scrollTop;
+        const empty = byId('permissionEmpty');
+        empty.hidden = !permissionOptions || rows.length > 0;
+        empty.textContent = query ? 'No matching players.' : 'No connected, saved or recently disconnected players.';
+    }
+
+    function renderPermissionEditor(refreshPlayers = true)
     {
         const player = permissionPlayer();
         const status = byId('permissionOptionsStatus');
-        status.hidden = Boolean(permissionOptions);
-        status.textContent = permissionOptions ? '' : 'Loading permission options...';
-        if (!player) { updatePermissionControls(); return; }
+        if (refreshPlayers && !permissionTargets.hidden) { renderPermissionPlayers(); }
+        byId('permissionEditor').hidden = !player;
+        status.textContent = !permissionOptions ? 'Loading permission options...'
+            : player?.byName ? 'This name is unauthenticated. Anyone joining with this name could receive these permissions.'
+            : player?.byAddress ? 'These permissions apply to everyone connecting from this address.'
+            : !player && dialogAction.playerId ? 'This entry is no longer available.'
+            : !player && permissionPlayers.childElementCount ? 'Select a player to edit permissions.'
+            : '';
+        if (player && !permissionTargets.hidden)
+        {
+            status.textContent = 'Editing ' + playerLabel(player) + '. ' + status.textContent;
+        }
+        status.hidden = !status.textContent;
+        status.classList.toggle('warning', Boolean(player?.byName || player?.byAddress));
+        if (!player)
+        {
+            permissionPreset.replaceChildren();
+            grantedPermissions.replaceChildren();
+            grantedCommands.replaceChildren();
+            updatePermissionControls();
+            return;
+        }
 
         const permissions = state.permissions.map(({ name, value }) => ({ label: name.replace(/([a-z])([A-Z])/g, '$1 $2'), value }));
         const commands = new Set(player.consoleCommands);
@@ -989,6 +1120,80 @@ export function createServerManagement(getToken, onUnauthorized, onShutdownStatu
         dialogError.hidden = true;
         request({ ...dialogAction, permissionOperation, ...details }, 'Permissions saved.');
     }
+
+    function renderModFields(message)
+    {
+        modChanges.clear();
+        modFields.replaceChildren();
+        const group = mods.find(entry => entry.id === modChoice.value);
+        modStatus.classList.remove('warning');
+        modStatus.textContent = group ? message || 'Save changes before switching mods.'
+            : 'No server mods have registered visible settings.';
+        if (!group) { return; }
+        for (const field of group.fields)
+        {
+            const label = document.createElement('label');
+            label.textContent = field.label || field.name;
+            label.title = field.tooltip || field.name;
+            if (field.kind === 'unsupported')
+            {
+                label.append(' (custom setting unavailable)');
+                modFields.append(label);
+                continue;
+            }
+            const input = document.createElement('input');
+            input.type = field.kind === 'integer' ? 'number' : field.kind;
+            input.disabled = field.readOnly;
+            if (field.readOnly) { label.append(' (read-only)'); }
+            if (field.kind === 'checkbox')
+            {
+                input.setAttribute('role', 'switch');
+                input.checked = field.value;
+                label.prepend(input, ' ');
+            }
+            else
+            {
+                input.value = field.value;
+                if (input.type === 'number')
+                {
+                    input.required = true;
+                    input.min = field.min;
+                    input.max = field.max;
+                    input.step = field.kind === 'integer' ? '1' : 'any';
+                }
+                if (field.maxLength != null) { input.maxLength = field.maxLength; }
+                label.append(input);
+            }
+            input.addEventListener('input', () => {
+                const value = input.type === 'checkbox' ? input.checked
+                    : input.type === 'number' ? input.valueAsNumber : input.value;
+                if (value === field.value) { modChanges.delete(field.name); }
+                else { modChanges.set(field.name, value); }
+                modStatus.classList.remove('warning');
+                modStatus.textContent = modChanges.size ? 'Unsaved changes. Reload settings to discard them.' : '';
+                updateControls();
+            });
+            modFields.append(label);
+        }
+        updateControls();
+    }
+
+    async function loadModSettings(discardChanges = false)
+    {
+        if (mutating) { await mutationDone; }
+        if (!modsVisible || shuttingDown || (modChanges.size && !discardChanges)) { return; }
+        modStatus.classList.remove('warning');
+        modStatus.textContent = 'Loading mod settings...';
+        request({ action: 'modSettings' });
+    }
+
+    loadMods.addEventListener('click', () => loadModSettings(true));
+    modChoice.addEventListener('change', () => renderModFields());
+    modForm.addEventListener('submit', event => {
+        event.preventDefault();
+        if (saveMod.disabled) { return; }
+        request({ action: 'modSettings', modId: modChoice.value, mod: Object.fromEntries(modChanges) }, 'Mod settings saved.');
+    });
 
     function scheduleSave(delay = 350)
     {
@@ -1162,6 +1367,38 @@ export function createServerManagement(getToken, onUnauthorized, onShutdownStatu
         request({ action: 'setPassword', password: serverPassword.value }, 'Server password changed.');
     });
     openBanList.addEventListener('click', () => banListDialog.showModal());
+    byId('openPermissions').addEventListener('click', () => {
+        openDialog({ action: 'permissions' }, 'Manage permissions', '',
+            'Offline changes apply on the next connection. Clearing all permissions removes the saved entry.');
+        permissionOptions = null;
+        permissionSearch.value = '';
+        permissionPlayers.scrollTop = 0;
+        permissionPicker.reset();
+        commandPicker.reset();
+        renderPermissionEditor();
+        request({ action: 'permissionOptions' });
+    });
+    permissionSearch.addEventListener('input', () => {
+        const player = permissionPlayer();
+        if (player && !playerLabel(player).toLowerCase().includes(permissionSearch.value.trim().toLowerCase()))
+        {
+            delete dialogAction.playerId;
+            dialogError.hidden = true;
+        }
+        permissionPlayers.scrollTop = 0;
+        renderPermissionEditor();
+    });
+    permissionPlayers.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button || mutating) { return; }
+        permissionPlayers.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+        button.setAttribute('aria-pressed', 'true');
+        dialogAction.playerId = button.value;
+        dialogError.hidden = true;
+        permissionPicker.reset();
+        commandPicker.reset();
+        renderPermissionEditor(false);
+    });
     openServerLogs.addEventListener('click', () => {
         logFile.value = '';
         logsDialog.showModal();
@@ -1304,12 +1541,16 @@ export function createServerManagement(getToken, onUnauthorized, onShutdownStatu
             }
             failedSettings.clear();
             scheduleSave(0);
+            if (modsVisible) { loadModSettings(); return; }
             request({ action: 'advancedSettings' }, 'Server state refreshed.');
         },
-        setVisible(show, canView)
+        setPage(page, canView)
         {
-            if (visible === show && authorized === canView) { return; }
+            const show = canView && page === 'server-management';
+            const showMods = canView && page === 'mod-settings';
+            if (visible === show && modsVisible === showMods && authorized === canView) { return; }
             visible = show;
+            modsVisible = showMods;
             authorized = canView;
             if (visible)
             {
@@ -1328,6 +1569,7 @@ export function createServerManagement(getToken, onUnauthorized, onShutdownStatu
             if (authorized)
             {
                 updateControls();
+                if (modsVisible) { loadModSettings(); }
                 if (saveRequested) { scheduleSave(0); }
                 return;
             }
@@ -1355,6 +1597,14 @@ export function createServerManagement(getToken, onUnauthorized, onShutdownStatu
             karmaSwitchMount.replaceChildren();
             advancedFields.clear();
             permissionOptions = null;
+            permissionPlayers.replaceChildren();
+            permissionSearch.value = '';
+            mods = [];
+            modChanges.clear();
+            modFields.replaceChildren();
+            modChoice.replaceChildren();
+            modForm.hidden = true;
+            modStatus.textContent = 'Loading mod settings...';
             failedSettings.clear();
             players.replaceChildren();
             bans.replaceChildren();

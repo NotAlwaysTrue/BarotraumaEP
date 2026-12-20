@@ -582,13 +582,15 @@ namespace Barotrauma.Networking
             }
         }
 
-        public void SaveClientPermissions()
+        public void SaveClientPermissions() => TrySaveClientPermissions(ClientPermissions);
+
+        internal bool TrySaveClientPermissions(IEnumerable<SavedClientPermission> entries)
         {
             GameServer.Log("Saving client permissions", ServerLog.MessageType.ServerMessage);
 
             XDocument doc = new XDocument(new XElement("ClientPermissions"));
 
-            foreach (SavedClientPermission clientPermission in ClientPermissions)
+            foreach (SavedClientPermission clientPermission in entries)
             {
                 var matchingPreset = PermissionPreset.List.Find(p => p.MatchesPermissions(clientPermission.Permissions, clientPermission.PermittedCommands));
                 if (matchingPreset != null && matchingPreset.Identifier == "None")
@@ -617,20 +619,28 @@ namespace Barotrauma.Networking
                 doc.Root.Add(clientElement);
             }
 
+            string temporaryFile = ClientPermissionsFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 System.Xml.XmlWriterSettings settings = new System.Xml.XmlWriterSettings();
                 settings.Indent = true;
                 settings.NewLineOnAttributes = true;
 
-                using (var writer = XmlWriter.Create(ClientPermissionsFile, settings))
+                using (var writer = XmlWriter.Create(temporaryFile, settings))
                 {
                     doc.SaveSafe(writer);
                 }
+                System.IO.File.Move(temporaryFile, ClientPermissionsFile, overwrite: true);
+                return true;
             }
             catch (Exception e)
             {
                 DebugConsole.ThrowError("Saving client permissions to " + ClientPermissionsFile + " failed", e);
+                return false;
+            }
+            finally
+            {
+                if (System.IO.File.Exists(temporaryFile)) { System.IO.File.Delete(temporaryFile); }
             }
         }
     }

@@ -17,13 +17,14 @@ using System.Xml;
 namespace Barotrauma
 {
     // Only the game thread can read and change game state. HTTP requests exchange plain data with it.
-    internal sealed class ServerManagementHttp
+    internal sealed partial class ServerManagementHttp
     {
         public sealed record Command(string Action, Guid? PlayerId, Guid? BanId, string Reason, int? BanMinutes,
             ClientPermissions? Permissions, string[] ConsoleCommands, RoundSettings Round, MiscSettings Misc,
             string CampaignSaveId = null, string CampaignSaveName = null, Dictionary<string, JsonElement> Advanced = null,
             string Password = null, string CampaignSubmarine = null, string CampaignSeed = null,
-            string PermissionOperation = null, string PermissionPresetId = null);
+            string PermissionOperation = null, string PermissionPresetId = null,
+            Guid? ModId = null, Dictionary<string, JsonElement> Mod = null);
         public sealed record RoundSettings(string Mode, string Submarine, string Seed, float? Difficulty,
             bool? AutoRestart, float? AutoRestartInterval, bool? StartWhenClientsReady, bool? RandomizeSeed, string[] MissionTypes);
         public sealed record MiscSettings(string ServerName, string Message, int? MaxPlayers, int? TickRate,
@@ -33,24 +34,29 @@ namespace Barotrauma
         private sealed record Error(string ErrorMessage);
         private sealed record Pending(Command Command, bool ReadLogs, CancellationToken Cancellation, TaskCompletionSource<Reply> Completion);
         private sealed record EntryId(Guid Value);
-        private sealed record Player(Guid Id, string Name, bool Owner, bool InGame, bool CanBan, int Permissions, string[] ConsoleCommands);
+        private sealed record Player(Guid Id, string Name, string SteamId, bool Owner, bool InGame, ushort? PingMs, bool CanBan,
+            int Permissions, string[] ConsoleCommands);
         private sealed record Ban(Guid Id, string Name, string Reason, DateTime? ExpiresAtUtc);
         private sealed record Choice(string Value, string Label);
         private sealed record CampaignSaveChoice(string Value, string Name, string Submarine, DateTime? SavedAtUtc, bool Loaded);
         private sealed record PermissionChoice(string Name, int Value);
         private sealed record PermissionPresetChoice(string Value, string Label, int Permissions, string[] ConsoleCommands, bool IsCustom);
-        private sealed record PermissionOptions(PermissionPresetChoice[] Presets, string[] ConsoleCommands);
+        private sealed record OfflinePlayer(Guid Id, string Name, string SteamId, bool ByAddress, bool ByName,
+            int Permissions, string[] ConsoleCommands);
+        private sealed record OfflineTarget(EntryId Id, string Name, Either<Address, AccountId> Identity, ServerSettings.SavedClientPermission Saved);
+        private sealed record PermissionOptions(PermissionPresetChoice[] Presets, string[] ConsoleCommands, OfflinePlayer[] OfflinePlayers);
         private sealed record State(Player[] Players, Ban[] Bans, PermissionChoice[] Permissions, string[] PlayStyles,
             Choice[] Modes, Choice[] MissionTypes, string[] Submarines, RoundSettings Round, MiscSettings Misc, string RoundStatus,
             double? RoundSeconds, float? AutoRestartSeconds, string ActiveMode, string ActiveSubmarine, int MaxPlayerLimit,
             CampaignSaveChoice[] CampaignSaves, ServerManagementOptions.Field[] Advanced, bool HasPassword, int CargoTypeLimit,
-            bool CampaignLoaded, bool CanSaveAndEndRound, PermissionOptions PermissionOptions);
+            bool CampaignLoaded, bool CanSaveAndEndRound, PermissionOptions PermissionOptions, ModGroup[] Mods);
 
         private static readonly PermissionChoice[] PermissionChoices = Enum.GetValues<ClientPermissions>()
             .Where(permission => permission != ClientPermissions.None && permission != ClientPermissions.All)
             .Select(permission => new PermissionChoice(permission.ToString(), (int)permission)).ToArray();
         private static readonly string[] PlayStyles = Enum.GetNames<PlayStyle>();
         private readonly ConditionalWeakTable<Client, EntryId> playerIds = new ConditionalWeakTable<Client, EntryId>();
+        private readonly ConditionalWeakTable<object, EntryId> offlineIds = new();
         private readonly ConditionalWeakTable<BannedPlayer, EntryId> banIds = new ConditionalWeakTable<BannedPlayer, EntryId>();
         private readonly Channel<Pending> requests = Channel.CreateBounded<Pending>(new BoundedChannelOptions(8)
         {
@@ -115,7 +121,8 @@ namespace Barotrauma
             var settings = server.ServerSettings;
             var session = GameMain.GameSession;
             var players = server.ConnectedClients.Select(client => new Player(GetPlayerId(client), client.Name,
-                IsOwner(server, client), client.InGame, CanBan(client), (int)client.Permissions,
+                client.AccountId.TryUnwrap(out var account) ? SteamIdText(account) : null,
+                IsOwner(server, client), client.InGame, client.HasPingSample ? client.Ping : null, CanBan(client), (int)client.Permissions,
                 CommandNames(client.PermittedConsoleCommands))).ToArray();
             var bans = settings.BanList.BannedPlayers.Where(ban => !ban.Expired)
                 .Select(ban => new Ban(GetBanId(ban), ban.Name, ban.Reason,
@@ -144,16 +151,53 @@ namespace Barotrauma
                 action == "campaignSaves" ? ReadCampaignSaves(session) : null,
                 action == "advancedSettings" ? ServerManagementOptions.Read(server, lobby) : null,
                 settings.HasPassword, ServerSettings.MaxExtraCargoItemTypes, HasLoadedCampaign(session), server.CanSaveAndEndRound,
-                action == "permissionOptions" ? ReadPermissionOptions() : null);
+                action is "permissionOptions" or "permissions" ? ReadPermissionOptions(server) : null,
+                action == "modSettings" ? ReadModSettings() : null);
         }
 
         private static string[] CommandNames(IEnumerable<DebugConsole.Command> commands) => commands
             .Select(command => command.Names[0].Value).Distinct(StringComparer.Ordinal).OrderBy(name => name, StringComparer.Ordinal).ToArray();
 
-        private static PermissionOptions ReadPermissionOptions() => new PermissionOptions(
+        // Keep SteamID64 as text. JavaScript numbers cannot represent every 64-bit account ID.
+        private static string SteamIdText(AccountId account) =>
+            (account as SteamId)?.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        private PermissionOptions ReadPermissionOptions(GameServer server) => new PermissionOptions(
             PermissionPreset.List.Select(preset => new PermissionPresetChoice(preset.Identifier.Value, preset.DisplayName.Value,
                 (int)preset.Permissions, CommandNames(preset.PermittedCommands), preset.IsCustom)).ToArray(),
-            CommandNames(DebugConsole.Commands));
+            CommandNames(DebugConsole.Commands),
+            OfflineTargets(server).Select(target =>
+            {
+                bool byAccount = target.Identity.TryGet(out AccountId account);
+                return new OfflinePlayer(target.Id.Value, target.Name, SteamIdText(account), !byAccount, account is UnauthenticatedAccountId,
+                    (int)(target.Saved?.Permissions ?? ClientPermissions.None),
+                    target.Saved == null ? Array.Empty<string>() : CommandNames(target.Saved.PermittedCommands));
+            }).ToArray());
+
+        // Resolve again on every edit. Never trust a submitted name, address or account ID.
+        private IEnumerable<OfflineTarget> OfflineTargets(GameServer server)
+        {
+            var seen = new HashSet<Either<Address, AccountId>>();
+            foreach (var client in server.ConnectedClients)
+            {
+                seen.Add(client.Connection.Endpoint.Address);
+                if (client.AccountId.TryUnwrap(out var account)) { seen.Add(account); }
+            }
+            foreach (var saved in server.ServerSettings.ClientPermissions)
+            {
+                if (!seen.Add(saved.AddressOrAccountId)) { continue; }
+                yield return new OfflineTarget(Id(saved), saved.Name, saved.AddressOrAccountId, saved);
+            }
+            foreach (var previous in server.PreviousPlayers)
+            {
+                Either<Address, AccountId> identity = previous.AccountInfo.AccountId.TryUnwrap(out var account)
+                    ? account : previous.Address;
+                if (!seen.Add(identity)) { continue; }
+                yield return new OfflineTarget(Id(previous), previous.Name, identity, null);
+            }
+
+            EntryId Id(object target) => offlineIds.GetValue(target, _ => new EntryId(Guid.NewGuid()));
+        }
 
         private Reply Apply(GameServer server, NetLobbyScreen lobby, Command command)
         {
@@ -161,6 +205,7 @@ namespace Barotrauma
             {
                 "kick" or "ban" or "permissions" => ManagePlayer(server, command),
                 "permissionOptions" => null,
+                "modSettings" => SaveModSettings(command),
                 "unban" => Unban(server, command.BanId),
                 "startRound" => StartRound(server, lobby),
                 "endRound" => EndRound(server),
@@ -179,6 +224,13 @@ namespace Barotrauma
         private Reply ManagePlayer(GameServer server, Command command)
         {
             var client = server.ConnectedClients.FirstOrDefault(player => GetPlayerId(player) == command.PlayerId);
+            if (client == null && command.Action == "permissions")
+            {
+                var target = OfflineTargets(server).FirstOrDefault(entry => entry.Id.Value == command.PlayerId);
+                return target == null
+                    ? Failure(HttpStatusCode.Conflict, "The player list changed. Reopen Manage permissions.")
+                    : SetPermissions(server, null, command, target);
+            }
             if (client == null) { return Failure(HttpStatusCode.NotFound, "The player is no longer connected."); }
             if (IsOwner(server, client)) { return Failure(HttpStatusCode.Forbidden, "The server owner cannot be modified."); }
 
@@ -209,10 +261,11 @@ namespace Barotrauma
             return null;
         }
 
-        private static Reply SetPermissions(GameServer server, Client client, Command command)
+        private Reply SetPermissions(GameServer server, Client client, Command command, OfflineTarget offline = null)
         {
-            var permissions = client.Permissions;
-            var allowedCommands = new HashSet<DebugConsole.Command>(client.PermittedConsoleCommands);
+            var permissions = client?.Permissions ?? offline.Saved?.Permissions ?? ClientPermissions.None;
+            var allowedCommands = client != null ? new HashSet<DebugConsole.Command>(client.PermittedConsoleCommands)
+                : offline.Saved?.PermittedCommands.ToHashSet() ?? new HashSet<DebugConsole.Command>();
             switch (command.PermissionOperation)
             {
                 case "preset":
@@ -287,6 +340,27 @@ namespace Barotrauma
             }
 
             if (!permissions.HasFlag(ClientPermissions.ConsoleCommands)) { allowedCommands.Clear(); }
+            if (offline != null)
+            {
+                var settings = server.ServerSettings;
+                var entries = settings.ClientPermissions.ToList();
+                int index = offline.Saved == null ? entries.Count : entries.IndexOf(offline.Saved);
+                entries.RemoveAll(entry => entry.AddressOrAccountId == offline.Identity);
+                if (permissions != ClientPermissions.None)
+                {
+                    var updated = new ServerSettings.SavedClientPermission(offline.Name, offline.Identity, permissions, allowedCommands);
+                    offlineIds.Add(updated, offline.Id);
+                    entries.Insert(index, updated);
+                }
+                if (!settings.TrySaveClientPermissions(entries))
+                {
+                    return Failure(HttpStatusCode.InternalServerError, "Could not save offline permissions.");
+                }
+                settings.ClientPermissions.Clear();
+                settings.ClientPermissions.AddRange(entries);
+                GameServer.Log($"HTTP panel updated offline permissions for {offline.Name}.", ServerLog.MessageType.ServerMessage);
+                return null;
+            }
             client.SetPermissions(permissions, allowedCommands);
             server.UpdateClientPermissions(client);
             GameServer.Log($"HTTP panel updated permissions for {client.Name}.", ServerLog.MessageType.ServerMessage);

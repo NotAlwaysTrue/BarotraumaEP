@@ -24,6 +24,9 @@ namespace Barotrauma.Networking
 
         public bool InitialLobbyUpdateSent;
 
+        // A measured round trip can be zero milliseconds on a local connection.
+        internal bool HasPingSample;
+
         public UInt16 LastSentChatMsgID = 0; //last msg this client said
         public UInt16 LastRecvChatMsgID = 0; //last msg this client knows about
 

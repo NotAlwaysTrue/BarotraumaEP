@@ -353,6 +353,10 @@ namespace Barotrauma.Networking
 
     internal abstract class ServerPeer
     {
+        // Game messages at the transport boundary, after compression. Excludes transport retries.
+        public long SentBytes { get; protected set; }
+        public long ReceivedBytes { get; protected set; }
+
         public readonly record struct Callbacks(
             Callbacks.MessageCallback OnMessageReceived,
             Callbacks.DisconnectCallback OnDisconnect,

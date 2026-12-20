@@ -132,6 +132,7 @@ namespace Barotrauma.Networking
                     switch (inc.MessageType)
                     {
                         case NetIncomingMessageType.Data:
+                            ReceivedBytes += inc.LengthBytes;
                             HandleDataMessage(inc);
                             break;
                         case NetIncomingMessageType.StatusChanged:
@@ -490,7 +491,11 @@ namespace Barotrauma.Networking
             body?.Write(msgToSend);
 
             NetSendResult result = ForwardToLidgren(msgToSend, conn, headers.DeliveryMethod);
-            if (result != NetSendResult.Sent && result != NetSendResult.Queued)
+            if (result == NetSendResult.Sent || result == NetSendResult.Queued)
+            {
+                SentBytes += msgToSend.LengthBytes;
+            }
+            else
             {
                 DebugConsole.NewMessage($"Failed to send message to {conn.Endpoint}: {result}", Microsoft.Xna.Framework.Color.Yellow);
             }

@@ -107,14 +107,9 @@ namespace Barotrauma
                 {
                     history.Dequeue();
                 }
-                var timings = GetRollingTimings(value.Modules);
-                timings.TryGetValue(nameof(ServerPerformanceModule.Update), out var updateTiming);
-                var current = value with
-                {
-                    Spike5mMilliseconds = updateTiming?.SpikeMilliseconds,
-                    Mean5mMilliseconds = updateTiming?.MeanMilliseconds,
-                    ModuleTimings5m = timings
-                };
+                var window = new TimingWindow();
+                foreach (var sample in history) { window.Accumulate(sample.Modules); }
+                var current = window.Add(value);
                 history.Enqueue(current);
                 Volatile.Write(ref serverName, current.ServerName);
                 Volatile.Write(ref snapshot, JsonSerializer.SerializeToUtf8Bytes(current, JsonOptions));
@@ -122,18 +117,25 @@ namespace Barotrauma
             }
         }
 
-        private Dictionary<string, ServerRollingModuleTiming> GetRollingTimings(ServerModuleTiming[] current)
+        private sealed class TimingWindow
         {
-            var totals = new Dictionary<string, (double Spike, double Total, long Calls)>();
-            foreach (var sample in history)
+            private readonly Dictionary<string, (double Spike, double Total, long Calls)> totals = new();
+
+            public ServerPerformanceSnapshot Add(ServerPerformanceSnapshot sample)
             {
                 Accumulate(sample.Modules);
+                var timings = totals.ToDictionary(pair => pair.Key,
+                    pair => new ServerRollingModuleTiming(pair.Value.Spike, pair.Value.Total / pair.Value.Calls));
+                timings.TryGetValue(nameof(ServerPerformanceModule.Update), out var updateTiming);
+                return sample with
+                {
+                    Spike5mMilliseconds = updateTiming?.SpikeMilliseconds,
+                    Mean5mMilliseconds = updateTiming?.MeanMilliseconds,
+                    ModuleTimings5m = timings
+                };
             }
-            Accumulate(current);
-            return totals.ToDictionary(pair => pair.Key,
-                pair => new ServerRollingModuleTiming(pair.Value.Spike, pair.Value.Total / pair.Value.Calls));
 
-            void Accumulate(ServerModuleTiming[] modules)
+            public void Accumulate(ServerModuleTiming[] modules)
             {
                 foreach (var timing in modules)
                 {
@@ -148,10 +150,16 @@ namespace Barotrauma
         private static ServerModuleTiming GetUpdateTiming(ServerPerformanceSnapshot sample) =>
             Array.Find(sample.Modules, timing => timing.Module == nameof(ServerPerformanceModule.Update));
 
-        private byte[] ReadHistory(bool export)
+        private byte[] ReadHistory(bool export, string after)
         {
             ServerPerformanceSnapshot[] samples;
             lock (history) { samples = history.ToArray(); }
+            if (long.TryParse(after, out long cutoff))
+            {
+                var window = new TimingWindow();
+                samples = samples.Where(sample => sample.SampledAtUtc.ToUnixTimeMilliseconds() > cutoff)
+                    .Select(window.Add).ToArray();
+            }
 
             if (!export)
             {
@@ -160,12 +168,19 @@ namespace Barotrauma
                     var update = GetUpdateTiming(sample);
                     return new
                     {
+                        sample.SampledAtUtc,
                         sample.UptimeSeconds,
                         sample.UpdatesPerSecond,
                         sample.TargetUpdateRate,
                         sample.CpuPercent,
                         sample.WorkingSetBytes,
                         sample.ManagedHeapBytes,
+                        sample.UploadBytesPerSecond,
+                        sample.DownloadBytesPerSecond,
+                        sample.GcCollections,
+                        sample.GcCollectionsPerSecond,
+                        sample.GcPauseMilliseconds,
+                        sample.AllocatedBytesPerSecond,
                         AverageUpdateMs = update?.AverageMilliseconds,
                         PeakUpdateMs = update?.MaxMilliseconds,
                         sample.Modules,
@@ -355,7 +370,7 @@ namespace Barotrauma
                             response.ContentType = "text/csv; charset=utf-8";
                             response.Headers["Content-Disposition"] = "attachment; filename=\"performance.csv\"";
                         }
-                        body = ReadHistory(export);
+                        body = ReadHistory(export, context.Request.QueryString["after"]);
                     }
                     else
                     {

@@ -46,6 +46,7 @@ namespace Barotrauma.Networking
         //keeps track of players who've previously been playing on the server
         //so kick votes persist during the session and the server can let the clients know what name this client used previously
         private readonly List<PreviousPlayer> previousPlayers = new List<PreviousPlayer>();
+        internal IReadOnlyList<PreviousPlayer> PreviousPlayers => previousPlayers;
 
         private int roundStartSeed;
 
@@ -356,7 +357,11 @@ namespace Barotrauma.Networking
                 SendDirectChatMessage((TextManager.Get("servermotd") + '\n' + ServerSettings.ServerMessageText).Value, newClient, ChatMessageType.Server);
             }
 
-            var savedPermissions = ServerSettings.ClientPermissions.Find(scp =>
+            // An explicit Steam grant takes precedence over a shared address, regardless of file order.
+            var savedPermissions = newClient.AccountId.TryUnwrap(out var primaryId) && primaryId is SteamId
+                ? ServerSettings.ClientPermissions.Find(entry => entry.AddressOrAccountId == primaryId)
+                : null;
+            savedPermissions ??= ServerSettings.ClientPermissions.Find(scp =>
                 scp.AddressOrAccountId.TryGet(out AccountId accountId)
                     ? newClient.AccountId.ValueEquals(accountId)
                     : newClient.Connection.Endpoint.Address == scp.AddressOrAccountId);
@@ -902,6 +907,7 @@ namespace Barotrauma.Networking
                         if (b != lastPingData[i]) { return; }
                     }
                     connectedClient.Ping = (UInt16)((Timing.TotalTime - lastPingTime) * 1000);
+                    connectedClient.HasPingSample = true;
                     break;
                 case ClientPacketHeader.RESPONSE_STARTGAME:
                     if (connectedClient != null)

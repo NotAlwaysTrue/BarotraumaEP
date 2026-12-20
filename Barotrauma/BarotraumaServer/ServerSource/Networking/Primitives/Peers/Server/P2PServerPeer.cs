@@ -75,6 +75,7 @@ namespace Barotrauma.Networking
             {
                 foreach (byte[] incBuf in ChildServerRelay.Read())
                 {
+                    ReceivedBytes += incBuf.Length;
                     P2PEndpoint? senderEndpoint = null;
                     try
                     {
@@ -402,6 +403,7 @@ namespace Barotrauma.Networking
             body?.Write(msgToSend);
 
             ForwardToOwnerProcess(msgToSend);
+            SentBytes += msgToSend.LengthBytes;
         }
 
         private static void ForwardToOwnerProcess(IWriteMessage msg)

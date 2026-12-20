@@ -17,7 +17,7 @@ namespace Barotrauma
             {
                 csv.Append($",{module}AverageMs,{module}MaxMs,{module}Calls,{module}Spike5mMs,{module}Mean5mMs");
             }
-            csv.Append("\r\n");
+            csv.Append(",UploadBytesPerSecond,DownloadBytesPerSecond,Gen0PerSecond,Gen1PerSecond,Gen2PerSecond,GcPauseMs,AllocatedBytesPerSecond\r\n");
         }
 
         public static void AppendSample(StringBuilder csv, ServerPerformanceSnapshot sample)
@@ -38,7 +38,8 @@ namespace Barotrauma
                 var rolling = sample.ModuleTimings5m?.GetValueOrDefault(module);
                 csv.Append(FormattableString.Invariant($",{rolling?.SpikeMilliseconds},{rolling?.MeanMilliseconds}"));
             }
-            csv.Append("\r\n");
+            var rates = sample.GcCollectionsPerSecond;
+            csv.Append(FormattableString.Invariant($",{sample.UploadBytesPerSecond},{sample.DownloadBytesPerSecond},{rates?[0]},{rates?[1]},{rates?[2]},{sample.GcPauseMilliseconds},{sample.AllocatedBytesPerSecond}\r\n"));
         }
     }
 }

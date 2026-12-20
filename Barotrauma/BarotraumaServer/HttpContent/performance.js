@@ -22,8 +22,20 @@ export const chartMetrics = {
     ] },
     cpu: { label: 'CPU usage', unit: '%', series: [{ key: 'cpuPercent', label: 'Process CPU', color: 'primary' }] },
     memory: { label: 'Process memory', unit: 'MiB', series: [{ key: 'workingSetBytes', label: 'Working set', color: 'primary', divisor: 1048576 }] },
-    heap: { label: 'Managed heap', unit: 'MiB', series: [{ key: 'managedHeapBytes', label: 'Managed heap', color: 'mean', divisor: 1048576 }] }
+    heap: { label: 'Managed heap', unit: 'MiB', series: [{ key: 'managedHeapBytes', label: 'Managed heap', color: 'mean', divisor: 1048576 }] },
+    upload: { label: 'Upload', unit: 'KiB/s', series: [{ key: 'uploadBytesPerSecond', label: 'Upload', color: 'primary', divisor: 1024 }] },
+    download: { label: 'Download', unit: 'KiB/s', series: [{ key: 'downloadBytesPerSecond', label: 'Download', color: 'mean', divisor: 1024 }] },
+    gcPause: { label: 'GC pause', unit: 'ms', series: [{ key: 'gcPauseMilliseconds', label: 'GC pause per sample', color: 'primary' }] },
+    allocation: { label: 'Allocation rate', unit: 'MiB/s', series: [{ key: 'allocatedBytesPerSecond', label: 'Allocation rate', color: 'primary', divisor: 1048576 }] }
 };
+
+for (const generation of [0, 1, 2])
+{
+    const label = 'GC generation ' + generation;
+    chartMetrics['gc' + generation] = { label, unit: 'GC/s', series: [
+        { read: sample => sample.gcCollectionsPerSecond?.[generation], label, color: 'series-' + (generation + 1) }
+    ] };
+}
 
 for (const [module, label] of Object.entries(moduleNames))
 {
@@ -100,7 +112,7 @@ export function drawHistory(canvas, samples, metric, chartWindowSeconds)
     }
     const end = samples.at(-1)?.uptimeSeconds ?? 0;
     const visibleSamples = samples.filter(sample => sample.uptimeSeconds >= end - chartWindowSeconds);
-    const left = 61;
+    const left = 66;
     const right = width - 16;
     const top = 16;
     const bottom = height - 26;
@@ -142,7 +154,7 @@ export function drawHistory(canvas, samples, metric, chartWindowSeconds)
         context.moveTo(left, row);
         context.lineTo(right, row);
         context.stroke();
-        context.fillText(Number(value.toPrecision(5)) + ' ' + metric.unit, left - 8, row + 4);
+        context.fillText(Number(value.toPrecision(5)) + ' ' + metric.unit, left - 8, row + 4, left - 10);
     }
     context.textAlign = 'center';
     const intervals = width < 420 ? [1, 0.5, 0] : [1, 0.75, 0.5, 0.25, 0];

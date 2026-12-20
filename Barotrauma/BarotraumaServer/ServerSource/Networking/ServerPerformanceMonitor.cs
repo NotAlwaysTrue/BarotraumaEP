@@ -15,11 +15,19 @@ namespace Barotrauma
         private long previousSample;
         private TimeSpan? previousCpu;
         private double initialUptime;
+        private long previousSent, previousReceived;
+        private long previousAllocated = GC.GetTotalAllocatedBytes();
+        private TimeSpan previousPause = GC.GetTotalPauseDuration();
+        private int[] previousCollections = ReadCollections();
+
+        private static int[] ReadCollections() => new[] { GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2) };
 
         private ServerPerformanceMonitor(ServerPerformanceHttpServer http)
         {
             this.http = http;
             previousSample = startedAt;
+            previousSent = GameMain.Server?.ServerPeer?.SentBytes ?? 0;
+            previousReceived = GameMain.Server?.ServerPeer?.ReceivedBytes ?? 0;
             try
             {
                 previousCpu = process.TotalProcessorTime;
@@ -108,6 +116,17 @@ namespace Barotrauma
             var window = GameMain.PerformanceCounter.Drain(seconds);
             var server = GameMain.Server;
             var session = GameMain.GameSession;
+            var peer = server?.ServerPeer;
+            long sent = peer?.SentBytes ?? 0;
+            long received = peer?.ReceivedBytes ?? 0;
+            long allocated = GC.GetTotalAllocatedBytes();
+            TimeSpan pause = GC.GetTotalPauseDuration();
+            var collections = ReadCollections();
+            var collectionRates = new double[collections.Length];
+            for (int i = 0; i < collections.Length; i++)
+            {
+                collectionRates[i] = Math.Max(0, collections[i] - previousCollections[i]) / seconds;
+            }
             LatestSnapshot = new ServerPerformanceSnapshot(
                 DateTimeOffset.UtcNow,
                 initialUptime + (now - startedAt) / (double)Stopwatch.Frequency,
@@ -123,9 +142,19 @@ namespace Barotrauma
                 cpuCores * 100 / Environment.ProcessorCount,
                 workingSet,
                 GC.GetTotalMemory(false),
-                new[] { GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2) },
+                collections,
                 window.Modules,
-                RoundStatus: server?.RoundStatus ?? "loading");
+                RoundStatus: server?.RoundStatus ?? "loading",
+                UploadBytesPerSecond: peer == null ? null : Math.Max(0, sent - previousSent) / seconds,
+                DownloadBytesPerSecond: peer == null ? null : Math.Max(0, received - previousReceived) / seconds,
+                GcCollectionsPerSecond: collectionRates,
+                GcPauseMilliseconds: (pause - previousPause).TotalMilliseconds,
+                AllocatedBytesPerSecond: Math.Max(0, allocated - previousAllocated) / seconds);
+            previousSent = sent;
+            previousReceived = received;
+            previousCollections = collections;
+            previousPause = pause;
+            previousAllocated = allocated;
             http?.Publish(LatestSnapshot);
         }
 

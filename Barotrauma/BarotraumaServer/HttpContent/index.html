@@ -10,21 +10,24 @@
 </head>
 <body>
     <div class="panel-nav">
-        <div id="navStatus" class="nav-status" hidden>
-            <p id="server" hidden></p>
-            <p id="status" role="status" hidden></p>
-            <p id="managementStatus" role="status" hidden>Loading server settings...</p>
-        </div>
-        <div class="panel-nav-inner">
-            <nav id="pageTabs" class="page-tabs" aria-label="Pages" hidden>
-                <a id="dashboardTab" href="#dashboard">Dashboard</a>
-                <a id="managementTab" href="#server-management">Server Management</a>
-            </nav>
-            <div class="nav-actions">
-                <button id="panelRefresh" type="button" hidden>Refresh</button>
-                <button id="themeToggle" type="button" aria-pressed="false">Dark Mode</button>
-                <button id="shutdownServer" type="button" class="nav-danger" aria-haspopup="dialog" disabled hidden>Shut down server</button>
-                <button id="logout" type="button" class="nav-danger" hidden>Log out</button>
+        <div class="panel-nav-grid">
+            <div id="navStatus" class="nav-status" hidden>
+                <p id="server" hidden></p>
+                <p id="status" role="status" hidden></p>
+                <p id="managementStatus" role="status" hidden>Loading server settings...</p>
+            </div>
+            <div class="panel-nav-inner">
+                <nav id="pageTabs" class="page-tabs" aria-label="Pages" hidden>
+                    <a id="dashboardTab" href="#dashboard">Dashboard</a>
+                    <a id="managementTab" href="#server-management">Server Management</a>
+                    <a id="modSettingsTab" href="#mod-settings">Mod Settings</a>
+                </nav>
+                <div class="nav-actions">
+                    <button id="panelRefresh" type="button" hidden>Refresh</button>
+                    <button id="themeToggle" type="button" aria-pressed="false">Dark Mode</button>
+                    <button id="shutdownServer" type="button" class="nav-danger" aria-haspopup="dialog" disabled hidden>Shut down server</button>
+                    <button id="logout" type="button" class="nav-danger" hidden>Log out</button>
+                </div>
             </div>
         </div>
     </div>
@@ -71,12 +74,27 @@
                 <div class="card">
                     <div class="label">Process uptime</div>
                     <div class="value" id="uptime">-</div>
+                </div>
+                <div class="card">
+                    <div class="label">Game bandwidth</div>
+                    <div class="bandwidth">
+                        <div id="upload">-</div>
+                        <div id="download">-</div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="label">GC pause per sample</div>
+                    <div class="value" id="gcPause">-</div>
+                    <div class="detail" id="allocation"></div>
                     <div class="detail" id="gc"></div>
                 </div>
             </div>
             <section class="performance-history" aria-labelledby="performanceHistoryTitle">
                 <div class="chart-heading">
-                    <h2 id="performanceHistoryTitle">Performance history</h2>
+                    <div class="metric-header">
+                        <h2 id="performanceHistoryTitle">Performance history</h2>
+                        <button id="clearHistory" type="button" class="secondary" title="Clear samples in this tab only" disabled>Clear</button>
+                    </div>
                     <div class="chart-controls">
                         <div class="chart-range">
                             <label for="chartRange">Time range</label>
@@ -114,21 +132,14 @@
                     </table>
                 </div>
             </section>
-            <footer>Simulation TPS and network TickRate are separate. CPU percentage is normalized by available logical processors. GC counts are cumulative since process startup.</footer>
+            <footer>Simulation TPS and network tick rate are separate. CPU usage is normalized by logical processor count. Game bandwidth counts message bytes after any compression, including P2P relay data. GC counts are cumulative since process startup. Clear resets history, module timings and CSV export in this tab only. Full recordings are unaffected.</footer>
         </div>
         <div id="serverManagement" class="management-panels" hidden>
-            <div class="management-tools">
-                <button id="openServerLogs" type="button" class="secondary" aria-haspopup="dialog" disabled>Server logs</button>
-            </div>
             <section class="players-panel" aria-labelledby="playersHeading">
                 <h2 id="playersHeading">Players <span id="playerCount" class="muted"></span></h2>
-                <div class="table-wrap management-table">
-                    <table>
-                        <thead><tr><th scope="col">Player</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
-                        <tbody id="managementPlayers"></tbody>
-                    </table>
-                </div>
+                <ul id="managementPlayers" aria-labelledby="playersHeading"></ul>
                 <div class="management-actions player-footer">
+                    <button id="openPermissions" type="button" class="secondary" aria-haspopup="dialog" disabled>Manage permissions</button>
                     <button id="openBanList" type="button" class="secondary" aria-haspopup="dialog" disabled>Manage bans</button>
                 </div>
             </section>
@@ -145,8 +156,10 @@
                 </form>
             </dialog>
             <section class="round-panel" aria-labelledby="roundHeading">
-                <h2 id="roundHeading">Round settings</h2>
-                <p id="managementRoundStatus" class="round-status"></p>
+                <div class="metric-header">
+                    <h2 id="roundHeading">Round settings</h2>
+                    <p id="managementRoundStatus" class="round-status"></p>
+                </div>
                 <div class="management-actions">
                     <button id="startRound" type="button" disabled>Start round</button>
                     <button id="endRound" type="button" class="danger" disabled>End round</button>
@@ -161,17 +174,15 @@
                             </div>
                             <label>Submarine <select name="submarine" required></select></label>
                             <label>Level seed <input name="seed" type="text" maxlength="64" required></label>
-                            <div>
-                                <div class="range-label">
-                                    <label for="roundDifficulty">Difficulty</label>
-                                    <div class="difficulty-value">
-                                        <input id="roundDifficultyNumber" type="number" min="0" max="100" step="0.1" required aria-label="Difficulty percentage">
-                                        <span aria-hidden="true">%</span>
-                                    </div>
-                                </div>
-                                <input id="roundDifficulty" name="difficulty" type="range" min="0" max="100" step="0.1">
-                            </div>
                             <label>Auto-restart interval (seconds) <input name="autoRestartInterval" type="number" min="1" max="86400" step="any" required></label>
+                            <div class="difficulty-field full-width">
+                                <label for="roundDifficulty">Difficulty</label>
+                                <input id="roundDifficulty" name="difficulty" type="range" min="0" max="100" step="0.1">
+                                <div class="difficulty-value">
+                                    <input id="roundDifficultyNumber" type="number" min="0" max="100" step="0.1" required aria-label="Difficulty percentage">
+                                    <span aria-hidden="true">%</span>
+                                </div>
+                            </div>
                         </div>
                         <div class="settings-options">
                             <label><input name="autoRestart" type="checkbox" role="switch"> Auto-restart rounds</label>
@@ -253,7 +264,10 @@
                 </div>
             </dialog>
             <section id="serverSettingsPanel" aria-labelledby="serverSettingsHeading">
-                <h2 id="serverSettingsHeading">Server settings</h2>
+                <div class="metric-header">
+                    <h2 id="serverSettingsHeading">Server settings</h2>
+                    <button id="openServerLogs" type="button" class="secondary" aria-haspopup="dialog" disabled>Server logs</button>
+                </div>
                 <details class="settings-section">
                     <summary>Basic server settings</summary>
                     <div class="settings-section-body">
@@ -330,6 +344,20 @@
                 <p id="serverSettingsStatus" role="status" hidden></p>
             </section>
         </div>
+        <div id="modSettings" class="management-panels" hidden>
+            <section aria-labelledby="modSettingsHeading">
+                <div class="metric-header">
+                    <h2 id="modSettingsHeading">Mod settings</h2>
+                    <button id="loadModSettings" type="button" class="secondary" disabled>Reload settings</button>
+                </div>
+                <p id="modSettingsStatus" role="status">Loading mod settings...</p>
+                <form id="modSettingsForm" hidden>
+                    <label>Mod <select id="modChoice"></select></label>
+                    <fieldset id="modFields" class="settings-fields additional-fields"></fieldset>
+                    <button id="saveModSettings" type="submit" disabled>Save changes</button>
+                </form>
+            </section>
+        </div>
         <div class="management-panels">
             <dialog id="managementDialog" aria-labelledby="managementDialogTitle">
                 <form id="managementDialogForm" method="dialog">
@@ -339,9 +367,15 @@
                     <label id="banDuration" hidden>Duration in minutes (blank for permanent)
                         <input name="banMinutes" type="number" min="1" max="525600" step="1">
                     </label>
+                    <fieldset id="permissionTargets" hidden>
+                        <legend>Players</legend>
+                        <input type="search" id="permissionSearch" aria-label="Find a player" placeholder="Search by SteamID or name" autocomplete="off">
+                        <ul id="permissionPlayers" aria-label="Players"></ul>
+                        <p id="permissionEmpty" role="status" hidden></p>
+                    </fieldset>
+                    <p id="permissionOptionsStatus" role="status" hidden></p>
                     <div id="permissionEditor" hidden>
                         <label>Preset <select id="permissionPreset"></select></label>
-                        <p id="permissionOptionsStatus" role="status" hidden></p>
                         <div class="permission-groups">
                             <div>
                                 <h3>Permissions</h3>
