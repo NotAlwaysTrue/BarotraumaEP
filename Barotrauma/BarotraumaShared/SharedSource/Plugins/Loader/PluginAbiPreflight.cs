@@ -14,11 +14,23 @@ internal static class PluginAbiPreflight
     private static readonly string? gameAssemblyName = typeof(GameMain).Assembly.GetName().Name;
     private static readonly string? coreAssemblyName = typeof(Identifier).Assembly.GetName().Name;
 
-    internal static IEnumerable<(string Description, bool Optional)> FindMissingGameMembers(Assembly assembly)
+    internal enum Disposition { Required, Optional, DisableLuaCsUpdatePriority }
+
+    internal static IEnumerable<(string Description, Disposition Handling)> FindMissingGameMembers(
+        Assembly assembly, Assembly mainPluginAssembly)
     {
         if (string.IsNullOrEmpty(assembly.Location)) { yield break; }
 
         using ModuleDefinition module = ModuleDefinition.ReadModule(assembly.Location);
+        foreach (var use in FindMissingGameMembers(module, assembly, assembly == mainPluginAssembly))
+        {
+            yield return use;
+        }
+    }
+
+    internal static IEnumerable<(string Description, Disposition Handling)> FindMissingGameMembers(
+        ModuleDefinition module, Assembly assembly, bool isMainAssembly)
+    {
         Module runtimeModule = assembly.ManifestModule;
         if (module.Mvid != runtimeModule.ModuleVersionId)
         {
@@ -65,19 +77,33 @@ internal static class PluginAbiPreflight
             .Select(attribute => attribute.Value)
             .ToHashSet(StringComparer.Ordinal);
 
+        // A single MemberRef token can be shared by both a disabled prefix and live plugin code.
+        // Deduplicate repeated instructions only within the same caller.
+        var reported = new HashSet<int>();
         foreach (TypeDefinition type in module.GetTypes())
         {
             foreach (MethodDefinition caller in type.Methods)
             {
                 if (!caller.HasBody) { continue; }
+                reported.Clear();
                 foreach (var instruction in caller.Body.Instructions)
                 {
                     var reference = instruction.Operand as MemberReference;
                     if (reference is GenericInstanceMethod instance) { reference = instance.ElementMethod; }
-                    if (reference == null || !missing.Remove(reference.MetadataToken.ToInt32(), out MemberReference? member)) { continue; }
+                    if (reference == null) { continue; }
+                    int token = reference.MetadataToken.ToInt32();
+                    if (!missing.TryGetValue(token, out var member) || !reported.Add(token)) { continue; }
 
-                    yield return ($"{member.FullName} referenced by {caller.FullName}", optionalMembers.Contains(member.FullName));
-                    if (missing.Count == 0) { yield break; }
+                    var handling = Disposition.Required;
+                    if (optionalMembers.Contains(member.FullName))
+                    {
+                        handling = Disposition.Optional;
+                    }
+                    else if (isMainAssembly && LuaCsCompatibility.CoversUpdatePriorityReference(module, caller, member))
+                    {
+                        handling = Disposition.DisableLuaCsUpdatePriority;
+                    }
+                    yield return ($"{member.FullName} referenced by {caller.FullName}", handling);
                 }
             }
         }

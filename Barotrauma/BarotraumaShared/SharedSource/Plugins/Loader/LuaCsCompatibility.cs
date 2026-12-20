@@ -8,6 +8,7 @@ using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
 using HarmonyLib;
+using Mono.Cecil;
 
 namespace Barotrauma.Plugins;
 
@@ -81,10 +82,44 @@ internal static class LuaCsCompatibility
         }
     }
 
-    internal static void DisableUpdatePriority(Assembly pluginAssembly)
+    // Workshop 2559634234, 1.0.125 for game 1.15.40.0. The UpdatePriorityService
+    // implementation matches across platforms for each side. Do not reuse gapOxygenModules:
+    // it covers a different service and different versions.
+#if CLIENT
+    private const string PriorityAssembly = "LuaCsForBarotraumaPluginClient";
+    private static readonly HashSet<Guid> priorityModules =
+    [
+        new("2b992333-cb69-4d78-bf35-6e86c7f87afc"), // Windows
+        new("f59aad75-5754-4ee0-9f99-34e72d3ee36a"), // Linux
+        new("5331b7af-c733-446d-b712-d3635d982d66")  // macOS
+    ];
+#else
+    private const string PriorityAssembly = "LuaCsForBarotraumaPluginServer";
+    private static readonly HashSet<Guid> priorityModules =
+    [
+        new("5f5d7645-3862-4439-ab67-8a81b91aebeb"), // Windows
+        new("18f49681-ad3b-4426-a083-3aeecda271be"), // Linux
+        new("c77f6711-dc63-4f78-ba72-c5812360301e")  // macOS
+    ];
+#endif
+
+    // The LuaCs service lives in a second assembly which can outlive a plugin reload.
+    // Keep evidence of a verified removal without rooting a collectible load context.
+    private static WeakReference<Assembly>? disabledPriorityAssembly;
+
+    internal static bool CoversUpdatePriorityReference(ModuleDefinition module, MethodDefinition caller, MemberReference member)
+    {
+        return module.Assembly.Name.Name == PriorityAssembly && priorityModules.Contains(module.Mvid) &&
+            caller.IsStatic && !caller.HasGenericParameters &&
+            caller.FullName == "System.Boolean " + UpdatePriorityServiceName + "::MapEntity_UpdateAll_Pre(System.Single,Barotrauma.Camera)" &&
+            member is FieldReference && member.DeclaringType.Scope.Name == typeof(MapEntity).Assembly.GetName().Name &&
+            member.FullName == "System.Collections.Generic.List`1<Barotrauma.Gap> Barotrauma.MapEntity::gapUpdateList";
+    }
+
+    internal static bool DisableUpdatePriority(Assembly pluginAssembly, bool required)
     {
         string? assemblyName = pluginAssembly.GetName().Name;
-        if (!IsLuaCsAssembly(assemblyName)) { return; }
+        if (!IsLuaCsAssembly(assemblyName)) { return !required; }
 
         MethodInfo[] updateMethods =
         [
@@ -93,8 +128,20 @@ internal static class LuaCsCompatibility
         ];
 
         // LuaCs installs these patches from a second copy of its assembly in the default load context.
-        Type? serviceType = updateMethods.Select(FindPriorityPrefix).FirstOrDefault(prefix => prefix != null)?.DeclaringType;
-        if (serviceType == null) { return; }
+        MethodInfo? mapPrefix = FindPriorityPrefix(updateMethods[0]);
+        Type? serviceType = (mapPrefix ?? FindPriorityPrefix(updateMethods[1]))?.DeclaringType;
+        if (serviceType == null)
+        {
+            // On re-enable the surviving copy does not install the prefixes again.
+            // Absence alone is insufficient on a first load or after a version change.
+            return !required ||
+                (disabledPriorityAssembly?.TryGetTarget(out var previous) == true &&
+                 previous.ManifestModule.ModuleVersionId == pluginAssembly.ManifestModule.ModuleVersionId);
+        }
+        disabledPriorityAssembly = null;
+        // If preflight deferred a required reference, verify the actual second copy too.
+        bool matched = !required || (mapPrefix?.Name == "MapEntity_UpdateAll_Pre" &&
+            mapPrefix.Module.ModuleVersionId == pluginAssembly.ManifestModule.ModuleVersionId);
 
         try
         {
@@ -102,6 +149,7 @@ internal static class LuaCsCompatibility
         }
         catch (Exception e)
         {
+            matched = false;
             DebugConsole.AddWarning($"Could not dispose LuaCs UpdatePriorityService: {e.Message}", pluginAssembly: pluginAssembly);
         }
 
@@ -115,8 +163,11 @@ internal static class LuaCsCompatibility
             }
         }
 
+        if (!matched || updateMethods.Any(update => FindPriorityPrefix(update) != null)) { return false; }
+        if (required) { disabledPriorityAssembly = new WeakReference<Assembly>(serviceType.Assembly); }
         DebugConsole.AddWarning("Disabled LuaCs UpdatePriorityService because it uses an incompatible simulation update path in BarotraumaEP.",
             pluginAssembly: pluginAssembly);
+        return true;
 
         MethodInfo? FindPriorityPrefix(MethodInfo update) => Harmony.GetPatchInfo(update)?.Prefixes
             .FirstOrDefault(patch => patch.owner == UpdatePriorityOwner &&

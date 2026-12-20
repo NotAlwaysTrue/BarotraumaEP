@@ -389,12 +389,13 @@ namespace Barotrauma.Plugins
                 }
             }
 
+            bool requirePriorityRemoval = false;
             try
             {
                 foreach (Assembly assembly in pluginLoadContext.Assemblies)
                 {
-                    var missing = PluginAbiPreflight.FindMissingGameMembers(assembly).ToArray();
-                    string[] required = missing.Where(reference => !reference.Optional)
+                    var missing = PluginAbiPreflight.FindMissingGameMembers(assembly, mainPluginAssembly).ToArray();
+                    string[] required = missing.Where(reference => reference.Handling == PluginAbiPreflight.Disposition.Required)
                         .Select(reference => reference.Description).ToArray();
                     if (required.Length > 0)
                     {
@@ -406,8 +407,10 @@ namespace Barotrauma.Plugins
 
                     foreach (var reference in missing)
                     {
-                        DebugConsole.AddWarning($"Optional game member unavailable. {reference.Description}",
-                            pluginAssembly: assembly);
+                        bool deferred = reference.Handling == PluginAbiPreflight.Disposition.DisableLuaCsUpdatePriority;
+                        requirePriorityRemoval |= deferred;
+                        string reason = deferred ? "LuaCs UpdatePriority removal required." : "Optional game member unavailable.";
+                        DebugConsole.AddWarning($"{reason} {reference.Description}", pluginAssembly: assembly);
                     }
                 }
             }
@@ -443,9 +446,18 @@ namespace Barotrauma.Plugins
                 GCHelperAssemblyPatcher.Patch(mainPluginAssembly);
             }
 
+            bool priorityRemoved;
             try
             {
-                pluginMains.ForEach(static x => x.Init());
+                try
+                {
+                    pluginMains.ForEach(static x => x.Init());
+                }
+                finally
+                {
+                    // Even a partially initialized service can leave Harmony prefixes installed.
+                    priorityRemoved = LuaCsCompatibility.DisableUpdatePriority(mainPluginAssembly, requirePriorityRemoval);
+                }
             }
             catch (Exception e)
             {
@@ -453,9 +465,11 @@ namespace Barotrauma.Plugins
                 UnloadPlugin(pluginInfoFile);
                 return PluginLoadResult.PluginThrewException;
             }
-            finally
+            if (requirePriorityRemoval && !priorityRemoved)
             {
-                LuaCsCompatibility.DisableUpdatePriority(mainPluginAssembly);
+                failureDetails = "Could not verify removal of the LuaCs UpdatePriority patch required by ABI preflight.";
+                UnloadPlugin(pluginInfoFile);
+                return PluginLoadResult.IncompatibleGameApi;
             }
 
             return PluginLoadResult.Success;
