@@ -75,7 +75,8 @@ body:
       label: Version
       description: Which version of the game did the bug happen in? You can see the current version number in the bottom left corner of your screen in the main menu.
       options:
-        - v1.15.40.0 (DLC Companion Update, Hotfix 2)
+        - v1.15.41.0 (DLC Companion Update Mini-Hotfix)
+        - v1.15.67.0 (very unstable unstable, winter 2027)
         - Other
     validations:
       required: true
