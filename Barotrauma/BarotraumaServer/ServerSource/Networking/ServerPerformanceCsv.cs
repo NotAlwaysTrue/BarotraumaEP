@@ -17,7 +17,8 @@ namespace Barotrauma
             {
                 csv.Append($",{module}AverageMs,{module}MaxMs,{module}Calls,{module}Spike5mMs,{module}Mean5mMs");
             }
-            csv.Append(",UploadBytesPerSecond,DownloadBytesPerSecond,Gen0PerSecond,Gen1PerSecond,Gen2PerSecond,GcPauseMs,AllocatedBytesPerSecond\r\n");
+            csv.Append(",UploadBytesPerSecond,DownloadBytesPerSecond,Gen0PerSecond,Gen1PerSecond,Gen2PerSecond,GcPauseMs,AllocatedBytesPerSecond");
+            csv.Append(",SampleSequence,SampleSeconds,GcPausePercent,LatestGcLongestPauseMs,Gen0Total,Gen1Total,Gen2Total\r\n");
         }
 
         public static void AppendSample(StringBuilder csv, ServerPerformanceSnapshot sample)
@@ -39,7 +40,9 @@ namespace Barotrauma
                 csv.Append(FormattableString.Invariant($",{rolling?.SpikeMilliseconds},{rolling?.MeanMilliseconds}"));
             }
             var rates = sample.GcCollectionsPerSecond;
-            csv.Append(FormattableString.Invariant($",{sample.UploadBytesPerSecond},{sample.DownloadBytesPerSecond},{rates?[0]},{rates?[1]},{rates?[2]},{sample.GcPauseMilliseconds},{sample.AllocatedBytesPerSecond}\r\n"));
+            csv.Append(FormattableString.Invariant($",{sample.UploadBytesPerSecond},{sample.DownloadBytesPerSecond},{rates?[0]},{rates?[1]},{rates?[2]},{sample.GcPauseMilliseconds},{sample.AllocatedBytesPerSecond}"));
+            var counts = sample.GcCollections;
+            csv.Append(FormattableString.Invariant($",{sample.SampleSequence},{sample.SampleSeconds},{sample.GcPausePercent},{sample.LatestGcLongestPauseMilliseconds},{counts?[0]},{counts?[1]},{counts?[2]}\r\n"));
         }
     }
 }

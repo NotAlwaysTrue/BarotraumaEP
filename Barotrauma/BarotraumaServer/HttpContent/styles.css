@@ -33,6 +33,8 @@
     --series-9: #62692a;
     --series-10: #ac382d;
     --series-11: #784f99;
+    --series-12: #075985;
+    --series-13: #8c4a13;
     background: var(--background);
     color: var(--text);
 }
@@ -67,6 +69,8 @@
     --series-9: #c3d27d;
     --series-10: #f28b82;
     --series-11: #c4a3fc;
+    --series-12: #7dd3fc;
+    --series-13: #fcd580;
 }
 
 * {
@@ -343,6 +347,43 @@ button:focus-visible, input:focus-visible, a:focus-visible {
     line-height: 1.6;
 }
 
+.gc-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--gap);
+    font-variant-numeric: tabular-nums;
+}
+
+.gc-stats dl {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--gap);
+    margin: 0;
+}
+
+.gc-stats dt {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+.gc-stats dd {
+    margin: 4px 0 0;
+}
+
+.gc-stats dd:first-of-type {
+    font-size: 20px;
+}
+
+#gc {
+    margin-bottom: 8px;
+    table-layout: fixed;
+    overflow-wrap: anywhere;
+}
+
+#gc :is(th, td) {
+    padding-block: 4px;
+}
+
 .detail {
     font-size: 12px;
     color: var(--muted);
@@ -472,6 +513,15 @@ button:focus-visible, input:focus-visible, a:focus-visible {
     cursor: pointer;
 }
 
+.chart-metric-groups fieldset:disabled {
+    color: var(--muted);
+    background: var(--background);
+}
+
+.chart-metric-groups fieldset:disabled label {
+    cursor: not-allowed;
+}
+
 .chart-metric-options input {
     width: auto;
     margin: 0;
@@ -552,6 +602,11 @@ button:focus-visible, input:focus-visible, a:focus-visible {
     border-top: 2px solid var(--primary);
 }
 
+.chart-legend .detail {
+    display: block;
+    padding-inline-start: 22px;
+}
+
 .chart-legend [data-color="mean"]::before { border-color: var(--mean); }
 .chart-legend [data-color="series-1"]::before { border-color: var(--series-1); }
 .chart-legend [data-color="series-2"]::before { border-color: var(--series-2); }
@@ -564,7 +619,10 @@ button:focus-visible, input:focus-visible, a:focus-visible {
 .chart-legend [data-color="series-9"]::before { border-color: var(--series-9); }
 .chart-legend [data-color="series-10"]::before { border-color: var(--series-10); }
 .chart-legend [data-color="series-11"]::before { border-color: var(--series-11); }
-.chart-legend [data-dashed]::before { border-top-style: dashed; }
+.chart-legend [data-color="series-12"]::before { border-color: var(--series-12); }
+.chart-legend [data-color="series-13"]::before { border-color: var(--series-13); }
+.chart-legend [data-dash="dashed"]::before { border-top-style: dashed; }
+.chart-legend [data-dash="dotted"]::before { border-top-style: dotted; }
 
 .visually-hidden {
     position: absolute;
@@ -1297,6 +1355,10 @@ footer {
 }
 
 @media (max-width: 1023px) {
+    .gc-stats {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
     .card {
         grid-column: span 6;
     }
@@ -1346,6 +1408,18 @@ footer {
 }
 
 @media (max-width: 599px) {
+    .gc-stats dl {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .gc-stats dl > :last-child {
+        grid-column: 1 / -1;
+    }
+
+    #gc :is(th, td) {
+        padding-inline: 0;
+    }
+
     .card,
     .chart-range,
     #saveAndEndRound,

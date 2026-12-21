@@ -170,6 +170,9 @@ namespace Barotrauma
                     {
                         sample.SampledAtUtc,
                         sample.UptimeSeconds,
+                        sample.MonitorId,
+                        sample.SampleSequence,
+                        sample.SampleSeconds,
                         sample.UpdatesPerSecond,
                         sample.TargetUpdateRate,
                         sample.CpuPercent,
@@ -180,6 +183,8 @@ namespace Barotrauma
                         sample.GcCollections,
                         sample.GcCollectionsPerSecond,
                         sample.GcPauseMilliseconds,
+                        sample.GcPausePercent,
+                        sample.LatestGcLongestPauseMilliseconds,
                         sample.AllocatedBytesPerSecond,
                         AverageUpdateMs = update?.AverageMilliseconds,
                         PeakUpdateMs = update?.MaxMilliseconds,

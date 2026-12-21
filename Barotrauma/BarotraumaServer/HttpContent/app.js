@@ -159,7 +159,7 @@ const performanceChart = byId('performanceChart');
 const selectChartData = byId('selectChartData');
 const metricPicker = byId('chartMetrics');
 const metricGroupList = byId('chartMetricGroups');
-let displayedMetric = chartMetrics.update;
+let chartAxes = [];
 const chartRange = byId('chartRange');
 const chartRangeValue = byId('chartRangeValue');
 const metricGroups = new Map();
@@ -191,7 +191,7 @@ function renderChart()
 {
     byId('clearHistory').disabled = !history.length;
     byId('exportPerformance').disabled = exporting || !history.length;
-    drawHistory(performanceChart, history, displayedMetric, chartRange.valueAsNumber);
+    drawHistory(performanceChart, history, chartAxes, chartRange.valueAsNumber);
 }
 
 function updateChartRange()
@@ -203,23 +203,42 @@ function updateChartRange()
         + (seconds ? ' ' + seconds + (seconds === 1 ? ' second' : ' seconds') : '');
     chartRangeValue.textContent = minutes + ':' + String(seconds).padStart(2, '0');
     chartRange.setAttribute('aria-valuetext', rangeLabel);
-    const chartLabel = displayedMetric ? displayedMetric.label + ' over the last ' + rangeLabel : 'No chart data selected';
+    const chartLabel = chartAxes.length
+        ? chartAxes.map(axis => axis.label + ', ' + axis.series.map(line => line.label).join(', ')).join('. ')
+            + ' over the last ' + rangeLabel
+        : 'No chart data selected';
     performanceChart.setAttribute('aria-label', chartLabel);
     renderChart();
 }
 
 function updateChartMetric()
 {
-    const [primary, ...others] = metricInputs.filter(input => input.checked).map(input => input.value);
-    displayedMetric = primary ? combineChartMetrics(primary, new Set(others)) : null;
-    const series = displayedMetric?.series ?? [];
-    byId('chartLegend').replaceChildren(...series.map(line => {
+    const selected = metricInputs.filter(input => input.checked).map(input => input.value);
+    chartAxes = combineChartMetrics(selected, chartAxes);
+    for (const [unit, choices] of metricGroups)
+    {
+        const axis = chartAxes.find(axis => axis.unit === unit);
+        const group = choices.closest('fieldset');
+        group.disabled = chartAxes.length === 2 && !axis;
+        group.querySelector('legend').textContent = axis?.label ?? unit;
+    }
+    byId('chartMetricHint').textContent = chartAxes.length === 2
+        ? 'Both axes are in use. Uncheck all metrics of one unit to choose another.'
+        : 'Select up to two units. The first uses the left axis and the second uses the right.';
+    byId('chartLegend').replaceChildren(...chartAxes.flatMap(axis => axis.series.map(line => {
         const label = document.createElement('li');
         label.dataset.color = line.color;
-        label.toggleAttribute('data-dashed', line.dash?.length > 0);
+        if (line.dash?.length) { label.dataset.dash = line.dash[0] <= 2 ? 'dotted' : 'dashed'; }
         label.textContent = line.label;
+        if (chartAxes.length === 2)
+        {
+            const side = document.createElement('span');
+            side.className = 'detail';
+            side.textContent = axis.label;
+            label.append(side);
+        }
         return label;
-    }));
+    })));
     updateChartRange();
 }
 
@@ -235,22 +254,22 @@ function afterClear(sample)
 
 function addHistorySample(data)
 {
+    if (lastData && data.monitorId !== lastData.monitorId)
+    {
+        history = [];
+        historyLoaded = false;
+    }
     if (!afterClear(data)) { return; }
     if (clearedThrough && Date.parse(data.sampledAtUtc) - clearedThrough >= historySeconds * 1000)
     {
         clearedThrough = 0;
         try { sessionStorage.removeItem(cutoffStorageKey); } catch { }
     }
-    const previous = history.at(-1)?.uptimeSeconds;
-    if (previous === data.uptimeSeconds) { return; }
-    if (previous !== undefined && data.uptimeSeconds < previous)
+    // Keep checking continuity against the last poll even when Clear emptied the chart.
+    if (lastData && data.monitorId === lastData.monitorId)
     {
-        history = [];
-        historyLoaded = false;
-    }
-    else if (previous !== undefined && data.uptimeSeconds - previous > 3)
-    {
-        historyLoaded = false;
+        if (data.sampleSequence === lastData.sampleSequence) { return; }
+        if (data.sampleSequence !== lastData.sampleSequence + 1) { historyLoaded = false; }
     }
 
     const update = data.modules.find(module => module.module === 'Update');
@@ -270,12 +289,15 @@ async function loadHistory(requestToken, signal)
         });
         if (!response.ok) { return; }
         const samples = await response.json();
-        if (token !== requestToken) { return; }
-        // Clear may have been clicked while this request was in flight.
-        const merged = new Map(samples.filter(afterClear).map(sample => [sample.uptimeSeconds, sample]));
-        for (const sample of history) { merged.set(sample.uptimeSeconds, sample); }
-        history = [...merged.values()].sort((a, b) => a.uptimeSeconds - b.uptimeSeconds).slice(-historySeconds);
+        if (token !== requestToken || !lastData) { return; }
+        // Respect a local Clear during the request and keep history on the same server
+        // instance and snapshot as the cards, even if another sample arrived.
+        const recovered = samples.filter(sample => sample.monitorId === lastData.monitorId
+            && sample.sampleSequence <= lastData.sampleSequence && afterClear(sample));
+        if (afterClear(lastData) && recovered.at(-1)?.sampleSequence !== lastData.sampleSequence) { return; }
+        history = recovered;
         historyLoaded = true;
+        renderGc();
         renderChart();
         renderModules();
     }
@@ -407,13 +429,35 @@ function render(data)
     const bandwidth = value => Number.isFinite(value) ? number(value / 1024, 2) + ' KiB/s' : 'Unavailable';
     byId('upload').textContent = 'Upload ' + bandwidth(data.uploadBytesPerSecond);
     byId('download').textContent = 'Download ' + bandwidth(data.downloadBytesPerSecond);
-    byId('gcPause').textContent = number(data.gcPauseMilliseconds, 2) + ' ms';
-    byId('allocation').textContent = 'Allocation ' + number(data.allocatedBytesPerSecond / 1048576, 2) + ' MiB/s';
-    byId('gc').textContent = 'GC generations 0 / 1 / 2: ' + data.gcCollections.join(' / ');
-
+    renderGc();
     renderRecording();
     renderChart();
     renderModules();
+}
+
+function renderGc()
+{
+    const latest = history.at(-1);
+    const pauses = history.map(sample => sample.gcPauseMilliseconds).filter(Number.isFinite);
+    const lastGc = history.findLast(sample => Number.isFinite(sample.latestGcLongestPauseMilliseconds));
+    const ms = value => Number.isFinite(value) ? number(value, 2) + ' ms' : '-';
+    byId('gcWindow').textContent = !historyLoaded && latest ? 'Recovering history...'
+        : clearedThrough ? 'Since Clear' : 'Last 5 min';
+    byId('gcPause').textContent = ms(latest?.gcPauseMilliseconds);
+    byId('gcRatio').textContent = latest
+        ? number(latest.gcPausePercent, 2) + '% of ' + number(latest.sampleSeconds, 2) + ' s' : '-';
+    byId('allocation').textContent = latest
+        ? 'Allocation ~' + number(latest.allocatedBytesPerSecond / 1048576, 2) + ' MiB/s' : '-';
+    byId('gcPeak').textContent = pauses.length ? ms(Math.max(...pauses)) : '-';
+    byId('gcMean').textContent = pauses.length ? ms(pauses.reduce((sum, value) => sum + value, 0) / pauses.length) : '-';
+    byId('gcLast').textContent = ms(lastGc?.latestGcLongestPauseMilliseconds);
+    byId('gcAge').textContent = lastGc
+        ? 'Observed ' + Math.floor(latest.uptimeSeconds - lastGc.uptimeSeconds) + ' s ago' : 'No GC observed';
+    for (const generation of [0, 1, 2])
+    {
+        byId('gcRate' + generation).textContent = number(latest?.gcCollectionsPerSecond?.[generation], 2);
+        byId('gcTotal' + generation).textContent = lastData.gcCollections[generation];
+    }
 }
 
 function renderModules()
@@ -608,6 +652,7 @@ byId('clearHistory').addEventListener('click', () => {
     clearedThrough = Date.parse(history.at(-1).sampledAtUtc);
     try { sessionStorage.setItem(cutoffStorageKey, String(clearedThrough)); } catch { }
     history = [];
+    renderGc();
     renderChart();
     renderModules();
 });
@@ -615,18 +660,7 @@ selectChartData.addEventListener('click', () => {
     metricPicker.hidden = !metricPicker.hidden;
     selectChartData.setAttribute('aria-expanded', String(!metricPicker.hidden));
 });
-metricGroupList.addEventListener('change', event => {
-    const choice = event.target;
-    if (choice.checked)
-    {
-        const unit = chartMetrics[choice.value].unit;
-        for (const input of metricInputs)
-        {
-            if (chartMetrics[input.value].unit !== unit) { input.checked = false; }
-        }
-    }
-    updateChartMetric();
-});
+metricGroupList.addEventListener('change', updateChartMetric);
 chartRange.addEventListener('input', updateChartRange);
 byId('recordPerformance').addEventListener('change', event => setRecording(event.target.checked));
 byId('exportPerformance').addEventListener('click', () => exportPerformance(false));

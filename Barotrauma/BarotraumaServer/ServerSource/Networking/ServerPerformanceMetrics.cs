@@ -47,7 +47,14 @@ namespace Barotrauma
         double? DownloadBytesPerSecond = null,
         double[] GcCollectionsPerSecond = null,
         double? GcPauseMilliseconds = null,
-        double? AllocatedBytesPerSecond = null);
+        double? AllocatedBytesPerSecond = null,
+        Guid MonitorId = default,
+        long SampleSequence = 0,
+        double SampleSeconds = 0,
+        double? LatestGcLongestPauseMilliseconds = null)
+    {
+        public double? GcPausePercent => SampleSeconds > 0 ? 100 * GcPauseMilliseconds / (SampleSeconds * 1000) : null;
+    }
 
     // Written and drained only by the game thread. No per-character probes or locks.
     internal sealed class ServerPerformanceMetrics

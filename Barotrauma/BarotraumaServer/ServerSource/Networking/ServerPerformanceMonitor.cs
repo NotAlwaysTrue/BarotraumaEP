@@ -12,12 +12,15 @@ namespace Barotrauma
         public ServerPerformanceSnapshot LatestSnapshot { get; private set; }
         private readonly Process process = Process.GetCurrentProcess();
         private readonly long startedAt = Stopwatch.GetTimestamp();
+        private readonly Guid monitorId = Guid.NewGuid();
+        private long sampleSequence;
         private long previousSample;
         private TimeSpan? previousCpu;
         private double initialUptime;
         private long previousSent, previousReceived;
         private long previousAllocated = GC.GetTotalAllocatedBytes();
         private TimeSpan previousPause = GC.GetTotalPauseDuration();
+        private long previousGcIndex = GC.GetGCMemoryInfo().Index;
         private int[] previousCollections = ReadCollections();
 
         private static int[] ReadCollections() => new[] { GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2) };
@@ -96,6 +99,21 @@ namespace Barotrauma
                 return;
             }
             previousSample = now;
+            // Read GC counters near the interval boundary, before gathering process and game data.
+            TimeSpan pause = GC.GetTotalPauseDuration();
+            long allocated = GC.GetTotalAllocatedBytes();
+            var collections = ReadCollections();
+            var gc = GC.GetGCMemoryInfo();
+            double? latestGcLongestPause = null;
+            if (gc.Index != previousGcIndex && gc.Index != 0)
+            {
+                // Only the latest completed collection has individual pause durations available.
+                foreach (var duration in gc.PauseDurations)
+                {
+                    latestGcLongestPause = Math.Max(latestGcLongestPause ?? 0, duration.TotalMilliseconds);
+                }
+            }
+            previousGcIndex = gc.Index;
             double? cpuCores = null;
             long? workingSet = null;
             try
@@ -119,9 +137,6 @@ namespace Barotrauma
             var peer = server?.ServerPeer;
             long sent = peer?.SentBytes ?? 0;
             long received = peer?.ReceivedBytes ?? 0;
-            long allocated = GC.GetTotalAllocatedBytes();
-            TimeSpan pause = GC.GetTotalPauseDuration();
-            var collections = ReadCollections();
             var collectionRates = new double[collections.Length];
             for (int i = 0; i < collections.Length; i++)
             {
@@ -149,7 +164,11 @@ namespace Barotrauma
                 DownloadBytesPerSecond: peer == null ? null : Math.Max(0, received - previousReceived) / seconds,
                 GcCollectionsPerSecond: collectionRates,
                 GcPauseMilliseconds: (pause - previousPause).TotalMilliseconds,
-                AllocatedBytesPerSecond: Math.Max(0, allocated - previousAllocated) / seconds);
+                AllocatedBytesPerSecond: Math.Max(0, allocated - previousAllocated) / seconds,
+                MonitorId: monitorId,
+                SampleSequence: ++sampleSequence,
+                SampleSeconds: seconds,
+                LatestGcLongestPauseMilliseconds: latestGcLongestPause);
             previousSent = sent;
             previousReceived = received;
             previousCollections = collections;

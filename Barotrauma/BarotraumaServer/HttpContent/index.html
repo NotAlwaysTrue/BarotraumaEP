@@ -85,10 +85,30 @@
                 <div class="card">
                     <div class="label">GC pause per sample</div>
                     <div class="value" id="gcPause">-</div>
+                    <div class="detail" id="gcRatio"></div>
                     <div class="detail" id="allocation"></div>
-                    <div class="detail" id="gc"></div>
                 </div>
             </div>
+            <section class="gc-stats" aria-label="Garbage collection">
+                <div>
+                    <h2>GC pauses <span class="detail" id="gcWindow">Last 5 min</span></h2>
+                    <dl>
+                        <div><dt>Peak per sample</dt><dd id="gcPeak">-</dd></div>
+                        <div><dt>Mean per sample</dt><dd id="gcMean">-</dd></div>
+                        <div><dt>Longest in last GC</dt><dd id="gcLast">-</dd><dd class="detail" id="gcAge"></dd></div>
+                    </dl>
+                </div>
+                <div>
+                    <table id="gc" aria-label="Garbage collections by generation">
+                        <thead><tr><th>Collections</th><th>Gen 0</th><th>Gen 1</th><th>Gen 2</th></tr></thead>
+                        <tbody>
+                            <tr><th scope="row">GC/s</th><td id="gcRate0">-</td><td id="gcRate1">-</td><td id="gcRate2">-</td></tr>
+                            <tr><th scope="row">Since start</th><td id="gcTotal0">-</td><td id="gcTotal1">-</td><td id="gcTotal2">-</td></tr>
+                        </tbody>
+                    </table>
+                    <div class="detail">Higher generations include younger ones. Counts overlap.</div>
+                </div>
+            </section>
             <section class="performance-history" aria-labelledby="performanceHistoryTitle">
                 <div class="chart-heading">
                     <div class="metric-header">
@@ -106,7 +126,7 @@
                     </div>
                 </div>
                 <div id="chartMetrics" class="chart-metrics" role="group" aria-label="Chart data" aria-describedby="chartMetricHint" hidden>
-                    <p id="chartMetricHint" class="chart-note">Select one or more metrics with the same unit.</p>
+                    <p id="chartMetricHint" class="chart-note" role="status"></p>
                     <div id="chartMetricGroups" class="chart-metric-groups"></div>
                 </div>
                 <canvas id="performanceChart" role="img" aria-label="Performance over the last 2 minutes"></canvas>
@@ -132,7 +152,7 @@
                     </table>
                 </div>
             </section>
-            <footer>Simulation TPS and network tick rate are separate. CPU usage is normalized by logical processor count. Game bandwidth counts message bytes after any compression, including P2P relay data. GC counts are cumulative since process startup. Clear resets history, module timings and CSV export in this tab only. Full recordings are unaffected.</footer>
+            <footer>Simulation TPS and network tick rate are separate. CPU usage is normalized by logical processor count. Game bandwidth counts message bytes after any compression, including P2P relay data. GC pauses are summed per sample. Allocation estimates cover managed memory only. Clear resets history, GC statistics, module timings and CSV export in this tab. Process totals and full recordings are unaffected.</footer>
         </div>
         <div id="serverManagement" class="management-panels" hidden>
             <section class="players-panel" aria-labelledby="playersHeading">
