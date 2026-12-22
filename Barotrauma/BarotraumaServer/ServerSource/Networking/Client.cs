@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -164,6 +164,8 @@ namespace Barotrauma.Networking
 
         partial void DisposeProjSpecific()
         {
+            PendingPositionUpdates.Clear();
+            PositionUpdateLastSent.Clear();
             GameMain.Server.VoipServer.UnregisterQueue(VoipQueue);
             VoipQueue.Dispose();
             if (characterInfo != null)
@@ -359,6 +361,7 @@ namespace Barotrauma.Networking
         {
             NeedsMidRoundSync = false;
             PendingPositionUpdates.Clear();
+            PositionUpdateLastSent.Clear();
             EntityEventLastSent.Clear();
             LastSentEntityEventID = 0;
             LastRecvEntityEventID = 0;

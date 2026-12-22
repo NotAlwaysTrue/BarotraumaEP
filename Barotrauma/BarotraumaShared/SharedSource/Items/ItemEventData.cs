@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -122,7 +122,7 @@ namespace Barotrauma
             }
         }
 
-        private readonly struct ItemStatusEventData : IEventData
+        internal readonly struct ItemStatusEventData : IEventData
         {
             public EventType EventType => EventType.Status;
 

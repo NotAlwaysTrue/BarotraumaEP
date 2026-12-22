@@ -901,6 +901,9 @@ namespace Barotrauma
                     character.UniqueNameColor = null;
                 }
             }
+#if SERVER
+            level = null;
+#endif
         }
 
         protected abstract bool DetermineCompleted(CampaignMode.TransitionType transitionType);

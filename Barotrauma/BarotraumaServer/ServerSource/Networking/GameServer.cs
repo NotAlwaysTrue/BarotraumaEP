@@ -1311,9 +1311,13 @@ namespace Barotrauma.Networking
             errorLines.Add("EntitySpawner events:");
             foreach (var entityEvent in entityEventManager.UniqueEventHistory)
             {
-                if (entityEvent.Entity is EntitySpawner)
+                if (entityEvent.Entity is not EntitySpawner) { continue; }
+                if (entityEvent.Data is ServerEntityEvent.ReplayData replay)
                 {
-                    var spawnData = entityEvent.Data as EntitySpawner.SpawnOrRemove;
+                    errorLines.Add($"{entityEvent.ID}: {replay.Description}");
+                }
+                else if (entityEvent.Data is EntitySpawner.SpawnOrRemove spawnData)
+                {
                     errorLines.Add(
                         entityEvent.ID + ": " +
                         (spawnData is EntitySpawner.RemoveEntity ? "Remove " : "Create ") +

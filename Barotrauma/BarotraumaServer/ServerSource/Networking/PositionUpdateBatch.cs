@@ -45,6 +45,7 @@ internal sealed class PositionUpdateBatch
     private readonly List<ItemTarget> items = new();
     private readonly HashSet<Entity> alreadyQueued = new();
     private double now;
+    private double nextPositionCleanup;
 
     private static readonly ParallelPatchContract selectionContract = new(
         originalEntries:
@@ -58,8 +59,19 @@ internal sealed class PositionUpdateBatch
     internal void Prepare(IReadOnlyList<Client> clients)
     {
         now = NetTime.Now;
+        bool prune = Timing.TotalTime >= nextPositionCleanup;
+        if (prune) { nextPositionCleanup = Timing.TotalTime + 5.0; }
         foreach (var client in clients)
         {
+            // Include inactive recipients and finish mutations before parallel selection.
+            if (prune)
+            {
+                var timestamps = client.PositionUpdateLastSent;
+                foreach (Entity entity in timestamps.Keys)
+                {
+                    if (entity.Removed) { timestamps.Remove(entity); }
+                }
+            }
             if (!client.InGame || client.NeedsMidRoundSync) { continue; }
             recipients.Add(client);
             try { client.PositionSelection.View = Viewer.Capture(client); }

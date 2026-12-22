@@ -1,4 +1,5 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
+using Barotrauma.Plugins;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -37,8 +38,23 @@ namespace Barotrauma.Networking
 #endif
         }
 
+        internal sealed record ReplayData(byte[] Bytes, string Description) : IData;
+
+        internal ServerEntityEvent(ServerEntityEvent source, ReplayData replay)
+            : base(source.EntityID, source.ID)
+        {
+            createTime = source.CreateTime;
+            Sent = source.Sent;
+            SetData(replay);
+        }
+
         public void Write(IWriteMessage msg, Client recipient)
         {
+            if (Data is ReplayData replay)
+            {
+                msg.WriteBytes(replay.Bytes, 0, replay.Bytes.Length);
+                return;
+            }
             Serializable.ServerEventWrite(msg, recipient, Data);
         }
     }
@@ -51,6 +67,18 @@ namespace Barotrauma.Networking
         //used for syncing clients who join mid-round
         private readonly List<ServerEntityEvent> uniqueEvents;
         private Dictionary<Entity, List<ServerEntityEvent>> uniqueEventsByEntity = new(ReferenceEqualityComparer.Instance);
+        private int replayCleanupIndex;
+        private double nextReplayCleanup;
+        private static readonly ParallelPatchContract replayWriters = new(
+            originalEntries:
+            [
+                typeof(ServerEntityEvent).GetMethod(nameof(ServerEntityEvent.Write)),
+                typeof(EntitySpawner).GetMethod(nameof(EntitySpawner.ServerEventWrite)),
+                typeof(Item).GetMethod(nameof(Item.ServerEventWrite)),
+                typeof(Item).GetMethod(nameof(Item.WriteSpawnData)),
+                typeof(Character).GetMethod(nameof(Character.WriteSpawnData))
+            ],
+            reordered: [], workers: []);
 
         private UInt16 lastSentToAll;
         private UInt16 lastSentToAnyone;
@@ -88,6 +116,7 @@ namespace Barotrauma.Networking
             for (int i = uniqueEvents.Count - 1; i >= count && uniqueEventsByEntity != null; i--)
             {
                 Entity entity = uniqueEvents[i].Entity;
+                if (entity == null) { continue; }
                 var bucket = uniqueEventsByEntity[entity];
                 bucket.RemoveAt(bucket.Count - 1);
                 if (bucket.Count == 0) { uniqueEventsByEntity.Remove(entity); }
@@ -213,8 +242,58 @@ namespace Barotrauma.Networking
             return 0.0f;
         }
 
+        // Keep replay slots and ordinary resends intact. Capture only known recipient-independent
+        // payloads after teardown, and leave patched writers on the normal per-client path.
+        private void DetachRemovedEntities()
+        {
+            if (Timing.TotalTime < nextReplayCleanup || !replayWriters.CanRun()) { return; }
+            int end = Math.Min(uniqueEvents.Count, replayCleanupIndex + 64);
+            for (; replayCleanupIndex < end; replayCleanupIndex++)
+            {
+                var ev = uniqueEvents[replayCleanupIndex];
+                if (ev.PluginContentPackageHash.IsSome()) { continue; }
+                string description = null;
+                if (ev.Entity is EntitySpawner && ev.Data is EntitySpawner.SpawnOrRemove { Entity.Removed: true } data)
+                {
+                    if (data is not (EntitySpawner.SpawnEntity or EntitySpawner.RemoveEntity)) { continue; }
+                    if (data is EntitySpawner.SpawnEntity && data.Entity is Character character &&
+                        (server.Character == character || server.ConnectedClients.Any(c => c.Character == character)))
+                    {
+                        continue;
+                    }
+                    description = $"{(data is EntitySpawner.RemoveEntity ? "Remove" : "Create")} {data.Entity} ({data.ID})";
+                }
+                else if (ev.Entity is not Item { Removed: true } || ev.Data is not Item.ItemStatusEventData) { continue; }
+
+                var msg = new WriteOnlyMessage();
+                try { ev.Write(msg, null); }
+                catch (Exception) { continue; } // Keep the original writer and its normal error reporting.
+                var replay = new ServerEntityEvent.ReplayData(msg.Buffer[..msg.LengthBytes], description);
+                if (ev.Entity is EntitySpawner)
+                {
+                    ev.SetData(replay);
+                    continue;
+                }
+
+                // A direct status event also references the item through its target and index key.
+                uniqueEvents[replayCleanupIndex] = new ServerEntityEvent(ev, replay);
+                if (uniqueEventsByEntity != null)
+                {
+                    var bucket = uniqueEventsByEntity[ev.Entity];
+                    bucket.Remove(ev);
+                    if (bucket.Count == 0) { uniqueEventsByEntity.Remove(ev.Entity); }
+                }
+            }
+            if (replayCleanupIndex >= uniqueEvents.Count)
+            {
+                replayCleanupIndex = 0;
+                nextReplayCleanup = Timing.TotalTime + 5.0;
+            }
+        }
+
         public void Update(List<Client> clients)
         {
+            DetachRemovedEntities();
             foreach (BufferedEvent bufferedEvent in bufferedEvents)
             {
                 if (bufferedEvent.Character == null || bufferedEvent.Character.IsDead)
@@ -644,6 +723,8 @@ namespace Barotrauma.Networking
 
             uniqueEvents.Clear();
             uniqueEventsByEntity?.Clear();
+            replayCleanupIndex = 0;
+            nextReplayCleanup = 0;
 
             foreach (Client c in server.ConnectedClients)
             {

@@ -580,6 +580,8 @@ namespace FarseerPhysics.Collision
         {
             Debug.Assert(0 <= nodeId && nodeId < _nodeCapacity);
             Debug.Assert(0 < _nodeCount);
+            _nodes[nodeId].Body = null;
+            _nodes[nodeId].UserData = default(T);
             _nodes[nodeId].ParentOrNext = _freeList;
             _nodes[nodeId].Height = -1;
             _freeList = nodeId;
