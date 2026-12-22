@@ -23,8 +23,11 @@ internal enum Optimization
     HeldItems = 512,
     CleanupPickables = 1024,
     ItemStatTags = 2048,
+    NearbyItemPosition = 16384,
+    NearbyItemCandidates = 131072,
     All = ItemSearch | PowerGroups | PoweredComponents | HullFlow | AfflictionContributions |
-          ItemSchedule | TerminalInventory | ButtonEnabled | TextLayout | HeldItems | CleanupPickables | ItemStatTags
+          ItemSchedule | TerminalInventory | ButtonEnabled | TextLayout | HeldItems | CleanupPickables | ItemStatTags |
+          NearbyItemPosition | NearbyItemCandidates
 }
 
 // This is a veto, not proof that a fast path is safe. Each caller still owns its
@@ -47,6 +50,16 @@ internal static partial class ModCompability
         static Boundaries()
         {
             Optimization unresolved = Optimization.None;
+            const Optimization nearby = Optimization.NearbyItemPosition;
+            Add(nearby, typeof(StatusEffect), nameof(StatusEffect.AddNearbyTargets), "get_Range");
+            Add(nearby, typeof(Entity), "get_WorldPosition", "get_Submarine");
+            Add(nearby, typeof(Item), "get_Position");
+            Add(nearby, typeof(MapEntity), "get_Position");
+            Add(nearby, typeof(Submarine), "get_Position", "get_HiddenSubPosition");
+            Add(nearby, typeof(SubmarineBody), "get_Position");
+            Add(nearby, typeof(PhysicsBody), "get_Position", "get_SimPosition", "get_FarseerBody");
+            Add(nearby, typeof(FarseerPhysics.Dynamics.Body), "get_Position");
+            Add(nearby, typeof(FarseerPhysics.ConvertUnits), "ToDisplayUnits");
             const Optimization power = Optimization.PowerGroups | Optimization.PoweredComponents;
             Add(Optimization.ItemSearch, typeof(AIObjectiveGetItem), "FindTargetItem");
             Add(Optimization.ItemSearch, typeof(Submarine), nameof(Submarine.GetItems),

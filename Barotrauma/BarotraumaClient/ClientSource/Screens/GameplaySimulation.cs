@@ -23,6 +23,7 @@ internal sealed class GameplaySimulation : IDisposable
     private bool pauseAfterStep;
     private long tickStart;
     private readonly StepTrace trace = StepTrace.Create();
+    internal StepTrace Trace => trace;
     private long exclusiveRequested;
     private readonly object stepGate = new();
     private bool stopRequested, abandonStep;

@@ -339,10 +339,14 @@ namespace Barotrauma.Lights
             //remove some lights with a light volume if there's too many of them
             if (activeShadowCastingLights.Count > GameSettings.CurrentConfig.Graphics.VisibleLightLimit && Screen.Selected is { IsEditor: false })
             {
+                var trace = GameMain.DrawTrace;
+                long start = trace == null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
                 for (int i = GameSettings.CurrentConfig.Graphics.VisibleLightLimit; i < activeShadowCastingLights.Count; i++)
                 {
                     activeLights.Remove(activeShadowCastingLights[i]);
                 }
+                trace?.RecordDraw("ShadowLightLimit", ticks: System.Diagnostics.Stopwatch.GetTimestamp() - start,
+                    count: ActiveLightCount - activeLights.Count);
             }
             activeLights.Sort(static (l1, l2) => l1.LastRecalculationTime.CompareTo(l2.LastRecalculationTime));
 

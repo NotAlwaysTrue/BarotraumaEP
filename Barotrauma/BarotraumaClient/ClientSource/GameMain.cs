@@ -42,6 +42,10 @@ namespace Barotrauma
         private static Stopwatch performanceCounterTimer;
         private static int updateCount = 0;
         private GameplaySimulation gameplaySimulation;
+        // Handoffs temporarily detach gameplaySimulation while the main thread draws.
+        private StepTrace borrowedTrace;
+        internal static StepTrace DrawTrace => StepTrace.Enabled && Thread.CurrentThread == MainThread
+            ? Instance?.gameplaySimulation?.Trace ?? Instance?.borrowedTrace : null;
         private Exception gameplaySimulationFailure;
         private readonly Queue<(Action Run, Action Discard, bool RequiresInputBoundary)> mainThreadWorldHandoffs = new();
         internal static bool HasGameplaySimulation => Instance?.gameplaySimulation != null;
@@ -567,6 +571,7 @@ namespace Barotrauma
             int? previousRound = previousSession?.RoundWorldRevision;
             var previousLevel = Level.Loaded;
             var previousClient = Client;
+            game.borrowedTrace = simulation.Trace;
             game.gameplaySimulation = null;
             game.ownsBorrowedWorld = true;
             game.stopBorrowedWorld = false;
@@ -589,6 +594,7 @@ namespace Barotrauma
             }
             finally
             {
+                game.borrowedTrace = null;
                 game.ownsBorrowedWorld = false;
                 if (resume)
                 {
@@ -737,6 +743,7 @@ namespace Barotrauma
             var revision = session?.RoundWorldRevision;
             var level = Level.Loaded;
             var client = Client;
+            borrowedTrace = simulation.Trace;
             gameplaySimulation = null;
             ownsBorrowedWorld = true;
             stopBorrowedWorld = false;
@@ -749,6 +756,7 @@ namespace Barotrauma
             }
             finally
             {
+                borrowedTrace = null;
                 ownsBorrowedWorld = false;
                 if (completed && !stopBorrowedWorld && !IsExiting && GameSession == session && session?.RoundWorldRevision == revision &&
                     level == Level.Loaded && client == Client && Screen.Selected == GameScreen)
@@ -1498,8 +1506,18 @@ namespace Barotrauma
             []);
         private long drawHandoffRequested;
         internal static bool DrawingExclusiveWorld { get; private set; }
-        private bool CanCaptureParallelDraw() => Screen.Selected == GameScreen && !loadingScreenOpen && !DebugDraw &&
-            !LightManager.DebugLos && PluginData.LoadedPluginData.IsEmpty && drawPatchContract.CanRun();
+        private bool CanCaptureParallelDraw()
+        {
+            string reason = Screen.Selected != GameScreen ? "OtherScreen" :
+                loadingScreenOpen ? "Loading" :
+                DebugDraw ? "DebugDraw" :
+                LightManager.DebugLos ? "DebugLos" :
+                !PluginData.LoadedPluginData.IsEmpty ? "CodePlugins" :
+                !drawPatchContract.CanRun() ? "DrawPatch" : null;
+            if (reason == null) { return true; }
+            DrawTrace?.RecordDrawVeto(reason);
+            return false;
+        }
 
         protected override void DrawFrame(GameTime gameTime)
         {
@@ -1539,13 +1557,16 @@ namespace Barotrauma
             {
                 long start = Stopwatch.GetTimestamp();
                 PerformanceCounter.AddElapsedTicks("Draw:CompatibilityWait", start - drawHandoffRequested);
+                DrawTrace?.RecordDraw("CompatibilityWait", ticks: start - drawHandoffRequested);
                 drawHandoffRequested = 0;
                 DrawingExclusiveWorld = true;
                 try { base.DrawFrame(gameTime); }
                 finally
                 {
                     DrawingExclusiveWorld = false;
-                    PerformanceCounter.AddElapsedTicks("Draw:CompatibilityExclusive", Stopwatch.GetTimestamp() - start);
+                    long elapsed = Stopwatch.GetTimestamp() - start;
+                    PerformanceCounter.AddElapsedTicks("Draw:CompatibilityExclusive", elapsed);
+                    DrawTrace?.RecordDraw("CompatibilityExclusive", ticks: elapsed);
                 }
             }, presentation: true);
             if (!drew)

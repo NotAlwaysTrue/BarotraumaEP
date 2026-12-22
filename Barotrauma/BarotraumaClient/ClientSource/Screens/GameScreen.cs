@@ -114,9 +114,13 @@ namespace Barotrauma
                 presentationAlpha = (float)Timing.Alpha;
                 return null;
             }
-            var presentation = Volatile.Read(ref presentationFrames).ReadForCycle(out bool firstRead);
+            var presentation = Volatile.Read(ref presentationFrames).ReadForCycle(out bool firstRead, out bool consumed);
             if (firstRead)
             {
+                if (presentation != null)
+                {
+                    GameMain.DrawTrace?.RecordDraw(consumed ? "Consumed" : "Reread", presentation.Tick?.Number);
+                }
                 presentationAlpha = presentation?.InterpolationAlpha() ?? (float)Timing.Alpha;
                 if (presentation != null) { resources.ReleaseThrough(presentation.Stamp.ResourceRevision); }
                 if (presentation?.Tick is { } tick)
@@ -170,7 +174,7 @@ namespace Barotrauma
             frame.ListenerTarget = (controlled?.ViewTarget ?? controlled)?.WorldPosition;
             if (!frame.HasDrawData)
             {
-                frames.Publish();
+                Publish(full: false);
                 return;
             }
             frame.Effects = CaptureWorldEffects();
@@ -190,8 +194,21 @@ namespace Barotrauma
             frame.Poses.CaptureScenery(Level.Loaded, view, cam.Zoom);
             GameMain.ParticleManager.CaptureRenderFrame(frame.Poses.Particles);
             Hull.CaptureWaterFrame(frame.Water, WaterRenderer.Instance.WavePos, frame.Camera.InterpolationBounds());
-            frames.Publish();
-            GameMain.PerformanceCounter?.AddElapsedTicks("Simulation:CapturePresentation", Stopwatch.GetTimestamp() - start);
+            Publish(full: true);
+
+            void Publish(bool full)
+            {
+                bool replaced = frames.Publish();
+                long elapsed = Stopwatch.GetTimestamp() - start;
+                if (StepTrace.Current is { } trace)
+                {
+                    trace.Pending.FullPresentation = full;
+                    trace.Pending.PresentationTicks = elapsed;
+                    trace.Pending.ReplacedUnread = replaced;
+                }
+                GameMain.PerformanceCounter?.AddElapsedTicks(
+                    full ? "Simulation:CapturePresentation" : "Simulation:CaptureLightPresentation", elapsed);
+            }
         }
 
         internal void RefreshGameplayProjection()
@@ -461,7 +478,7 @@ namespace Barotrauma
         }
         
         private sealed record PendingWorldImage(GraphicsCommandFrame Commands, PresentationStamp Stamp,
-            PresentationFrameBuffer<PresentationFrame> Generation, long CapturedAt, long? StepDeadline);
+            PresentationFrameBuffer<PresentationFrame> Generation, long CapturedAt, long? StepDeadline, long? Step);
 
         private PendingWorldImage pendingWorldImage;
         private long lastIdleSubmissionStep = -1;
@@ -519,10 +536,12 @@ namespace Barotrauma
                 GameMain.PerformanceCounter.AddElapsedTicks("Draw:Map:LOS", Stopwatch.GetTimestamp() - start);
                 WaterRenderer.Instance.PrepareGeometry(frame.Water, camera, presentationAlpha);
 
+                string skipped = "HandoffBusy";
                 GameMain.TryCaptureWorldImage(() =>
                 {
-                    if (generation != presentationFrames || generation.HasUnreadPublication ||
-                        !frame.Stamp.IsCurrent(resources)) { return; }
+                    if (generation != presentationFrames) { skipped = "GenerationChanged"; return; }
+                    if (generation.HasUnreadPublication) { skipped = "NewPublication"; return; }
+                    if (!frame.Stamp.IsCurrent(resources)) { skipped = "StampExpired"; return; }
                     long captureStart = Stopwatch.GetTimestamp();
                     completedImage ??= new RenderTarget2D(graphics, GameMain.GraphicsWidth, GameMain.GraphicsHeight,
                         false, graphics.PresentationParameters.BackBufferFormat, graphics.PresentationParameters.DepthStencilFormat,
@@ -535,11 +554,13 @@ namespace Barotrauma
                     });
                     long now = Stopwatch.GetTimestamp();
                     worldCommandCaptureTicks = now - start;
-                    pendingWorldImage = new PendingWorldImage(commands, frame.Stamp, generation, now, frame.Tick?.Deadline);
+                    pendingWorldImage = new PendingWorldImage(commands, frame.Stamp, generation, now, frame.Tick?.Deadline, frame.Tick?.Number);
+                    GameMain.DrawTrace?.RecordDraw("WorldImageExclusive", frame.Tick?.Number, now - captureStart);
                     GameMain.PerformanceCounter.AddElapsedTicks("Draw:WorldImageExclusive", now - captureStart);
                 });
 
                 if (pendingWorldImage is { } current) { TrySubmitWorldImage(current, allowIdleSubmission: true); }
+                else { GameMain.DrawTrace?.RecordDraw(skipped, frame.Tick?.Number, Stopwatch.GetTimestamp() - start); }
             }
 
             DrawCompletedImage(graphics, spriteBatch);
@@ -580,6 +601,8 @@ namespace Barotrauma
             worldCommandSubmissionTicks = now - start;
             GameMain.PerformanceCounter.AddElapsedTicks("Draw:WorldCommandSubmission", worldCommandSubmissionTicks);
             GameMain.PerformanceCounter.AddElapsedTicks("Draw:WorldCommandWait", start - frame.CapturedAt);
+            GameMain.DrawTrace?.RecordDraw("WorldCommandWait", frame.Step, start - frame.CapturedAt);
+            GameMain.DrawTrace?.RecordDraw("WorldCommandSubmission", frame.Step, worldCommandSubmissionTicks);
             if (!frame.Stamp.IsCurrent(resources) || frame.Generation != presentationFrames) { return; }
 
             if (simulationWasRunning && GameMain.IsGameplayStepRunning)
@@ -590,7 +613,11 @@ namespace Barotrauma
 
             completedImageStamp = frame.Stamp;
             if (previousImage != completedImageStamp) { lastImageTime = 0; }
-            if (lastImageTime != 0) { GameMain.PerformanceCounter.AddElapsedTicks("Draw:WorldImageInterval", now - lastImageTime); }
+            if (lastImageTime != 0)
+            {
+                GameMain.PerformanceCounter.AddElapsedTicks("Draw:WorldImageInterval", now - lastImageTime);
+                GameMain.DrawTrace?.RecordDraw("WorldImageInterval", frame.Step, now - lastImageTime);
+            }
             lastImageTime = now;
             CompletedWorldImages++;
         }

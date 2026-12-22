@@ -27,21 +27,28 @@ internal sealed class PresentationFrameBuffer<T> where T : class
     // Only used while the producer is between steps.
     internal bool HasUnreadPublication => (Volatile.Read(ref middle) & Published) != 0;
 
-    internal void Publish() =>
-        writable = Interlocked.Exchange(ref middle, writable | Published) & SlotMask;
+    // Only the exchange can tell us whether a publication was actually displaced.
+    internal bool Publish()
+    {
+        int previous = Interlocked.Exchange(ref middle, writable | Published);
+        writable = previous & SlotMask;
+        return (previous & Published) != 0;
+    }
 
     // Main-thread only. Nested consumers cannot release the readable slot by
     // asking for a frame again while the producer publishes subsequent ticks.
     internal void BeginReadCycle() => sampledThisCycle = false;
 
-    internal T ReadForCycle(out bool firstRead)
+    internal T ReadForCycle(out bool firstRead, out bool consumed)
     {
+        consumed = false;
         firstRead = !sampledThisCycle;
         if (!firstRead) { return hasReadFrame ? slots[readable] : null; }
         sampledThisCycle = true;
         if ((Volatile.Read(ref middle) & Published) != 0)
         {
             readable = Interlocked.Exchange(ref middle, readable) & SlotMask;
+            consumed = true;
             hasReadFrame = true;
         }
         return hasReadFrame ? slots[readable] : null;

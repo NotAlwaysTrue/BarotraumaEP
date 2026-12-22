@@ -117,6 +117,9 @@ internal sealed class PositionUpdateBatch
         {
             return;
         }
+        // Measure dispatch through join on the owner. Worker allocations are not included.
+        var trace = StepTrace.Current;
+        var start = trace == null ? default : StepTrace.Phase.Start();
         ThreadManager.Instance.Process.RunParallel("Select client position updates", 0, recipients.Count, index =>
         {
             var selection = recipients[index].PositionSelection;
@@ -124,6 +127,7 @@ internal sealed class PositionUpdateBatch
             Select(viewer, useSnapshotIntervals: true);
             selection.Ready = true;
         });
+        if (trace != null) { start.Accumulate(ref trace.Pending.PositionParallelSelection); }
     }
 
     private void Select(Viewer viewer, bool useSnapshotIntervals)
@@ -191,22 +195,33 @@ internal sealed class PositionUpdateBatch
         try
         {
             if (selection.View is null) { return; }
+            var trace = StepTrace.Current;
             if (!selection.Ready)
             {
+                var start = trace == null ? default : StepTrace.Phase.Start();
                 // A worker can fail after adding only part of this viewer's selection.
                 selection.Due.Clear();
                 // Public interval hooks may depend on live viewer state at packet-writing time.
                 Select(Viewer.Capture(client), useSnapshotIntervals: false);
+                if (trace != null) { start.Accumulate(ref trace.Pending.PositionLiveSelection); }
             }
             if (selection.Due.Count == 0) { return; }
 
             // Preserve backlog and insertion order without repeatedly scanning the pending queue.
+            var queueStart = trace == null ? default : StepTrace.Phase.Start();
+            int backlog = trace == null ? 0 : client.PendingPositionUpdates.Count;
             alreadyQueued.Clear();
             alreadyQueued.UnionWith(client.PendingPositionUpdates);
             foreach (var (entity, resetTimestamp) in selection.Due)
             {
                 if (resetTimestamp) { client.PositionUpdateLastSent.Remove(entity); }
                 if (alreadyQueued.Add(entity)) { client.PendingPositionUpdates.Enqueue(entity); }
+            }
+            if (trace != null)
+            {
+                queueStart.Accumulate(ref trace.Pending.PositionQueue);
+                trace.Pending.PositionSelected += selection.Due.Count;
+                trace.Pending.PositionQueued += client.PendingPositionUpdates.Count - backlog;
             }
         }
         finally

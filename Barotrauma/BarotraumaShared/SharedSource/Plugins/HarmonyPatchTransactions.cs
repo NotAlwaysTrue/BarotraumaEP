@@ -240,6 +240,8 @@ internal sealed class HarmonyPatchTransactions : IDisposable
             var blocked = ModCompability.Boundaries.Unresolved;
             foreach (var entry in installed)
             {
+                // A patch on a callee can change membership outside the tag APIs.
+                blocked |= Optimization.NearbyItemCandidates;
                 blocked |= ModCompability.Boundaries.AffectedBy(entry.Key);
             }
             state = new OptimizationState(observed, blocked, Volatile.Read(ref itemSearchRevision));

@@ -263,6 +263,8 @@ namespace Barotrauma
                 startNodeCandidates.AddRange(nodes);
             }
 
+            var trace = StepTrace.Current;
+            if (trace != null) { trace.Pending.PathSearches++; }
             foreach (PathNode node in startNodeCandidates)
             {
                 CalculateCostToReachStartNode(node);
@@ -313,6 +315,7 @@ namespace Barotrauma
                             }
                         }
                         startNode = bestNode;
+                        if (trace != null) { trace.Pending.PathStartShortcuts++; }
                         break;
                     }
                 }
@@ -325,6 +328,7 @@ namespace Barotrauma
                     i++;
                 }
                 sortedNodes.Insert(i, node);
+                if (trace != null) { trace.Pending.PathCandidates++; }
             }
 
             //calculates a rough approximation of the cost to reach the node, and stores it in node.TempDistance
@@ -418,6 +422,7 @@ namespace Barotrauma
                         InsideSubmarine == nodeInsideSubmarine)
                     {
                         endNode = node;
+                        if (trace != null) { trace.Pending.PathEndShortcuts++; }
                         break;
                     }
                 }
@@ -427,6 +432,7 @@ namespace Barotrauma
                     i++;
                 }
                 sortedNodes.Insert(i, node);
+                if (trace != null) { trace.Pending.PathCandidates++; }
             }
             if (endNode == null)
             {

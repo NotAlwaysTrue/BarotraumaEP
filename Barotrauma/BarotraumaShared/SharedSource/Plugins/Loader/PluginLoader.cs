@@ -321,6 +321,8 @@ namespace Barotrauma.Plugins
         private static void ReconstructPluginDataList()
         {
             PluginData.LoadedPluginData = [.. loadedPlugins.Select(static lp => lp.Data)];
+            // A plugin may have changed a tag collection while filtering was disabled.
+            NearbyItemCandidates.InvalidateTags();
 #if CLIENT
             ItemPrefab.InvalidateComponentRoutes();
 #endif

@@ -182,15 +182,20 @@ public sealed class WorldPositionIndex<T> where T : class, ISpatialEntity
     public void FindWithin(Vector2 position, float radiusSquared, List<int> matches)
     {
         matches.Clear();
-        if (!useTree)
-        {
-            for (int i = 0; i < samples.Count; i++) { Consider(i); }
-        }
-        else
+        // For a dense result, scanning once in capture order costs less than
+        // traversing the rest of the tree and sorting thousands of indices.
+        int sortLimit = Math.Max(8, samples.Count / 16);
+        if (useTree)
         {
             Search(0, samples.Count, true);
-            matches.Sort();
+            if (matches.Count < sortLimit)
+            {
+                matches.Sort();
+                return;
+            }
+            matches.Clear();
         }
+        for (int i = 0; i < samples.Count; i++) { Consider(i); }
 
         void Consider(int index)
         {
@@ -205,9 +210,11 @@ public sealed class WorldPositionIndex<T> where T : class, ISpatialEntity
             Consider(index);
             var point = samples[index].Position;
             float delta = x ? position.X - point.X : position.Y - point.Y;
-            bool crossesPlane = delta * delta <= radiusSquared;
+            // A NaN split coordinate cannot exclude either side of the plane.
+            bool crossesPlane = !(delta * delta > radiusSquared);
             if (delta <= 0 || crossesPlane) { Search(start, mid, !x); }
-            if (delta >= 0 || crossesPlane) { Search(mid + 1, end, !x); }
+            // Once the limit is reached only the current left descent can finish.
+            if ((delta >= 0 || crossesPlane) && matches.Count < sortLimit) { Search(mid + 1, end, !x); }
         }
     }
 

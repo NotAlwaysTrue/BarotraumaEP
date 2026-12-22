@@ -631,15 +631,24 @@ namespace Barotrauma.Items.Components
 
             if (hasSignalConnections)
             {
+                var trace = StepTrace.Current;
+                var start = trace == null ? default : StepTrace.Phase.Start();
                 float totalConditionValue = 0, totalConditionPercentage = 0; int totalItems = 0;
                 foreach (var item in Inventory.AllItems)
                 {
+                    if (trace != null) { trace.Pending.ContainerEntries++; }
                     if (!MathUtils.NearlyEqual(item.Condition, 0))
                     {
                         totalConditionValue += item.Condition;
                         totalConditionPercentage += item.ConditionPercentage;
                         totalItems++;
                     }
+                }
+
+                if (trace != null)
+                {
+                    trace.Pending.ContainerScans++;
+                    start.Accumulate(ref trace.Pending.ContainerScan);
                 }
 
                 if (!MathUtils.NearlyEqual(totalConditionValue, prevTotalConditionValue))

@@ -743,12 +743,15 @@ namespace Barotrauma.Networking
                         sendTickClients.AddRange(connectedClients);
                         if (GameStarted)
                         {
+                            var trace = StepTrace.Current;
+                            var start = trace == null ? default : StepTrace.Phase.Start();
                             try { positionUpdates.Prepare(sendTickClients); }
                             catch (Exception e)
                             {
                                 // Packet writing can still use captured targets and finish individual selections.
                                 DebugConsole.ThrowError("Failed to prepare position updates.", e);
                             }
+                            if (trace != null) { start.Accumulate(ref trace.Pending.PositionPrepare); }
                         }
                         foreach (Client c in sendTickClients)
                         {
@@ -2199,6 +2202,7 @@ namespace Barotrauma.Networking
 
         private void ClientWriteIngame(Client c)
         {
+            var trace = StepTrace.Current;
             //don't send position updates to characters who are still midround syncing
             //characters or items spawned mid-round don't necessarily exist at the client's end yet
             if (!c.NeedsMidRoundSync)
@@ -2250,35 +2254,49 @@ namespace Barotrauma.Networking
                 {
                     var entity = c.PendingPositionUpdates.Peek();
                     ReadWriteMessage tempBuffer;
+                    StepTrace.Phase trial = default;
                     try
                     {
-                    if (entity is not IServerPositionSync entityPositionSync ||
-                        entity.Removed ||
-                        (entity is Item item && float.IsInfinity(item.PositionUpdateInterval)) ||
-                        (clientSecondsBehindOnEvents > 0.0f && entity.SpawnTime > Timing.TotalTime - clientSecondsBehindOnEvents))
-                    {
-                        c.PendingPositionUpdates.Dequeue();
-                        continue;
-                    }
+                        if (entity is not IServerPositionSync entityPositionSync ||
+                            entity.Removed ||
+                            (entity is Item item && float.IsInfinity(item.PositionUpdateInterval)) ||
+                            (clientSecondsBehindOnEvents > 0.0f && entity.SpawnTime > Timing.TotalTime - clientSecondsBehindOnEvents))
+                        {
+                            c.PendingPositionUpdates.Dequeue();
+                            continue;
+                        }
 
+                        if (trace != null)
+                        {
+                            trace.Pending.PositionAttempts++;
+                            trial = StepTrace.Phase.Start();
+                        }
                         tempBuffer = new ReadWriteMessage();
                         tempBuffer.WriteNetSerializableStruct(EntityPositionHeader.FromEntity(entity));
-                    entityPositionSync.ServerWritePosition(tempBuffer, c);
+                        entityPositionSync.ServerWritePosition(tempBuffer, c);
                     }
                     catch (Exception e)
                     {
+                        if (trace != null)
+                        {
+                            trace.Pending.PositionErrors++;
+                            if (trial != default) { trial.Accumulate(ref trace.Pending.PositionTrial); }
+                        }
                         // A bad serializer must not keep this entry at the front of every subsequent packet.
                         c.PendingPositionUpdates.Dequeue();
                         DebugConsole.ThrowErrorOnce($"ServerWritePosition.{entity.GetType().Name}", $"Failed to write the position of entity {entity.ID} for {c.Name}.", e);
                         continue;
                     }
 
+                    if (trace != null) { trial.Accumulate(ref trace.Pending.PositionTrial); }
                     //no more room in this packet
                     if (outmsg.LengthBytes + tempBuffer.LengthBytes > MsgConstants.MTU - 100)
                     {
+                        if (trace != null) { trace.Pending.PositionOverflows++; }
                         break;
                     }
 
+                    var write = trace == null ? default : StepTrace.Phase.Start();
                     segmentTable.StartNewSegment(ServerNetSegment.EntityPosition);
                     outmsg.WritePadBits(); //padding is required here to make sure any padding bits within tempBuffer are read correctly
                     outmsg.WriteVariableUInt32((uint)tempBuffer.LengthBytes);
@@ -2287,8 +2305,14 @@ namespace Barotrauma.Networking
 
                     c.PositionUpdateLastSent[entity] = (float)NetTime.Now;
                     c.PendingPositionUpdates.Dequeue();
+                    if (trace != null)
+                    {
+                        write.Accumulate(ref trace.Pending.PositionWrite);
+                        trace.Pending.PositionWritten++;
+                    }
                 }
                 positionUpdateBytes = outmsg.LengthBytes - positionUpdateBytes;
+                if (trace != null) { trace.Pending.PositionBytes += positionUpdateBytes; }
 
                 if (outmsg.LengthBytes > MsgConstants.MTU)
                 {

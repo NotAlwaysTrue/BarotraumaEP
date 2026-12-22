@@ -342,7 +342,8 @@ namespace Barotrauma.Items.Components
 
         public void SendSignal(Signal signal)
         {
-            if (StepTrace.Current is { } trace) { trace.Pending.SignalSends++; }
+            var trace = StepTrace.Current;
+            using var timing = trace == null ? default : new StepTrace.CallbackScope(ref trace.Pending.SignalDelivery);
             LastSentSignal = signal;
             enumeratingWires = true;
             foreach (var wire in wires)

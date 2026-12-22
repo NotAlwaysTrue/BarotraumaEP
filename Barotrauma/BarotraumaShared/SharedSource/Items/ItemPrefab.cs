@@ -1296,6 +1296,7 @@ namespace Barotrauma
                 tags.Add("light".ToIdentifier());
             }
             this.tags = tags.ToImmutableHashSet();
+            NearbyItemCandidates.InvalidateTags();
 
             if (ConfigElement.GetAttribute("cargocontainername") != null)
             {

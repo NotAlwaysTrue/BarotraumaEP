@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 
 namespace Barotrauma
@@ -1638,10 +1639,35 @@ namespace Barotrauma
             return true;
         }
 
+        // Contains(string) constructs an Identifier and a lazy hash for every candidate.
+        private static class TargetNames
+        {
+            internal static readonly Identifier Powered = "powered".ToIdentifier();
+            internal static readonly Identifier JunctionBox = "junctionbox".ToIdentifier();
+            internal static readonly Identifier RelayComponent = "relaycomponent".ToIdentifier();
+            internal static readonly Identifier Structure = "structure".ToIdentifier();
+            internal static readonly Identifier ItemComponent = "itemcomponent".ToIdentifier();
+            internal static readonly Identifier Item = "item".ToIdentifier();
+            internal static readonly Identifier Character = "character".ToIdentifier();
+            internal static readonly Identifier Monster = "monster".ToIdentifier();
+        }
+
+        private NearbyItemCandidates nearbyItemFilter;
+
+        // Tiered compilation can inline the original getter at a hot interface call
+        // site before a plugin patches it. Keep the veto path dynamically dispatched.
+        [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
+        private static Vector2 ReadLivePosition(ISpatialEntity entity) => entity.WorldPosition;
+
         public void AddNearbyTargets(Vector2 worldPosition, List<ISerializableEntity> targets)
         {
             if (Range <= 0.0f) { return; }
 
+            var trace = StepTrace.Current;
+            var start = trace == null ? default : StepTrace.Phase.Start();
+            int initialCount = trace == null ? 0 : targets.Count;
+            var state = ModCompability.Optimizations;
+            bool livePosition = (state.Blocked & Optimization.NearbyItemPosition) != 0;
             Hull thisHull = null;
             if (OnlySameHull)
             {
@@ -1650,6 +1676,7 @@ namespace Barotrauma
             
             if (HasTargetType(TargetType.NearbyCharacters))
             {
+                if (trace != null) { trace.Pending.NearbyCharacters += Character.CharacterList.Count; }
                 foreach (Character c in Character.CharacterList)
                 {
                     if (c.Enabled && !c.Removed && CheckDistance(c) && IsValidTarget(c) && (!OnlySameHull || c.CurrentHull == thisHull))
@@ -1663,10 +1690,12 @@ namespace Barotrauma
                 //optimization for powered components that can be easily fetched from Powered.PoweredList
                 if (TargetIdentifiers != null &&
                     TargetIdentifiers.Count == 1 &&
-                    (TargetIdentifiers.Contains("powered") || TargetIdentifiers.Contains("junctionbox") || TargetIdentifiers.Contains("relaycomponent")))
+                    (TargetIdentifiers.Contains(TargetNames.Powered) || TargetIdentifiers.Contains(TargetNames.JunctionBox) ||
+                     TargetIdentifiers.Contains(TargetNames.RelayComponent)))
                 {
                     foreach (Powered powered in Powered.PoweredList)
                     {
+                        if (trace != null) { trace.Pending.NearbyPowered++; }
                         //make sure we didn't already add this item due to it having some other Powered component
                         if (targets.Contains(powered)) { continue; }
                         Item item = powered.Item;
@@ -1678,7 +1707,16 @@ namespace Barotrauma
                 }
                 else
                 {
-                    foreach (Item item in Item.ItemList)
+                    var items = Item.ItemList;
+                    // Keep broad searches and selectors with special semantics on the full list.
+                    if (NearbyItemCandidates.Enabled && NearbyItemCandidates.CanFilter(items, state) &&
+                        Range < 10000.0f && TargetIdentifiers is { Count: 1 } && !TargetIdentifiers.Contains(TargetNames.Item))
+                    {
+                        nearbyItemFilter ??= new();
+                        items = nearbyItemFilter.Select(items, TargetIdentifiers, state, trace);
+                    }
+                    if (trace != null) { trace.Pending.NearbyItems += items.Count; }
+                    foreach (Item item in items)
                     {
                         if (!item.Removed && CheckDistance(item) && IsValidTarget(item) && (!OnlySameHull || item.CurrentHull == thisHull))
                         {
@@ -1688,11 +1726,18 @@ namespace Barotrauma
                 }
             }
 
+            if (trace != null)
+            {
+                trace.Pending.NearbyQueries++;
+                trace.Pending.NearbyTargetsAdded += targets.Count - initialCount;
+                start.Accumulate(ref trace.Pending.NearbySearch);
+            }
+
             bool CheckDistance(ISpatialEntity e)
             {
-                float xDiff = Math.Abs(e.WorldPosition.X - worldPosition.X);
+                float xDiff = Math.Abs((livePosition ? ReadLivePosition(e) : e.WorldPosition).X - worldPosition.X);
                 if (xDiff > Range) { return false; }
-                float yDiff = Math.Abs(e.WorldPosition.Y - worldPosition.Y);
+                float yDiff = Math.Abs((livePosition ? ReadLivePosition(e) : e.WorldPosition).Y - worldPosition.Y);
                 if (yDiff > Range) { return false; }
                 if (xDiff * xDiff + yDiff * yDiff < Range * Range)
                 {
@@ -1824,7 +1869,7 @@ namespace Barotrauma
             else if (entity is Structure structure)
             {
                 if (TargetIdentifiers == null) { return true; }
-                if (TargetIdentifiers.Contains("structure")) { return true; }
+                if (TargetIdentifiers.Contains(TargetNames.Structure)) { return true; }
                 if (TargetIdentifiers.Contains(structure.Prefab.Identifier)) { return true; }
             }
             else if (entity is Character character)
@@ -1848,7 +1893,7 @@ namespace Barotrauma
                 if (!isMatchingComponent) { return false; }
             }
             if (TargetIdentifiers == null) { return true; }
-            if (TargetIdentifiers.Contains("itemcomponent")) { return true; }
+            if (TargetIdentifiers.Contains(TargetNames.ItemComponent)) { return true; }
             if (itemComponent.Item.HasTag(TargetIdentifiers)) { return true; }
             return TargetIdentifiers.Contains(itemComponent.Item.Prefab.Identifier);
         }
@@ -1858,7 +1903,7 @@ namespace Barotrauma
             if (OnlyInside && item.CurrentHull == null) { return false; }
             if (OnlyOutside && item.CurrentHull != null) { return false; }
             if (TargetIdentifiers == null) { return true; }
-            if (TargetIdentifiers.Contains("item")) { return true; }
+            if (TargetIdentifiers.Contains(TargetNames.Item)) { return true; }
             if (item.HasTag(TargetIdentifiers)) { return true; }
             return TargetIdentifiers.Contains(item.Prefab.Identifier);
         }
@@ -1868,8 +1913,8 @@ namespace Barotrauma
             if (OnlyInside && character.CurrentHull == null) { return false; }
             if (OnlyOutside && character.CurrentHull != null) { return false; }
             if (TargetIdentifiers == null) { return true; }
-            if (TargetIdentifiers.Contains("character")) { return true; }
-            if (TargetIdentifiers.Contains("monster"))
+            if (TargetIdentifiers.Contains(TargetNames.Character)) { return true; }
+            if (TargetIdentifiers.Contains(TargetNames.Monster))
             {
                 return !character.IsHuman && character.Group != CharacterPrefab.HumanSpeciesName;
             }
@@ -2123,6 +2168,8 @@ namespace Barotrauma
             }
             if (ShouldWaitForInterval(entity, deltaTime)) { return; }
 
+            var trace = StepTrace.Current;
+            using var timing = trace == null ? default : new StepTrace.CallbackScope(ref trace.Pending.AppliedEffects);
             foreach (IStatusEffectAction statusEffectAction in statusEffectActions)
             {
                 statusEffectAction.Apply(new StatusEffectParams(deltaTime, entity, targets, worldPosition));

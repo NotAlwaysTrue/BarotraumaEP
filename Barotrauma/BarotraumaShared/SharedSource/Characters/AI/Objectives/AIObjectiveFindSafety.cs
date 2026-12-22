@@ -438,6 +438,8 @@ namespace Barotrauma
                 potentialBestHull = null;
                 bestHullIsAirlock = false;
                 hulls.Clear();
+                var trace = StepTrace.Current;
+                long searchStart = trace == null ? 0 : Stopwatch.GetTimestamp();
                 var connectedSubs = character.Submarine?.GetConnectedSubs();
 #if DEBUG
                 stopWatch.Restart();
@@ -486,6 +488,12 @@ namespace Barotrauma
                             hulls.Add(hull);
                         }
                     }
+                }
+                if (trace != null)
+                {
+                    trace.Pending.SafetySearchTicks += Stopwatch.GetTimestamp() - searchStart;
+                    trace.Pending.SafetySearches++;
+                    trace.Pending.SafetyCandidates += hulls.Count;
                 }
                 if (hulls.None())
                 {

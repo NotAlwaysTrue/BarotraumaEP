@@ -14,6 +14,7 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using static Barotrauma.EventLog;
@@ -1057,7 +1058,7 @@ namespace Barotrauma
                 base.Prefab.Tags.ForEach(t => tags.Add(t));
                 // Then add new tags
                 tags = tags.Union(value.ToIdentifiers()).ToHashSet();
-                TagsVersion++;
+                OnTagsChanged();
             }
         }
 
@@ -1065,6 +1066,12 @@ namespace Barotrauma
         /// Incremented every time the tags of the item change. Can be used to cache values derived from the tags.
         /// </summary>
         public int TagsVersion { get; private set; }
+
+        private void OnTagsChanged()
+        {
+            TagsVersion++;
+            NearbyItemCandidates.InvalidateTags();
+        }
 
         [Serialize(false, IsPropertySaveable.No)]
         public bool FireProof
@@ -2452,14 +2459,14 @@ namespace Barotrauma
 
         public void AddTag(Identifier tag)
         {
-            if (tags.Add(tag)) { TagsVersion++; }
+            if (tags.Add(tag)) { OnTagsChanged(); }
         }
 
         public void RemoveTag(Identifier tag)
         {
             if (!tags.Contains(tag)) { return; }
             tags.Remove(tag);
-            TagsVersion++;
+            OnTagsChanged();
         }
 
         // Keep late Harmony patches visible to both direct callers and the collection overload.
@@ -2491,7 +2498,7 @@ namespace Barotrauma
             if (!tags.Contains(tag)) { return; }
             tags.Remove(tag);
             tags.Add(newTag);
-            TagsVersion++;
+            OnTagsChanged();
         }
 
         public IReadOnlyCollection<Identifier> GetTags()
@@ -2499,8 +2506,25 @@ namespace Barotrauma
             return tags;
         }
 
+        // A status effect can pass the same set thousands of times. Reuse only
+        // its immutable selector, and still call the live tag check for every item.
+        private static readonly ConditionalWeakTable<ImmutableHashSet<Identifier>, StrongBox<Identifier>> singleTags = new();
+
         public bool HasTag(IEnumerable<Identifier> allowedTags)
         {
+            if (allowedTags is ImmutableHashSet<Identifier> identifiers)
+            {
+                if (identifiers.Count == 1)
+                {
+                    return HasTag(singleTags.GetValue(identifiers, static set => new(set.First())).Value);
+                }
+                // Enumerating the concrete type keeps its struct enumerator unboxed.
+                foreach (Identifier tag in identifiers)
+                {
+                    if (HasTag(tag)) { return true; }
+                }
+                return false;
+            }
             foreach (Identifier tag in allowedTags)
             {
                 if (HasTag(tag)) { return true; }
@@ -3731,6 +3755,8 @@ namespace Barotrauma
                 //if there's an equal signal waiting to be sent
                 //to the same connection, don't add a new one
                 signal.stepsTaken = 0;
+                var trace = StepTrace.Current;
+                var start = trace == null ? default : StepTrace.Phase.Start();
                 bool duplicateFound = false;
                 foreach (var s in delayedSignals)
                 {
@@ -3739,6 +3765,12 @@ namespace Barotrauma
                         duplicateFound = true;
                         break;
                     }
+                }
+                if (trace != null)
+                {
+                    trace.Pending.DelayedLookups++;
+                    if (duplicateFound) { trace.Pending.DelayedDuplicates++; }
+                    start.Accumulate(ref trace.Pending.DelayedSignalLookup);
                 }
                 if (!duplicateFound)
                 {

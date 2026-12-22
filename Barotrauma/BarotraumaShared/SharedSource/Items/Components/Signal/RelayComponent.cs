@@ -129,8 +129,8 @@ namespace Barotrauma.Items.Components
             RefreshConnections();
 
             item.SendSignal(IsOn ? "1" : "0", "state_out");
-            item.SendSignal(((int)Math.Round(-PowerLoad)).ToString(), "power_value_out");
-            item.SendSignal(((int)Math.Round(DisplayLoad)).ToString(), "load_value_out");
+            item.SendSignal(FormatOutput((int)Math.Round(-PowerLoad)), "power_value_out");
+            item.SendSignal(FormatOutput((int)Math.Round(DisplayLoad)), "load_value_out");
 
             if (isBroken)
             {
@@ -144,6 +144,16 @@ namespace Barotrauma.Items.Components
             {
                 item.Condition = 0.0f;
             }
+        }
+
+        private static string FormatOutput(int value)
+        {
+            if (StepTrace.Current is not { } trace) { return value.ToString(); }
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            string text = value.ToString();
+            trace.Pending.RelayFormatBytes += GC.GetAllocatedBytesForCurrentThread() - before;
+            trace.Pending.RelayFormats++;
+            return text;
         }
 
         /// <summary>
