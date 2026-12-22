@@ -22,8 +22,9 @@ internal enum Optimization
     TextLayout = 256,
     HeldItems = 512,
     CleanupPickables = 1024,
+    ItemStatTags = 2048,
     All = ItemSearch | PowerGroups | PoweredComponents | HullFlow | AfflictionContributions |
-          ItemSchedule | TerminalInventory | ButtonEnabled | TextLayout | HeldItems | CleanupPickables
+          ItemSchedule | TerminalInventory | ButtonEnabled | TextLayout | HeldItems | CleanupPickables | ItemStatTags
 }
 
 // This is a veto, not proof that a fast path is safe. Each caller still owns its
@@ -63,6 +64,7 @@ internal static partial class ModCompability
                 nameof(Item.GetPoweredComponentList), nameof(Item.AddComponent));
             Add(Optimization.CleanupPickables, typeof(Item), nameof(Item.GetComponents), "GetComponentsCore",
                 nameof(Item.HasPickableForCleanup), nameof(Item.AddComponent));
+            Add(Optimization.ItemStatTags, typeof(Item), nameof(Item.HasTag));
             Add(Optimization.HeldItems, typeof(Character), "get_" + nameof(Character.HeldItems),
                 nameof(Character.GetHandSlots), nameof(Character.GetStatValue));
             Add(Optimization.HeldItems, typeof(Item), nameof(Item.IsInteractable));

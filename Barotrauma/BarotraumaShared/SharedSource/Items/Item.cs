@@ -2462,6 +2462,8 @@ namespace Barotrauma
             TagsVersion++;
         }
 
+        // Keep late Harmony patches visible to both direct callers and the collection overload.
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public bool HasTag(Identifier tag)
         {
             return tags.Contains(tag) || base.Prefab.Tags.Contains(tag);
