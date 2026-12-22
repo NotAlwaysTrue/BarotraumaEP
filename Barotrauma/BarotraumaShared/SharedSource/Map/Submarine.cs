@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Voronoi2;
 
@@ -1646,6 +1647,7 @@ namespace Barotrauma
         public List<Gap> GetGaps(bool alsoFromConnectedSubs) => GetEntities(alsoFromConnectedSubs, Gap.GapList);
 
         /// <param name="alsoFromConnectedSubs">Note that connected subs of a different type (e.g. an outpost the sub is docked to) aren't included.</param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
         public List<Item> GetItems(bool alsoFromConnectedSubs) => GetEntities(alsoFromConnectedSubs, Item.ItemList);
 
         /// <param name="alsoFromConnectedSubs">Note that connected subs of a different type (e.g. an outpost the sub is docked to) aren't included.</param>
@@ -1656,6 +1658,12 @@ namespace Barotrauma
 
         /// <param name="includingConnectedSubs">Note that connected subs of a different type (e.g. an outpost the sub is docked to) aren't included.</param>
         public List<T> GetEntities<T>(bool includingConnectedSubs, List<T> list) where T : MapEntity
+        {
+            var patch = Plugins.QueryPatches<T>.EntityList;
+            return patch == null ? GetEntityListCore(includingConnectedSubs, list) : patch(this, includingConnectedSubs, list);
+        }
+
+        private List<T> GetEntityListCore<T>(bool includingConnectedSubs, List<T> list) where T : MapEntity
         {
             return list.FindAll(e => IsEntityFoundOnThisSub(e, includingConnectedSubs));
         }
@@ -1683,6 +1691,12 @@ namespace Barotrauma
         }
 
         public IEnumerable<T> GetEntities<T>(bool includingConnectedSubs, IEnumerable<T> list) where T : MapEntity
+        {
+            var patch = Plugins.QueryPatches<T>.Entities;
+            return patch == null ? GetEntitiesCore(includingConnectedSubs, list) : patch(this, includingConnectedSubs, list);
+        }
+
+        private IEnumerable<T> GetEntitiesCore<T>(bool includingConnectedSubs, IEnumerable<T> list) where T : MapEntity
         {
             return list.Where(e => IsEntityFoundOnThisSub(e, includingConnectedSubs));
         }

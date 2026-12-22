@@ -22,6 +22,7 @@ internal sealed class GameplaySimulation : IDisposable
     private ClientSimulationTick suspendedTick;
     private bool pauseAfterStep;
     private long tickStart;
+    private readonly StepTrace trace = StepTrace.Create();
     private long exclusiveRequested;
     private readonly object stepGate = new();
     private bool stopRequested, abandonStep;
@@ -208,6 +209,7 @@ internal sealed class GameplaySimulation : IDisposable
     [SimulationThread]
     private void Step(ClientSimulationTick tick, CancellationToken stopping)
     {
+        long attempt = Stopwatch.GetTimestamp();
         lock (stepGate)
         {
             while (state == Presenting && !stopRequested)
@@ -219,6 +221,8 @@ internal sealed class GameplaySimulation : IDisposable
             if (stopRequested || state != BetweenSteps) { return; }
             Volatile.Write(ref state, RunningStep);
         }
+        long acquired = Stopwatch.GetTimestamp();
+        trace?.Begin(tick.Number, tick.Deadline, attempt, acquired, tick.DiscardedClockTicks);
         currentStep = this;
         try
         {
@@ -233,10 +237,17 @@ internal sealed class GameplaySimulation : IDisposable
             // Update also runs Harmony postfixes, so return only after the full step.
             screen.Update(Timing.Step);
             FinishStep();
+            long end = Stopwatch.GetTimestamp();
+            trace?.Complete(end);
+            var counter = GameMain.PerformanceCounter;
+            counter?.AddElapsedTicks("Simulation:CompleteStep", end - tickStart);
+            counter?.AddElapsedTicks("Simulation:StartDelay", attempt - tick.Deadline);
+            counter?.AddElapsedTicks("Simulation:WorldWait", acquired - attempt);
         }
         catch (WorldReplacedException) when (abandonStep) { }
         finally
         {
+            trace?.Cancel();
             currentStep = null;
             lock (stepGate)
             {
@@ -248,10 +259,11 @@ internal sealed class GameplaySimulation : IDisposable
 
     private void FinishStep()
     {
+        var phase = trace == null ? default : StepTrace.Phase.Start();
         CoroutineManager.UpdateSimulationThread((float)Timing.Step);
+        if (trace != null) { trace.Pending.Stages.Coroutines = phase.Elapsed(); }
         screen.RefreshGameplayProjection();
         screen.CapturePresentation(suspendedTick);
-        GameMain.PerformanceCounter?.AddElapsedTicks("Simulation:CompleteStep", System.Diagnostics.Stopwatch.GetTimestamp() - tickStart);
         Interlocked.Increment(ref completedSteps);
     }
 
@@ -317,6 +329,7 @@ internal sealed class GameplaySimulation : IDisposable
             finally { ResumeExclusiveStep(abandon: !flushCommands || failure != null || !world.IsCurrent); }
         }
         scope.Dispose();
+        trace?.Dispose();
         MessageBoxInput.Clear();
         while (inputEvents.TryDequeue(out InputEvent next))
         {

@@ -1,5 +1,6 @@
 using Barotrauma.Extensions;
 using Barotrauma.Networking;
+using Barotrauma.Plugins;
 using FarseerPhysics;
 using FarseerPhysics.Dynamics;
 using FarseerPhysics.Dynamics.Contacts;
@@ -1170,9 +1171,18 @@ namespace Barotrauma
 
         public static void UpdateAll(float deltaTime, Camera cam)
         {
-            foreach (Ragdoll r in list)
+            var index = HullFlowIndex.Begin(list.Count);
+            try
             {
-                r.UpdateRagdoll(deltaTime, cam);
+                foreach (Ragdoll r in list)
+                {
+                    if (index != null) { index.Recipient = r; }
+                    r.UpdateRagdoll(deltaTime, cam);
+                }
+            }
+            finally
+            {
+                index?.End();
             }
         }
 
@@ -1801,11 +1811,23 @@ namespace Barotrauma
             //how much distance to a gap affects the force it exerts on the character
             const float DistanceFactor = 0.5f;
             const float ForceMultiplier = 0.035f;
+            const float MinFlowForceSquared = Gap.MinCharacterFlowSquared;
 
+            // Most open gaps have negligible flow. Keep the original getter order for
+            // patches, and always read the live links (docking can replace them in place).
+            bool checkFlowFirst = (ModCompability.Optimizations.Blocked & Optimization.HullFlow) == 0;
             Vector2 flowForce = Vector2.Zero;
-            foreach (Gap gap in Gap.GapList)
+            var candidates = checkFlowFirst ? HullFlowIndex.Candidates(this, currentHull) : Gap.GapList;
+            foreach (Gap gap in candidates)
             {
-                if (gap.Open <= 0.0f || !gap.linkedTo.Contains(currentHull) || gap.LerpedFlowForce.LengthSquared() < 0.01f) { continue; }
+                if (checkFlowFirst)
+                {
+                    if (!gap.CanApplyFlowTo(currentHull, MinFlowForceSquared)) { continue; }
+                }
+                else if (gap.Open <= 0.0f || !gap.linkedTo.Contains(currentHull) || gap.LerpedFlowForce.LengthSquared() < MinFlowForceSquared)
+                {
+                    continue;
+                }
                 float dist = Vector2.Distance(MainLimb.WorldPosition, gap.WorldPosition) * DistanceFactor;
                 flowForce += Vector2.Normalize(gap.LerpedFlowForce) * (Math.Max(gap.LerpedFlowForce.Length() - dist, 0.0f) * ForceMultiplier);
             }

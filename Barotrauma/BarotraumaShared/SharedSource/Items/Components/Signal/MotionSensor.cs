@@ -358,7 +358,7 @@ namespace Barotrauma.Items.Components
                 if (!triggerFromMonsters) { return false; }
             }
             // Check matching character, if defined.
-            if (targetCharacters.Any())
+            if (targetCharacters.Count > 0)
             {
                 // Performance critical code -> using a foreach loop to avoid having to capture variables in lambdas.
                 bool matchFound = false;

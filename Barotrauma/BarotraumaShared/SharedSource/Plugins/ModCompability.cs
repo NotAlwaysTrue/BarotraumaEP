@@ -4,7 +4,7 @@ using HarmonyLib;
 
 namespace Barotrauma.Plugins;
 
-internal static class ModCompability
+internal static partial class ModCompability
 {
     private static readonly ParallelPatchContract hulls = new(
         originalEntries: [AccessTools.DeclaredMethod(typeof(Hull), nameof(Hull.Update), [typeof(float), typeof(Camera)])],

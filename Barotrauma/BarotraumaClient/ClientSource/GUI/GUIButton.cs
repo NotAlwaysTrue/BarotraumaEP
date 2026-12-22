@@ -1,5 +1,7 @@
-﻿using System;
+using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -30,11 +32,26 @@ namespace Barotrauma
                 return enabled;
             }
 
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            [GuiReceiverUpdate(nameof(CanLimitEnabledUpdate))]
             set
             {
                 if (value == enabled) { return; }
                 enabled = frame.Enabled = textBlock.Enabled = value;
             }
+        }
+
+        // The built-in setter only touches the three enabled fields. Derived
+        // controls can execute arbitrary code and need the full GUI handoff.
+        private bool CanLimitEnabledUpdate(bool value) =>
+            GetType() == typeof(GUIButton) && frame?.GetType() == typeof(GUIFrame) &&
+            textBlock?.GetType() == typeof(GUITextBlock);
+
+        internal void TrackEnabledChildren(HashSet<object> receivers)
+        {
+            // Calling the public getters here could itself request a handoff.
+            receivers.Add(frame);
+            receivers.Add(textBlock);
         }
 
         public override Color Color

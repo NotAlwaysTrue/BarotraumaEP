@@ -2,6 +2,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Barotrauma.Extensions;
 using System;
 using System.Xml.Linq;
@@ -249,6 +250,7 @@ namespace Barotrauma
         public virtual bool Enabled
         {
             get { return enabled; }
+            [MethodImpl(MethodImplOptions.NoInlining)]
             set { GuiThreadOwnership.Check(); enabled = value; }
         }
 

@@ -154,6 +154,9 @@ internal static class Program
     {
         bool writesInstanceField = WritesInstanceField(entry);
         var body = Companion(entry, ImplementationPrefix);
+        // A late hook on the original implementation must still see calls
+        // through an already compiled wrapper.
+        body.ImplAttributes |= entry.ImplAttributes & MethodImplAttributes.NoInlining;
         // Preserve compiler-generated backing fields, virtual slots and the public signature.
         body.Body = entry.Body;
         foreach (var point in entry.DebugInformation.SequencePoints) { body.DebugInformation.SequencePoints.Add(point); }

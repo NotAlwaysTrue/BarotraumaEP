@@ -56,6 +56,8 @@ internal sealed class HarmonyPatchTransactions : IDisposable
     private long revision;
     private int updatesInProgress;
     private int bodyRewriteCount;
+    private OptimizationState? optimizationState;
+    private object itemSearchRevision = new();
 
     internal static HarmonyPatchTransactions? Active => Volatile.Read(ref active);
     internal long Revision => Volatile.Read(ref revision);
@@ -79,6 +81,7 @@ internal sealed class HarmonyPatchTransactions : IDisposable
         }
         hook = new Hook(rebuild, Rebuild);
         updateWrapper = rebuild.CreateDelegate<UpdateWrapper>();
+        PatchManager.ResolvePatcher += QueryMethodPatcher.Resolve;
         Volatile.Write(ref active, this);
     }
 
@@ -205,6 +208,13 @@ internal sealed class HarmonyPatchTransactions : IDisposable
         {
             Interlocked.Add(ref bodyRewriteCount, committed.RewritesBody ? 1 : -1);
         }
+        // A hook can be installed and removed between two searches. Invalidate any list
+        // it could have seen, while leaving unrelated modules' storage alone.
+        if (Volatile.Read(ref optimizationState) != null &&
+            (ModCompability.Boundaries.AffectedBy(method) & Optimization.ItemSearch) != 0)
+        {
+            Volatile.Write(ref itemSearchRevision, new object());
+        }
         Interlocked.Increment(ref revision);
     }
 
@@ -217,9 +227,31 @@ internal sealed class HarmonyPatchTransactions : IDisposable
         return false;
     }
 
+    internal bool IsCurrent(long expectedRevision) =>
+        !IsUpdating && Revision == expectedRevision && Active == this;
+
+    internal OptimizationState GetOptimizationState()
+    {
+        if (IsUpdating) { return OptimizationState.Unavailable; }
+        long observed = Revision;
+        var state = Volatile.Read(ref optimizationState);
+        if (state == null || state.Revision != observed)
+        {
+            var blocked = ModCompability.Boundaries.Unresolved;
+            foreach (var entry in installed)
+            {
+                blocked |= ModCompability.Boundaries.AffectedBy(entry.Key);
+            }
+            state = new OptimizationState(observed, blocked, Volatile.Read(ref itemSearchRevision));
+            Volatile.Write(ref optimizationState, state);
+        }
+        return IsCurrent(observed) ? state : OptimizationState.Unavailable;
+    }
+
     public void Dispose()
     {
         Interlocked.CompareExchange(ref active, null, this);
+        PatchManager.ResolvePatcher -= QueryMethodPatcher.Resolve;
         hook.Dispose();
     }
 }

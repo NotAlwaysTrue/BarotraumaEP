@@ -6,6 +6,7 @@ using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 
 namespace Barotrauma
@@ -62,6 +63,8 @@ namespace Barotrauma
         private float waterFlowThisFrame;
 
         private Vector2 lerpedFlowForce;
+        internal const float MinCharacterFlowSquared = 0.01f;
+        internal bool HasCandidateFlow() => !(lerpedFlowForce.LengthSquared() < MinCharacterFlowSquared);
 
         //if set to true, hull connections of this gap won't be updated when changes are being done to hulls
         public bool DisableHullRechecks;
@@ -76,9 +79,13 @@ namespace Barotrauma
 
         private bool wasRoomToRoom;
 
+        private float EffectiveOpen => IsDisabled ? 0.0f : open;
+
         public float Open
         {
-            get { return IsDisabled ? 0.0f : open; }
+            // The hull-flow fallback must still call getters patched after JIT warmup.
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            get { return EffectiveOpen; }
             set
             {
                 if (float.IsNaN(value)) { return; }
@@ -151,7 +158,16 @@ namespace Barotrauma
 
         public Vector2 LerpedFlowForce
         {
+            [MethodImpl(MethodImplOptions.NoInlining)]
             get { return lerpedFlowForce; }
+        }
+
+        // Only used when the public gap getters are unpatched. Preserve the original
+        // rejection comparisons, including the exact threshold and NaN behavior.
+        internal bool CanApplyFlowTo(Hull hull, float minForceSquared)
+        {
+            if (EffectiveOpen <= 0.0f || lerpedFlowForce.LengthSquared() < minForceSquared) { return false; }
+            return linkedTo.Contains(hull);
         }
 
         public Hull FlowTargetHull
@@ -462,6 +478,8 @@ namespace Barotrauma
 
             updateCount++;
             if (updateCount < updateInterval) { return null; }
+            // A synchronous water update during the ragdoll pass can introduce new candidates.
+            HullFlowIndex.Invalidate();
             deltaTime *= updateCount;
             updateCount = 0;
 

@@ -1,4 +1,5 @@
 using Barotrauma.Items.Components;
+using Barotrauma.Plugins;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
 using System;
@@ -685,8 +686,7 @@ namespace Barotrauma
         public static void UpdateAll(float deltaTime, Camera cam)
         {
 #if CLIENT
-            var sw = new System.Diagnostics.Stopwatch();
-            sw.Start();
+            long miscStart = Stopwatch.GetTimestamp();
 #endif
             if (!hullGapUpdateBatch.TryUpdateHulls(Hull.HullList, Gap.GapList, deltaTime, cam))
             {
@@ -743,19 +743,33 @@ namespace Barotrauma
             }
 
 #if CLIENT
-            sw.Stop();
-            GameMain.PerformanceCounter.AddElapsedTicks("Update:MapEntity:Misc", sw.ElapsedTicks);
-            sw.Restart();
+            GameMain.PerformanceCounter.AddElapsedTicks("Update:MapEntity:Misc", Stopwatch.GetTimestamp() - miscStart);
 #endif
+            Powered.TopologyCompletedAt = 0;
+            long itemsStart = Stopwatch.GetTimestamp();
             Powered.UpdatePower(deltaTime);
+            long powerEnd = Stopwatch.GetTimestamp();
+            long topologyEnd = Powered.TopologyCompletedAt;
             Item.UpdatePendingConditionUpdates(deltaTime);
+            long conditionsEnd = Stopwatch.GetTimestamp();
             float passiveInterval = Item.PreparePassiveUpdates(deltaTime);
             Item lastUpdatedItem = null;
+            var trace = StepTrace.Current;
+            var patches = passiveInterval == 0 ? HarmonyPatchTransactions.Active : null;
+            var state = patches?.GetOptimizationState();
+            bool skipInactive = state != null && (state.Blocked & Optimization.ItemSchedule) == 0;
             try
             {
                 foreach (Item item in Item.ItemList)
                 {
+                    if (trace != null) { trace.Pending.Visited++; }
                     lastUpdatedItem = item;
+                    // Earlier items can wake later ones or install a hook during this pass.
+                    if (skipInactive && item.CanSkipInactiveUpdate() && patches.IsCurrent(state.Revision))
+                    {
+                        if (trace != null) { trace.Pending.EarlyReturns++; }
+                        continue;
+                    }
                     item.UpdateOnSchedule(deltaTime, cam, passiveInterval);
                 }
             }
@@ -768,13 +782,25 @@ namespace Barotrauma
                 throw new InvalidOperationException($"Error while updating item {lastUpdatedItem?.Name ?? "null"}", innerException: e);
             }
 
+            long scheduleEnd = Stopwatch.GetTimestamp();
             UpdateAllProjSpecific(deltaTime);
+            long itemsEnd = Stopwatch.GetTimestamp();
 
+            // Publish after the last boundary so the cost of recording is outside the breakdown.
+            var counter = GameMain.PerformanceCounter;
+            counter.AddElapsedTicks("Update:MapEntity:Items", itemsEnd - itemsStart);
+            if (topologyEnd != 0)
+            {
+                counter.AddElapsedTicks("Update:Power", powerEnd - itemsStart);
+                counter.AddElapsedTicks("Update:Power:Topology", topologyEnd - itemsStart);
+                counter.AddElapsedTicks("Update:Power:Distribution", powerEnd - topologyEnd);
+            }
+            counter.AddElapsedTicks("Update:MapEntity:Items:Conditions", conditionsEnd - powerEnd);
+            counter.AddElapsedTicks("Update:MapEntity:Items:Schedule", scheduleEnd - conditionsEnd);
 #if CLIENT
-            sw.Stop();
-            GameMain.PerformanceCounter.AddElapsedTicks("Update:MapEntity:Items", sw.ElapsedTicks);
-            sw.Restart();
+            counter.AddElapsedTicks("Update:MapEntity:Items:Client", itemsEnd - scheduleEnd);
 #endif
+            trace?.RecordItems(itemsStart, topologyEnd, powerEnd, conditionsEnd, scheduleEnd, itemsEnd);
 #if CLIENT
             if (GameplaySimulation.CurrentStep is { } step && GameMain.NetworkMember is not { IsClient: true } &&
                 Spawner is { } spawner)

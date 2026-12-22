@@ -189,6 +189,9 @@ namespace Barotrauma
                 idleFrames = 0;
                 if (groupCount < 2 || (checkWorkload && !HasEnoughWork(hulls.Count))) { return false; }
 
+                // A reentrant water pass must invalidate the caller's thread-local
+                // flow index before any of the workers can change a gap's force.
+                HullFlowIndex.Invalidate();
                 UpdateGroups(work, hulls.Count, gaps, orderedIndices, deltaTime);
                 return true;
             }

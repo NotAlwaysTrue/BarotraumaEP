@@ -1,8 +1,9 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 
 namespace Barotrauma
@@ -29,6 +30,7 @@ namespace Barotrauma
         [Serialize(0f, IsPropertySaveable.Yes), Editable]
         public virtual float Strength
         {
+            [MethodImpl(MethodImplOptions.NoInlining)]
             get { return _strength; }
             set
             {
@@ -171,6 +173,7 @@ namespace Barotrauma
                 MathHelper.Clamp((int)Math.Floor(strength / maxStrength * strengthTexts.Length), 0, strengthTexts.Length - 1)];
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
         public AfflictionPrefab.Effect GetActiveEffect()
         {
             if (activeEffectDirty)
@@ -354,6 +357,7 @@ namespace Barotrauma
         /// <summary>
         /// How much resistance to the specified affliction does this affliction currently give?
         /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
         public float GetResistance(Identifier afflictionId, LimbType limbType)
         {
             if (Strength < Prefab.ActivationThreshold) { return 0.0f; }
@@ -361,9 +365,15 @@ namespace Barotrauma
             AfflictionPrefab.Effect currentEffect = GetActiveEffect();
             if (currentEffect == null) { return 0.0f; }
 
-            bool hasResistanceForAffliction = currentEffect.ResistanceFor.Any(identifier =>
-                identifier == affliction.Identifier ||
-                identifier == affliction.AfflictionType);
+            bool hasResistanceForAffliction = false;
+            foreach (Identifier identifier in currentEffect.ResistanceFor)
+            {
+                if (identifier == affliction.Identifier || identifier == affliction.AfflictionType)
+                {
+                    hasResistanceForAffliction = true;
+                    break;
+                }
+            }
             if (!hasResistanceForAffliction) { return 0.0f; }
             
             bool hasResistanceForLimb = limbType == LimbType.None || currentEffect.ResistanceLimbs.None() || currentEffect.ResistanceLimbs.Contains(limbType);
@@ -386,10 +396,14 @@ namespace Barotrauma
                 currentEffect.GetStrengthFactor(this));
         }
 
+        // A late Harmony hook must still see every entry, including zero contributions.
+        [MethodImpl(MethodImplOptions.NoInlining)]
         public float GetStatValue(StatTypes statType)
         {
             if (GetViableEffect() is not AfflictionPrefab.Effect currentEffect) { return 0.0f; }
 
+            // Always resolve the live effect first, including its strength and dirty state.
+            if (!currentEffect.MayAffectStat(statType)) { return 0.0f; }
             if (!currentEffect.AfflictionStatValues.TryGetValue(statType, out var appliedStat)) { return 0.0f; }
 
             return MathHelper.Lerp(appliedStat.MinValue, appliedStat.MaxValue, currentEffect.GetStrengthFactor(this));

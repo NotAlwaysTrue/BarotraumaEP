@@ -292,7 +292,13 @@ namespace Barotrauma
             IsInitialized = true;
         }
 
-        public void UpdateIsActive() => IsActive = IsActiveConditionals.All(WearableComponent.Item.ConditionalMatches);
+        public void UpdateIsActive()
+        {
+            var conditionals = IsActiveConditionals;
+            Item item = WearableComponent.Item;
+            // Unconditional sprites need neither a bound predicate nor an enumerator.
+            IsActive = conditionals.IsEmpty || conditionals.All(item.ConditionalMatches);
+        }
 
         public void Remove()
         {
@@ -772,7 +778,10 @@ namespace Barotrauma.Items.Components
                 if (ic is Wearable && ic != this) { continue; }
                 ic.ApplyStatusEffects(ActionType.OnWearing, deltaTime, picker);
             }
-            wearableSprites.ForEach(static wearableSprite => wearableSprite.UpdateIsActive());
+            foreach (var sprite in wearableSprites)
+            {
+                sprite.UpdateIsActive();
+            }
 #if CLIENT
             PlaySound(ActionType.OnWearing, picker);
 #endif

@@ -315,25 +315,23 @@ namespace Barotrauma.Items.Components
             var connections = item.Connections;
             foreach (Connection c in connections)
             {
-                if (!connectionDirty.ContainsKey(c))
+                if (!connectionDirty.TryGetValue(c, out bool dirty))
                 {
                     connectionDirty[c] = true;
                 }
-                else if (!connectionDirty[c])
+                else if (!dirty)
                 {
                     continue;
                 }
 
                 //find all connections that are connected to this one (directly or via another PowerTransfer)
-                HashSet<Connection> tempConnected;
-                if (!connectedRecipients.ContainsKey(c))
+                if (!connectedRecipients.TryGetValue(c, out var tempConnected))
                 {
                     tempConnected = new HashSet<Connection>();
                     connectedRecipients.Add(c, tempConnected);
                 }
                 else
                 {
-                    tempConnected = connectedRecipients[c];
                     tempConnected.Clear();
                     //mark all previous recipients as dirty
                     foreach (Connection recipient in tempConnected)
@@ -354,17 +352,18 @@ namespace Barotrauma.Items.Components
                         if (recipient == c) { continue; }
                         var recipientPowerTransfer = recipient.Item.GetComponent<PowerTransfer>();
                         if (recipientPowerTransfer == null) { continue; }
-                        if (!recipientPowerTransfer.connectedRecipients.ContainsKey(recipient))
+                        if (!recipientPowerTransfer.connectedRecipients.TryGetValue(recipient, out var recipients))
                         {
-                            recipientPowerTransfer.connectedRecipients.Add(recipient, new HashSet<Connection>());
+                            recipients = new HashSet<Connection>();
+                            recipientPowerTransfer.connectedRecipients.Add(recipient, recipients);
                         }
                         else
                         {
-                            recipientPowerTransfer.connectedRecipients[recipient].Clear();
+                            recipients.Clear();
                         }
                         foreach (var connection in tempConnected)
                         {
-                            recipientPowerTransfer.connectedRecipients[recipient].Add(connection);
+                            recipients.Add(connection);
                         }
                         recipientPowerTransfer.connectionDirty[recipient] = false;
                     }
@@ -461,10 +460,10 @@ namespace Barotrauma.Items.Components
         public override void ReceiveSignal(Signal signal, Connection connection)
         {
             if (item.Condition <= 0.0f || connection.IsPower) { return; }
-            if (!connectedRecipients.ContainsKey(connection)) { return; }
+            if (!connectedRecipients.TryGetValue(connection, out var recipients)) { return; }
             if (!signalConnections.Contains(connection)) { return; }
 
-            foreach (Connection recipient in connectedRecipients[connection])
+            foreach (Connection recipient in recipients)
             {
                 if (recipient.Item == item || recipient.Item == signal.source) { continue; }
 

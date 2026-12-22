@@ -8,7 +8,14 @@ export const moduleNames = Object.freeze({
     AnimationAndRagdolls: 'Animation and ragdolls',
     Submarines: 'Submarines',
     Physics: 'Physics',
-    Networking: 'Server and network'
+    Networking: 'Server and network',
+    Items: 'Items including power',
+    Power: 'Power total',
+    PowerTopology: 'Power grid topology',
+    PowerDistribution: 'Power distribution',
+    ItemConditions: 'Pending item conditions',
+    ItemSchedule: 'Item scheduling and updates',
+    NetworkSend: 'Network send phase'
 });
 
 export const historySeconds = 300;

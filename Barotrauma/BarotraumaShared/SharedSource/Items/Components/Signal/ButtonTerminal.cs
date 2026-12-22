@@ -1,5 +1,6 @@
 ﻿using Barotrauma.Extensions;
 using Barotrauma.Networking;
+using Barotrauma.Plugins;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -19,7 +20,27 @@ namespace Barotrauma.Items.Components
         private ItemContainer Container { get; set; }
         private HashSet<ItemPrefab> ActivatingItemPrefabs { get; set; } = new HashSet<ItemPrefab>();
 
-        private bool IsActivated => ActivatingItemPrefabs.None() || (Container != null && Container.Inventory.AllItems.Any(i => i != null && ActivatingItemPrefabs.Any(p => p == i.Prefab)));
+        private bool IsActivated
+        {
+            get
+            {
+                if (ActivatingItemPrefabs.Count == 0) { return true; }
+                if (Container == null) { return false; }
+                var inventory = Container.Inventory;
+                // A virtual or patched enumeration may expose items even when all slots are empty.
+                if (inventory.GetType() == typeof(ItemInventory) &&
+                    (ModCompability.Optimizations.Blocked & Optimization.TerminalInventory) == 0 &&
+                    inventory.IsEmpty())
+                {
+                    return false;
+                }
+                foreach (Item contained in inventory.AllItems)
+                {
+                    if (contained != null && ActivatingItemPrefabs.Contains(contained.Prefab)) { return true; }
+                }
+                return false;
+            }
+        }
         
         private readonly IReadOnlyList<string> buttonSignalDefinitions;
 

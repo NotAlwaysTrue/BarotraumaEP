@@ -130,27 +130,43 @@ namespace Barotrauma
             }
             MapEntity.ClearHighlightedEntities();
 
-            var sw = new System.Diagnostics.Stopwatch();
-            sw.Start();
+            var trace = StepTrace.Current;
+            long stageStart = 0, bytesAtStart = 0;
+
+            void StartStage()
+            {
+                if (trace != null) { bytesAtStart = System.GC.GetAllocatedBytesForCurrentThread(); }
+                stageStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+
+            StepTrace.Phase EndStage(string name)
+            {
+                long ticks = System.Diagnostics.Stopwatch.GetTimestamp() - stageStart;
+                long bytes = trace == null ? 0 : System.GC.GetAllocatedBytesForCurrentThread() - bytesAtStart;
+                GameMain.PerformanceCounter.AddElapsedTicks(name, ticks);
+                return new StepTrace.Phase(ticks, bytes);
+            }
+
+            StartStage();
 
             GameMain.GameSession?.Update((float)deltaTime);
 
-            sw.Stop();
-            GameMain.PerformanceCounter.AddElapsedTicks("Update:GameSession", sw.ElapsedTicks);
-            sw.Restart();
+            var phase = EndStage("Update:GameSession");
+            if (trace != null) { trace.Pending.Stages.GameSession = phase; }
+            StartStage();
 
 #if CLIENT
             GameMain.ParticleManager.Update((float)deltaTime); 
             
-            sw.Stop();
-            GameMain.PerformanceCounter.AddElapsedTicks("Update:Particles", sw.ElapsedTicks);
-            sw.Restart();
+            phase = EndStage("Update:Particles");
+            if (trace != null) { trace.Pending.Stages.Particles = phase; }
+            StartStage();
 #endif
 
             Level.Loaded?.Update((float)deltaTime, Cam);
 
-            sw.Stop();
-            GameMain.PerformanceCounter.AddElapsedTicks("Update:Level", sw.ElapsedTicks);
+            phase = EndStage("Update:Level");
+            if (trace != null) { trace.Pending.Stages.Level = phase; }
 
 #if CLIENT
             if (Character.Controlled is { } controlled)
@@ -184,18 +200,18 @@ namespace Barotrauma
             }
 #endif
 
-            sw.Restart();
+            StartStage();
             Character.UpdateAll((float)deltaTime, Cam);
 
-            sw.Stop();
-            GameMain.PerformanceCounter.AddElapsedTicks("Update:Character", sw.ElapsedTicks);
-            sw.Restart();
+            phase = EndStage("Update:Character");
+            if (trace != null) { trace.Pending.Stages.Characters = phase; }
+            StartStage();
 
             StatusEffect.UpdateAll((float)deltaTime);
 
-            sw.Stop();
-            GameMain.PerformanceCounter.AddElapsedTicks("Update:StatusEffects", sw.ElapsedTicks);
-            sw.Restart(); 
+            phase = EndStage("Update:StatusEffects");
+            if (trace != null) { trace.Pending.Stages.StatusEffects = phase; }
+            StartStage();
 
 #if CLIENT
             if (Character.Controlled != null && 
@@ -248,25 +264,25 @@ namespace Barotrauma
 
             MapEntity.UpdateAll((float)deltaTime, Cam);
 
-            sw.Stop();
-            GameMain.PerformanceCounter.AddElapsedTicks("Update:MapEntity", sw.ElapsedTicks);
-            sw.Restart();
+            phase = EndStage("Update:MapEntity");
+            if (trace != null) { trace.Pending.Stages.MapEntities = phase; }
+            StartStage();
             Character.UpdateAnimAll((float)deltaTime);
 
             Ragdoll.UpdateAll((float)deltaTime, Cam);
 
-            sw.Stop();
-            GameMain.PerformanceCounter.AddElapsedTicks("Update:Ragdolls", sw.ElapsedTicks);
-            sw.Restart();
+            phase = EndStage("Update:Ragdolls");
+            if (trace != null) { trace.Pending.Stages.AnimationAndRagdolls = phase; }
+            StartStage();
 
             foreach (Submarine sub in Submarine.Loaded)
             {
                 sub.Update((float)deltaTime);
             }
 
-            sw.Stop();
-            GameMain.PerformanceCounter.AddElapsedTicks("Update:Submarine", sw.ElapsedTicks);
-            sw.Restart();
+            phase = EndStage("Update:Submarine");
+            if (trace != null) { trace.Pending.Stages.Submarines = phase; }
+            StartStage();
 
             try
             {
@@ -281,8 +297,8 @@ namespace Barotrauma
 
             Character.UpdateAnimAllAfterPhysicsStep();
 
-            sw.Stop();
-            GameMain.PerformanceCounter.AddElapsedTicks("Update:Physics", sw.ElapsedTicks);
+            phase = EndStage("Update:Physics");
+            if (trace != null) { trace.Pending.Stages.Physics = phase; }
             UpdateProjSpecific(deltaTime);
         }
 

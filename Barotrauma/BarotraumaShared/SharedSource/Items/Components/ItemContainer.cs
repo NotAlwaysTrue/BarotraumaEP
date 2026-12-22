@@ -32,12 +32,22 @@ namespace Barotrauma.Items.Components
 
             public bool MatchesItem(Item item)
             {
-                return ContainableItems == null || ContainableItems.Count == 0 || ContainableItems.Any(c => c.MatchesItem(item));
+                if (ContainableItems == null || ContainableItems.Count == 0) { return true; }
+                foreach (var rule in ContainableItems)
+                {
+                    if (rule.MatchesItem(item)) { return true; }
+                }
+                return false;
             }
 
             public bool MatchesItem(ItemPrefab itemPrefab)
             {
-                return ContainableItems == null || ContainableItems.Count == 0 || ContainableItems.Any(c => c.MatchesItem(itemPrefab));
+                if (ContainableItems == null || ContainableItems.Count == 0) { return true; }
+                foreach (var rule in ContainableItems)
+                {
+                    if (rule.MatchesItem(itemPrefab)) { return true; }
+                }
+                return false;
             }
 
             public bool MatchesItem(Identifier identifierOrTag)

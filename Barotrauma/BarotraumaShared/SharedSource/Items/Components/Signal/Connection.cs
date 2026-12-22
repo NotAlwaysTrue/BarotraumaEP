@@ -342,13 +342,15 @@ namespace Barotrauma.Items.Components
 
         public void SendSignal(Signal signal)
         {
+            if (StepTrace.Current is { } trace) { trace.Pending.SignalSends++; }
             LastSentSignal = signal;
             enumeratingWires = true;
             foreach (var wire in wires)
             {
                 Connection recipient = wire.OtherConnection(this);
                 if (recipient == null) { continue; }
-                if (recipient.item == this.item || signal.source?.LastSentSignalRecipients.LastOrDefault() == recipient) { continue; }
+                if (recipient.item == this.item) { continue; }
+                if (signal.source?.LastSentSignalRecipients is { Count: > 0 } sent && sent[^1] == recipient) { continue; }
 
                 signal.source?.LastSentSignalRecipients.Add(recipient);
 #if CLIENT
@@ -376,6 +378,7 @@ namespace Barotrauma.Items.Components
             foreach (ItemComponent ic in conn.item.Components)
             {
                 if (ic.IgnoreSignals) { continue; }
+                if (StepTrace.Current is { } trace) { trace.Pending.SignalReceivers++; }
                 ic.ReceiveSignal(signal, conn);
             }
 

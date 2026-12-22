@@ -325,6 +325,8 @@ namespace Barotrauma
             Stopwatch performanceCounterTimer = Stopwatch.StartNew();
 
             stopwatch = Stopwatch.StartNew();
+            using var trace = StepTrace.Create();
+            long stepNumber = 0;
             long prevTicks = stopwatch.ElapsedTicks;
             while (ShouldRun)
             {
@@ -339,11 +341,18 @@ namespace Barotrauma
                     Timing.Accumulator = Timing.Step;
                 }
 
+                long loopStart = trace == null ? 0 : Stopwatch.GetTimestamp();
                 CrossThread.ProcessTasks();
 
                 prevTicks = currTicks;
                 while (Timing.Accumulator >= Timing.Step)
                 {
+                    if (trace != null)
+                    {
+                        long attempt = Stopwatch.GetTimestamp();
+                        long deadline = loopStart - (long)((Timing.Accumulator - Timing.Step) * frequency);
+                        trace.Begin(++stepNumber, deadline, attempt, attempt);
+                    }
                     using var performanceSample = PerformanceCounter.Measure(ServerPerformanceModule.Update);
                     foreach (var hook in PluginData.GetHooks<PluginOnPreUpdateDelegate>())
                     {
@@ -366,8 +375,15 @@ namespace Barotrauma
                         break;
                     }
                     SteamManager.Update((float)Timing.Step);
+                    var phase = trace == null ? default : StepTrace.Phase.Start();
                     TaskPool.Update();
+                    if (trace != null)
+                    {
+                        trace.Pending.Stages.Tasks = phase.Elapsed();
+                        phase = StepTrace.Phase.Start();
+                    }
                     CoroutineManager.Update(paused: false, (float)Timing.Step);
+                    if (trace != null) { trace.Pending.Stages.Coroutines = phase.Elapsed(); }
 
                     foreach (var hook in PluginData.GetHooks<PluginOnPostUpdateDelegate>())
                     {
@@ -376,6 +392,7 @@ namespace Barotrauma
 
                     Timing.Accumulator -= Timing.Step;
                     updateCount++;
+                    trace?.Complete(Stopwatch.GetTimestamp());
                 }
 
                 performanceMonitor?.ProcessManagementRequests();

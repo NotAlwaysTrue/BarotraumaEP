@@ -1,10 +1,11 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 
 namespace Barotrauma
@@ -58,8 +59,10 @@ namespace Barotrauma
 
         public Vector4 Padding
         {
+            // Padding and ApplyStyle post full GUI updates. Scoped raw text
+            // changes read the padding for layout but never write it.
             [DispatchesPresentationValues]
-            get => GuiThreadOwnership.RequiresReadHandoff(this)
+            get => GuiThreadOwnership.RequiresReadHandoff(receiver: null)
                 ? GuiThreadOwnership.Read(() => padding)
                 : padding;
             set 
@@ -87,6 +90,7 @@ namespace Barotrauma
         public RichString Text
         {
             get { return text; }
+            [MethodImpl(MethodImplOptions.NoInlining)]
             [GuiReceiverUpdate(nameof(CanLimitTextUpdateToReceiver))]
             set
             {

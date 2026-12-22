@@ -735,6 +735,8 @@ namespace Barotrauma.Networking
             {
                 if (ConnectedClients.Count > 0)
                 {
+                    using var sendTiming = GameMain.PerformanceCounter.Measure(ServerPerformanceModule.NetworkSend);
+                    StepTrace.Current?.MarkSend();
                     try
                     {
                         // A networking hook can synchronously disconnect a client during preparation or writing.

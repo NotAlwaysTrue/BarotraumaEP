@@ -2919,12 +2919,15 @@ namespace Barotrauma
                 }
             }
 
+            using var warmup = StepTrace.Current?.BeginOutpostWarmup();
             for (int i = 0; i < 600; i++)
             {
+                if (warmup != null) { warmup.PowerUpdates++; }
                 Powered.UpdatePower((float)Timing.Step);
                 foreach (MapEntity e in entities)
                 {
                     if (e is not Item item || item.GetComponent<Powered>() == null) { continue; }
+                    if (warmup != null) { warmup.ItemUpdates++; }
                     item.Update((float)Timing.Step, GameMain.GameScreen.Cam);
                 }
             }

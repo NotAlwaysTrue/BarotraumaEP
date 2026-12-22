@@ -483,10 +483,12 @@ namespace Barotrauma
 
             if (character != null)
             {
-                if (character.HeldItems.SelectMany(static item => item.components)
-                    .Any(comp => comp.BypassNonInteractableItem(character, this))) 
-                { 
-                    return true; 
+                foreach (Item held in character.HeldItems)
+                {
+                    foreach (ItemComponent component in held.components)
+                    {
+                        if (component.BypassNonInteractableItem(character, this)) { return true; }
+                    }
                 }
             }
 
@@ -1984,7 +1986,7 @@ namespace Barotrauma
                     component.Parent == null &&
                     (component.IsActiveConditionals == null || !component.IsActiveConditionals.Any()))
                 {
-                    if (updateableComponents.Contains(component)) { updateableComponents.Remove(component); }
+                    updateableComponents.Remove(component);
                 }
                 else
                 {
@@ -2074,6 +2076,12 @@ namespace Barotrauma
 
         public IEnumerable<T> GetComponents<T>()
         {
+            var patch = Plugins.QueryPatches<T>.Components;
+            return patch == null ? GetComponentsCore<T>() : patch(this);
+        }
+
+        private IEnumerable<T> GetComponentsCore<T>()
+        {
             if (typeof(T) == typeof(ItemComponent))
             {
                 return components.Cast<T>();
@@ -2084,6 +2092,10 @@ namespace Barotrauma
             }
             return Enumerable.Empty<T>();
         }
+
+        // Use the same live, ordered index as GetComponents<Powered>(). Enumerating the
+        // list directly keeps its mutation checks without allocating a Cast iterator.
+        internal List<ItemComponent> GetPoweredComponentList() => componentsByType.GetValueOrDefault(typeof(Powered));
 
         public float GetQualityModifier(Quality.StatType statType)
         {
@@ -2553,6 +2565,7 @@ namespace Barotrauma
 
         public void ApplyStatusEffect(StatusEffect effect, ActionType type, float deltaTime, Character character = null, Limb limb = null, Entity useTarget = null, bool isNetworkEvent = false, bool checkCondition = true, Vector2? worldPosition = null)
         {
+            if (StepTrace.Current is { } trace) { trace.Pending.EffectCalls++; }
             StatusEffect activeEffect = GetActiveStatusEffect(effect);
             if (activeEffect.ShouldWaitForInterval(this, deltaTime)) { return; }
 
@@ -2932,7 +2945,13 @@ namespace Barotrauma
 
         public override void Update(float deltaTime, Camera cam)
         {
-            if (!IsActive || IsDisabled || IsInRemoveQueue) { return; }
+            var trace = StepTrace.Current;
+            if (!IsActive || IsDisabled || IsInRemoveQueue)
+            {
+                if (trace != null) { trace.Pending.EarlyReturns++; }
+                return;
+            }
+            if (trace != null) { trace.Pending.Updated++; }
 
             if (impactQueue != null)
             {
@@ -2961,6 +2980,8 @@ namespace Barotrauma
             ApplyStatusEffects(ActionType.Always, deltaTime, character: (parentInventory as CharacterInventory)?.Owner as Character);
             ApplyStatusEffects(parentInventory == null ? ActionType.OnNotContained : ActionType.OnContained, deltaTime, character: (parentInventory as CharacterInventory)?.Owner as Character);
 
+            bool profileComponents = trace?.Pending.ComponentTypes != null;
+            long componentStart = profileComponents ? trace.BeginComponents() : 0;
             for (int i = 0; i < updateableComponents.Count; i++)
             {
                 ItemComponent ic = updateableComponents[i];
@@ -3010,8 +3031,10 @@ namespace Barotrauma
 
                 if (ic.IsActive || ic.UpdateWhenInactive)
                 {
+                    if (profileComponents) { trace.CountComponent(ic.GetType()); }
                     if (!ic.UpdateWhenBroken && condition <= 0.0f)
                     {
+                        if (trace != null) { trace.Pending.BrokenUpdates++; }
 #if CLIENT
                         if (ic.RunMixedUpdate(deltaTime, cam, broken: true)) { continue; }
 #endif
@@ -3019,6 +3042,7 @@ namespace Barotrauma
                     }
                     else
                     {
+                        if (trace != null) { trace.Pending.ComponentUpdates++; }
 #if CLIENT
                         if (!ic.RunMixedUpdate(deltaTime, cam, broken: false)) { ic.Update(deltaTime, cam); }
                         if (ic.IsActive)
@@ -3036,11 +3060,13 @@ namespace Barotrauma
                 }
             }
 
+            if (profileComponents) { trace.EndComponents(componentStart); }
             if (Removed) { return; }
 
             bool needsWaterCheck = hasInWaterStatusEffects || hasNotInWaterStatusEffects;
             if (body != null && body.Enabled)
             {
+                if (trace != null) { trace.Pending.Physics++; }
                 System.Diagnostics.Debug.Assert(body.FarseerBody.FixtureList != null);
 
                 if (Math.Abs(body.LinearVelocity.X) > 0.01f || Math.Abs(body.LinearVelocity.Y) > 0.01f || transformDirty)

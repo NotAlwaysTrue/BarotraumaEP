@@ -956,6 +956,21 @@ namespace Barotrauma
 
         partial void UpdateLimbAfflictionOverlays();
 
+        private enum LimbPreference { Amputable, SeverableAlive, Any }
+
+        private static Limb FindLastLimb(Limb[] limbs, int healthIndex, LimbPreference preference)
+        {
+            for (int i = limbs.Length - 1; i >= 0; i--)
+            {
+                Limb limb = limbs[i];
+                if (limb.HealthIndex != healthIndex || limb.IsSevered || limb.Hidden) { continue; }
+                if (preference == LimbPreference.Amputable && !limb.IsAmputable) { continue; }
+                if (preference == LimbPreference.SeverableAlive && !limb.Params.CanBeSeveredAlive) { continue; }
+                return limb;
+            }
+            return null;
+        }
+
         public void Update(float deltaTime)
         {
             CalculateMaxVitality();
@@ -999,9 +1014,9 @@ namespace Barotrauma
                     {
                         int healthIndex = limbHealths.IndexOf(kvp.Value);
                         targetLimb =
-                            Character.AnimController.Limbs.LastOrDefault(l => l.HealthIndex == healthIndex && !l.IsSevered && !l.Hidden && l.IsAmputable) ?? // IsAmputable applies more narrowly, so check first
-                            Character.AnimController.Limbs.LastOrDefault(l => l.HealthIndex == healthIndex && !l.IsSevered && !l.Hidden && l.Params.CanBeSeveredAlive) ??
-                            Character.AnimController.Limbs.LastOrDefault(l => l.HealthIndex == healthIndex && !l.IsSevered && !l.Hidden) ??
+                            FindLastLimb(Character.AnimController.Limbs, healthIndex, LimbPreference.Amputable) ??
+                            FindLastLimb(Character.AnimController.Limbs, healthIndex, LimbPreference.SeverableAlive) ??
+                            FindLastLimb(Character.AnimController.Limbs, healthIndex, LimbPreference.Any) ??
                             Character.AnimController.MainLimb;
                     }
                     

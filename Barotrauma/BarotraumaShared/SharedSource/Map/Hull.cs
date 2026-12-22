@@ -1107,8 +1107,9 @@ namespace Barotrauma
             {
                 return;
             }
-            foreach (var gap in ConnectedGaps.Where(gap => gap.Open > 0))
+            foreach (var gap in ConnectedGaps)
             {
+                if (!(gap.Open > 0)) { continue; }
                 var distance = MathHelper.Max(Vector2.DistanceSquared(item.Position, gap.Position) / 1000, 1f);
                 Vector2 force = (gap.LerpedFlowForce / distance) * deltaTime;
                 if (force.LengthSquared() > 0.01f)

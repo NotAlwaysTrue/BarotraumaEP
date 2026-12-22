@@ -1926,9 +1926,11 @@ namespace Barotrauma
             if (Duration > 0.0f && !Stackable)
             {
                 //ignore if not stackable and there's already an identical statuseffect
-                DurationListElement existingEffect = DurationList.Find(d => d.Parent == this && d.Targets.FirstOrDefault() == target);
-                if (existingEffect != null)
+                // Avoid capturing the target on every call, including rejected action types.
+                for (int i = 0; i < DurationList.Count; i++)
                 {
+                    var existingEffect = DurationList[i];
+                    if (existingEffect.Parent != this || existingEffect.Targets.FirstOrDefault() != target) { continue; }
                     if (ResetDurationWhenReapplied)
                     {
                         existingEffect.Reset(Math.Max(existingEffect.Timer, Duration), user);
@@ -1958,10 +1960,20 @@ namespace Barotrauma
             if (ShouldWaitForInterval(entity, deltaTime)) { return; }
 
             currentTargets.Clear();
-            foreach (ISerializableEntity target in targets)
+            // Use the struct enumerator for ordinary component target lists. Subclasses
+            // can implement their own enumeration order, so keep their interface dispatch.
+            if (targets is List<ISerializableEntity> list && list.GetType() == typeof(List<ISerializableEntity>))
             {
-                if (!IsValidTarget(target)) { continue; }
-                currentTargets.Add(target);
+                foreach (var target in list) { AddValidTarget(target); }
+            }
+            else
+            {
+                foreach (var target in targets) { AddValidTarget(target); }
+            }
+
+            void AddValidTarget(ISerializableEntity target)
+            {
+                if (IsValidTarget(target)) { currentTargets.Add(target); }
             }
 
             if (currentTargets.Count == 0) 
@@ -1993,10 +2005,11 @@ namespace Barotrauma
             if (Duration > 0.0f && !Stackable)
             {
                 //ignore if not stackable and there's already an identical statuseffect
-                DurationListElement existingEffect = DurationList.Find(d => d.Parent == this && d.Targets.SequenceEqual(currentTargets));
-                if (existingEffect != null)
+                for (int i = 0; i < DurationList.Count; i++)
                 {
-                    existingEffect?.Reset(Math.Max(existingEffect.Timer, Duration), user);
+                    var existingEffect = DurationList[i];
+                    if (existingEffect.Parent != this || !existingEffect.Targets.SequenceEqual(currentTargets)) { continue; }
+                    existingEffect.Reset(Math.Max(existingEffect.Timer, Duration), user);
                     return;
                 }
             }

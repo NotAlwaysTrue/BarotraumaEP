@@ -29,12 +29,17 @@ namespace Barotrauma
 
             //don't create updates if all clients are very far from the hull
             float hullUpdateDistanceSqr = NetConfig.HullUpdateDistance * NetConfig.HullUpdateDistance;
-            if (!GameMain.Server.ConnectedClients.Any(c => 
-                    (c.Character != null && Vector2.DistanceSquared(c.Character.WorldPosition, WorldPosition) < hullUpdateDistanceSqr) ||
-                    (c.SpectatePos != null && Vector2.DistanceSquared(c.SpectatePos.Value, WorldPosition) < hullUpdateDistanceSqr)) )
+            bool hasNearbyClient = false;
+            foreach (var client in GameMain.Server.ConnectedClients)
             {
-                return;
+                if ((client.Character != null && Vector2.DistanceSquared(client.Character.WorldPosition, WorldPosition) < hullUpdateDistanceSqr) ||
+                    (client.SpectatePos != null && Vector2.DistanceSquared(client.SpectatePos.Value, WorldPosition) < hullUpdateDistanceSqr))
+                {
+                    hasNearbyClient = true;
+                    break;
+                }
             }
+            if (!hasNearbyClient) { return; }
 
             statusUpdateTimer += deltaTime;
             decalUpdateTimer += deltaTime;

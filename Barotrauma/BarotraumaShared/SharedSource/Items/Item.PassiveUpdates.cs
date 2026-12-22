@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 
 namespace Barotrauma;
 
@@ -37,6 +38,14 @@ public partial class Item
         return interval;
     }
 
+    // Only the zero-interval path can elide a call. A pending passive update must
+    // still clear or apply its accumulated time, even when the item is inactive.
+    internal bool CanSkipInactiveUpdate() =>
+        !IsActive && !onPassiveSchedule && !hasCustomItemComponent &&
+        skippedUpdateTime == 0 && GetType() == typeof(Item);
+
+    // Keep the call site observable when Harmony installs a hook after warmup.
+    [MethodImpl(MethodImplOptions.NoInlining)]
     internal void UpdateOnSchedule(float deltaTime, Camera cam, float interval)
     {
         if (interval == 0 && !onPassiveSchedule) { Update(deltaTime, cam); return; }
@@ -55,6 +64,7 @@ public partial class Item
                 if (timeToPassiveUpdate > 0)
                 {
                     skippedUpdateTime += deltaTime;
+                    if (StepTrace.Current is { } trace) { trace.Pending.PassiveSkips++; }
                     return;
                 }
                 timeToPassiveUpdate += interval;

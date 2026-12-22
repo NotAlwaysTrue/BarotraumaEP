@@ -44,6 +44,7 @@ internal static class GuiThreadOwnership
         internal readonly GameMain.WorldStamp World = GameMain.WorldStamp.Capture();
         private List<Action> commands = new();
         private HashSet<object> affectedReceivers;
+        private Plugins.OptimizationState scopedUpdates;
         private bool mayAffectAnyReceiver;
         private bool complete;
 
@@ -59,7 +60,23 @@ internal static class GuiThreadOwnership
                 }
                 else if (!mayAffectAnyReceiver)
                 {
-                    (affectedReceivers ??= new(ReferenceEqualityComparer.Instance)).Add(affectedReceiver);
+                    affectedReceivers ??= new(ReferenceEqualityComparer.Instance);
+                    affectedReceivers.Add(affectedReceiver);
+                    if (affectedReceiver is GUIButton or GUITextBlock)
+                    {
+                        scopedUpdates ??= Plugins.ModCompability.Optimizations;
+                        var scope = affectedReceiver is GUIButton
+                            ? Plugins.Optimization.ButtonEnabled
+                            : Plugins.Optimization.TextLayout;
+                        if ((scopedUpdates.Blocked & scope) != 0)
+                        {
+                            mayAffectAnyReceiver = true;
+                        }
+                        else if (affectedReceiver is GUIButton button)
+                        {
+                            button.TrackEnabledChildren(affectedReceivers);
+                        }
+                    }
                 }
                 return true;
             }
@@ -69,7 +86,9 @@ internal static class GuiThreadOwnership
         {
             lock (this)
             {
-                return !complete && (mayAffectAnyReceiver || affectedReceivers?.Contains(receiver) == true);
+                // A hook can change the effects of a setter between enqueue and delivery.
+                return !complete && (mayAffectAnyReceiver || affectedReceivers?.Contains(receiver) == true ||
+                    (scopedUpdates != null && !ReferenceEquals(scopedUpdates, Plugins.ModCompability.Optimizations)));
             }
         }
 
@@ -79,6 +98,7 @@ internal static class GuiThreadOwnership
             {
                 commands = null;
                 affectedReceivers = null;
+                scopedUpdates = null;
                 complete = true;
             }
         }

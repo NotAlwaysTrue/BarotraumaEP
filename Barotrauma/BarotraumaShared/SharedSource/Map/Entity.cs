@@ -69,8 +69,15 @@ namespace Barotrauma
             get => submarine;
             set
             {
-                if (this is Hull && submarine != value) { Hull.InvalidateBuoyancyMembership(); }
+                if (submarine == value) { return; }
+                if (this is Hull) { Hull.InvalidateBuoyancyMembership(); }
+                var previous = submarine;
                 submarine = value;
+                if (this is Item)
+                {
+                    previous?.InvalidateItemMembership();
+                    value?.InvalidateItemMembership();
+                }
             }
         }
 

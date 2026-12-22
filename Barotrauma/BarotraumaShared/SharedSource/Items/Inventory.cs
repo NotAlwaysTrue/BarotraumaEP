@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 
 namespace Barotrauma
 {
@@ -263,6 +264,8 @@ namespace Barotrauma
         /// </summary>
         public virtual IEnumerable<Item> AllItems
         {
+            // Keep both entry points patchable after callers have already warmed up.
+            [MethodImpl(MethodImplOptions.NoInlining)]
             get
             {
                 return GetAllItems(checkForDuplicates: this is CharacterInventory);
@@ -354,6 +357,7 @@ namespace Barotrauma
 #endif
         }
         
+        [MethodImpl(MethodImplOptions.NoInlining)]
         public IEnumerable<Item> GetAllItems(bool checkForDuplicates)
         {
             for (int i = 0; i < capacity; i++)

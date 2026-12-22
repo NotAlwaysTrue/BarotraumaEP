@@ -15,7 +15,14 @@ namespace Barotrauma
         AnimationAndRagdolls,
         Submarines,
         Physics,
-        Networking
+        Networking,
+        Items,
+        Power,
+        PowerTopology,
+        PowerDistribution,
+        ItemConditions,
+        ItemSchedule,
+        NetworkSend
     }
 
     internal sealed record ServerModuleTiming(string Module, long Samples, double AverageMilliseconds, double MaxMilliseconds);
@@ -91,6 +98,12 @@ namespace Barotrauma
                 "Update:Character" => ServerPerformanceModule.Characters,
                 "Update:StatusEffects" => ServerPerformanceModule.StatusEffects,
                 "Update:MapEntity" => ServerPerformanceModule.MapEntities,
+                "Update:MapEntity:Items" => ServerPerformanceModule.Items,
+                "Update:Power" => ServerPerformanceModule.Power,
+                "Update:Power:Topology" => ServerPerformanceModule.PowerTopology,
+                "Update:Power:Distribution" => ServerPerformanceModule.PowerDistribution,
+                "Update:MapEntity:Items:Conditions" => ServerPerformanceModule.ItemConditions,
+                "Update:MapEntity:Items:Schedule" => ServerPerformanceModule.ItemSchedule,
                 "Update:Ragdolls" => ServerPerformanceModule.AnimationAndRagdolls,
                 "Update:Submarine" => ServerPerformanceModule.Submarines,
                 "Update:Physics" => ServerPerformanceModule.Physics,
@@ -106,6 +119,14 @@ namespace Barotrauma
         {
             int index = (int)module;
             elapsedTicks = Math.Max(0, elapsedTicks);
+            if (module == ServerPerformanceModule.Networking && StepTrace.Current is { } step)
+            {
+                step.Pending.Networking += elapsedTicks;
+            }
+            else if (module == ServerPerformanceModule.NetworkSend && StepTrace.Current is { } sendStep)
+            {
+                sendStep.Pending.NetworkSend += elapsedTicks;
+            }
             totals[index] += elapsedTicks;
             maxima[index] = Math.Max(maxima[index], elapsedTicks);
             counts[index]++;
