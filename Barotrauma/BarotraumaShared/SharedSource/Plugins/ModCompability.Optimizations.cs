@@ -20,8 +20,10 @@ internal enum Optimization
     TerminalInventory = 64,
     ButtonEnabled = 128,
     TextLayout = 256,
+    HeldItems = 512,
+    CleanupPickables = 1024,
     All = ItemSearch | PowerGroups | PoweredComponents | HullFlow | AfflictionContributions |
-          ItemSchedule | TerminalInventory | ButtonEnabled | TextLayout
+          ItemSchedule | TerminalInventory | ButtonEnabled | TextLayout | HeldItems | CleanupPickables
 }
 
 // This is a veto, not proof that a fast path is safe. Each caller still owns its
@@ -59,6 +61,15 @@ internal static partial class ModCompability
                 nameof(Powered.GetCurrentPowerConsumption), nameof(Powered.GetConnectionPowerOut), nameof(Powered.GridResolved));
             Add(Optimization.PoweredComponents, typeof(Item), nameof(Item.GetComponents),
                 nameof(Item.GetPoweredComponentList), nameof(Item.AddComponent));
+            Add(Optimization.CleanupPickables, typeof(Item), nameof(Item.GetComponents), "GetComponentsCore",
+                nameof(Item.HasPickableForCleanup), nameof(Item.AddComponent));
+            Add(Optimization.HeldItems, typeof(Character), "get_" + nameof(Character.HeldItems),
+                nameof(Character.GetHandSlots), nameof(Character.GetStatValue));
+            Add(Optimization.HeldItems, typeof(Item), nameof(Item.IsInteractable));
+            var iterator = typeof(Character).GetProperty(nameof(Character.HeldItems))?.GetMethod?
+                .GetCustomAttribute<System.Runtime.CompilerServices.IteratorStateMachineAttribute>()?.StateMachineType;
+            if (iterator == null) { unresolved |= Optimization.HeldItems; }
+            else { Add(Optimization.HeldItems, iterator, "MoveNext"); }
             Add(Optimization.HullFlow, typeof(Ragdoll), nameof(Ragdoll.UpdateAll),
                 nameof(Ragdoll.UpdateRagdoll), "UpdateHullFlowForces");
             Add(Optimization.HullFlow, typeof(MapEntity), "get_" + nameof(MapEntity.IsDisabled));
@@ -127,6 +138,14 @@ internal static partial class ModCompability
             if (method is not MethodInfo info) { return Optimization.None; }
             try
             {
+                // QueryMethodPatcher routes closed component queries through a per-T slot.
+                if (info.IsConstructedGenericMethod && !info.ContainsGenericParameters &&
+                    info.DeclaringType == typeof(Item) && info.Name == nameof(Item.GetComponents))
+                {
+                    var component = info.GetGenericArguments()[0];
+                    if (component == typeof(Pickable)) { return Optimization.CleanupPickables; }
+                    if (component == typeof(Powered)) { return Optimization.PoweredComponents; }
+                }
                 // Reference-type instantiations can share a managed body. Match the definition,
                 // while keeping GetEntities(IEnumerable<T>) independent from the List<T> overload.
                 if (info.IsGenericMethod) { info = info.GetGenericMethodDefinition(); }

@@ -103,7 +103,7 @@ namespace Barotrauma
         public static bool IsValidTarget(Item item, Character character, bool checkInventory, bool allowUnloading = true, bool requireValidContainer = true, bool ignoreItemsMarkedForDeconstruction = true)
         {
             if (item == null) { return false; }
-            if (item.GetComponents<Pickable>().None(c => c is not Door && c.CanBePicked)) { return false; }
+            if (!item.HasPickableForCleanup()) { return false; }
             if (item.DontCleanUp) { return false; }
             if (character.IsOnPlayerTeam && item.Illegitimate) { return false; }
             if (!character.IsOnPlayerTeam && item.Submarine is { Info.IsOutpost: true } outpost)

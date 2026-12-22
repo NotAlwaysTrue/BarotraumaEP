@@ -39,9 +39,15 @@ namespace Barotrauma
 
         public bool NeedsNetworkSyncing
         {
-            get 
-            { 
-                return tookDamage || (Triggers != null && Triggers.Any(t => t.NeedsNetworkSyncing)); 
+            get
+            {
+                if (tookDamage) { return true; }
+                if (Triggers == null) { return false; }
+                foreach (var trigger in Triggers)
+                {
+                    if (trigger.NeedsNetworkSyncing) { return true; }
+                }
+                return false;
             }
             set 
             {

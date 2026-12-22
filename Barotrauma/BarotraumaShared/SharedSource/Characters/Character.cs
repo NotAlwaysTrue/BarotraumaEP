@@ -1078,14 +1078,18 @@ namespace Barotrauma
         /// </summary>
         public IEnumerable<Item> HeldItems
         {
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
             get
             {
-                var item1 = Inventory?.GetItemInLimbSlot(InvSlotType.RightHand);
-                var item2 = Inventory?.GetItemInLimbSlot(InvSlotType.LeftHand);
+                var (item1, item2) = GetHandSlots();
                 if (item1 != null) { yield return item1; }
                 if (item2 != null && item2 != item1) { yield return item2; }
             }
         }
+
+        // Snapshot both slots before evaluating either item, just like the HeldItems iterator.
+        internal (Item Right, Item Left) GetHandSlots() =>
+            (Inventory?.GetItemInLimbSlot(InvSlotType.RightHand), Inventory?.GetItemInLimbSlot(InvSlotType.LeftHand));
         
         public bool IsDualWieldingRangedWeapons()
         {
@@ -6727,7 +6731,19 @@ namespace Barotrauma
             {
                 statValue += wearableValue;
             }
-            foreach (var heldItem in HeldItems)
+            if ((Plugins.ModCompability.Optimizations.Blocked & Plugins.Optimization.HeldItems) == 0)
+            {
+                var (right, left) = GetHandSlots();
+                if (right != null) { ApplyHeldStat(right); }
+                if (left != null && left != right) { ApplyHeldStat(left); }
+            }
+            else
+            {
+                foreach (var heldItem in HeldItems) { ApplyHeldStat(heldItem); }
+            }
+            return statValue;
+
+            void ApplyHeldStat(Item heldItem)
             {
                 if (heldItem.GetComponent<Holdable>() is Holdable holdable  &&
                     holdable.HoldableStatValues.TryGetValue(statType, out float holdableValue))
@@ -6735,7 +6751,6 @@ namespace Barotrauma
                     statValue += holdableValue;
                 }
             }
-            return statValue;
         }
 
         public void OnWearablesChanged()

@@ -483,12 +483,27 @@ namespace Barotrauma
 
             if (character != null)
             {
-                foreach (Item held in character.HeldItems)
+                if ((Plugins.ModCompability.Optimizations.Blocked & Plugins.Optimization.HeldItems) == 0)
+                {
+                    var (right, left) = character.GetHandSlots();
+                    if (right != null && BypassesRestriction(right)) { return true; }
+                    if (left != null && left != right && BypassesRestriction(left)) { return true; }
+                }
+                else
+                {
+                    foreach (Item held in character.HeldItems)
+                    {
+                        if (BypassesRestriction(held)) { return true; }
+                    }
+                }
+
+                bool BypassesRestriction(Item held)
                 {
                     foreach (ItemComponent component in held.components)
                     {
                         if (component.BypassNonInteractableItem(character, this)) { return true; }
                     }
+                    return false;
                 }
             }
 
@@ -2096,6 +2111,21 @@ namespace Barotrauma
         // Use the same live, ordered index as GetComponents<Powered>(). Enumerating the
         // list directly keeps its mutation checks without allocating a Cast iterator.
         internal List<ItemComponent> GetPoweredComponentList() => componentsByType.GetValueOrDefault(typeof(Powered));
+
+        internal bool HasPickableForCleanup()
+        {
+            if ((Plugins.ModCompability.Optimizations.Blocked & Plugins.Optimization.CleanupPickables) != 0 ||
+                Plugins.QueryPatches<Pickable>.Components != null)
+            {
+                return GetComponents<Pickable>().Any(c => c is not Door && c.CanBePicked);
+            }
+            if (!componentsByType.TryGetValue(typeof(Pickable), out var pickables)) { return false; }
+            foreach (var component in pickables)
+            {
+                if (component is not Door && component.CanBePicked) { return true; }
+            }
+            return false;
+        }
 
         public float GetQualityModifier(Quality.StatType statType)
         {

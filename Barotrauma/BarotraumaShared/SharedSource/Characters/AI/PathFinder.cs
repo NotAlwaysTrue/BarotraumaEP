@@ -38,7 +38,7 @@ namespace Barotrauma
 
         public static List<PathNode> GenerateNodes(List<WayPoint> wayPoints, bool removeOrphans)
         {
-            var nodes = new Dictionary<int, PathNode>();
+            var nodes = new Dictionary<int, PathNode>(wayPoints.Count);
             foreach (WayPoint wayPoint in wayPoints)
             {
                 if (wayPoint == null) { continue; }
@@ -132,9 +132,11 @@ namespace Barotrauma
             
             nodes = PathNode.GenerateNodes(filtered, removeOrphans: true);
             for (int i = 0; i < nodes.Count; i++) { nodes[i].SearchIndex = i; }
+            // A character can subscribe to thousands of waypoints during a single spawn.
+            Action<WayPoint> onLinksChanged = WaypointLinksChanged;
             foreach (WayPoint wp in wayPoints)
             {
-                wp.OnLinksChanged += WaypointLinksChanged;
+                wp.OnLinksChanged += onLinksChanged;
             }
             sortedNodes = new List<PathNode>(nodes.Count);
             startNodeCandidates = new List<PathNode>(nodes.Count);
