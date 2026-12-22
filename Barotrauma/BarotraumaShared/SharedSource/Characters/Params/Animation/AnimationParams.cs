@@ -324,8 +324,10 @@ namespace Barotrauma
                 }
                 else
                 {
-                    var filteredFiles = FilterAndSortFiles(files, animType);
-                    if (filteredFiles.None())
+                    // Filtering parses the XML. Reuse this lookup's results for the named
+                    // match and fallback without retaining files across content reloads.
+                    var filteredFiles = FilterAndSortFiles(files, animType).ToArray();
+                    if (filteredFiles.Length == 0)
                     {
                         errorMessages.Add($"[AnimationParams] Could not find any animation files that match the animation type {animType} from the folder: {folder}. Using the default animation.");
                     }
@@ -334,7 +336,7 @@ namespace Barotrauma
                         // Files found, but none specified -> Get a matching animation from the specified folder.
                         // First try to find a file that matches the default file name. If that fails, just take any file of the matching type.
                         string defaultFileName = GetDefaultFileName(animSpecies, animType);
-                        selectedFile = filteredFiles.FirstOrDefault(path => PathMatchesFile(path, defaultFileName)) ?? filteredFiles.First();
+                        selectedFile = filteredFiles.FirstOrDefault(path => PathMatchesFile(path, defaultFileName)) ?? filteredFiles[0];
                     }
                     else
                     {
@@ -343,7 +345,7 @@ namespace Barotrauma
                         if (selectedFile == null)
                         {
                             errorMessages.Add($"[AnimationParams] Could not find an animation file that matches the name {fileName} and the animation type {animType}. Using the first file of the matching type.");
-                            selectedFile = filteredFiles.First();
+                            selectedFile = filteredFiles[0];
                         }
                     }
                 }

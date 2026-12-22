@@ -434,8 +434,7 @@ namespace Barotrauma
             density = Math.Max(density, MinDensity);
             CreateBody(width, height, radius, density, bodyType, collisionCategory, collidesWith, findNewContacts);
             LastSentPosition = FarseerBody.Position;
-            list.Add(this); 
-            AddOrRemoveToActiveBodyList();
+            RegisterBody();
         }
 
         public PhysicsBody(Body farseerBody)
@@ -443,8 +442,7 @@ namespace Barotrauma
             FarseerBody = farseerBody;
             if (FarseerBody.UserData == null) { FarseerBody.UserData = this; }
             LastSentPosition = FarseerBody.Position;
-            list.Add(this);
-            AddOrRemoveToActiveBodyList();
+            RegisterBody();
         }
 
         public PhysicsBody(ColliderParams colliderParams, Vector2 position, bool findNewContacts = true)
@@ -463,8 +461,7 @@ namespace Barotrauma
             FarseerBody.Restitution = 0.05f;
             SetTransformIgnoreContacts(position, 0.0f);
             LastSentPosition = position;
-            list.Add(this);
-            AddOrRemoveToActiveBodyList();
+            RegisterBody();
         }
 
         public PhysicsBody(LimbParams limbParams, Vector2 position, bool findNewContacts = true)
@@ -493,8 +490,7 @@ namespace Barotrauma
             _collidesWith = collidesWith;
             SetTransformIgnoreContacts(position, 0.0f);
             LastSentPosition = position;
-            list.Add(this);
-            AddOrRemoveToActiveBodyList();
+            RegisterBody();
         }
         
         public PhysicsBody(XElement element, Vector2 position, float scale = 1.0f, float? forceDensity = null, Category collisionCategory = Physics.CollisionItem, Category collidesWith = Physics.CollisionWall | Physics.CollisionLevel | Physics.CollisionPlatform, bool findNewContacts = true)
@@ -541,8 +537,7 @@ namespace Barotrauma
             FarseerBody.UserData = this;
             SetTransformIgnoreContacts(position, 0.0f);
             LastSentPosition = position;      
-            list.Add(this);
-            AddOrRemoveToActiveBodyList();
+            RegisterBody();
         }
 
         private void CreateBody(float width, float height, float radius, float density, BodyType bodyType, Category collisionCategory, Category collidesWith, bool findNewContacts = true)
@@ -577,6 +572,45 @@ namespace Barotrauma
             Radius = radius;
             _collisionCategories = collisionCategory;
             _collidesWith = collidesWith;
+        }
+
+        // Bodies are added once. A ragdoll normally removes adjacent entries near the
+        // tail. Preserve list order, and fall back to List.Remove for external edits
+        // (including duplicate entries) or subclasses with custom equality.
+        private static List<PhysicsBody>.Enumerator bodyListStamp = list.GetEnumerator();
+        private static bool useBodyIdentity = true;
+
+        private static bool CanUseBodyIdentity()
+        {
+            if (list.Count == 0) { return useBodyIdentity = true; }
+            if (!useBodyIdentity) { return false; }
+            var probe = bodyListStamp;
+            try { probe.MoveNext(); }
+            catch (InvalidOperationException) { return useBodyIdentity = false; }
+            return true;
+        }
+
+        private void RegisterBody()
+        {
+            useBodyIdentity = CanUseBodyIdentity() && GetType() == typeof(PhysicsBody);
+            list.Add(this);
+            bodyListStamp = list.GetEnumerator();
+            AddOrRemoveToActiveBodyList();
+        }
+
+        private void UnregisterBody()
+        {
+            if (CanUseBodyIdentity())
+            {
+                for (int i = list.Count - 1; i >= 0; i--)
+                {
+                    if (!ReferenceEquals(list[i], this)) { continue; }
+                    list.RemoveAt(i);
+                    bodyListStamp = list.GetEnumerator();
+                    return;
+                }
+            }
+            list.Remove(this);
         }
 
         private void AddOrRemoveToActiveBodyList()
@@ -1082,7 +1116,7 @@ namespace Barotrauma
         
         public void Remove()
         {
-            list.Remove(this);
+            UnregisterBody();
             activeBodyList.Remove(this);
             GameMain.World.Remove(FarseerBody);
 

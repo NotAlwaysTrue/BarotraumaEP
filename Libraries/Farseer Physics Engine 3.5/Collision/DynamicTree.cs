@@ -358,7 +358,8 @@ namespace FarseerPhysics.Collision
                     continue;
                 }
 
-                TreeNode<T> node = _nodes[nodeId];
+                // ProjectEP: avoid copying fixture data on every broad-phase visit.
+                ref TreeNode<T> node = ref _nodes[nodeId];
                 if (node.Body != body && AABB.TestOverlap(ref node.AABB, ref aabb))
                 {
                     if (node.IsLeaf())

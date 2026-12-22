@@ -72,6 +72,9 @@ namespace FarseerPhysics.Collision
     {
         private const int NullProxy = -1;
         private int[] _moveBuffer;
+        // ProjectEP: the same proxy can be created, touched and moved before
+        // UpdatePairs. Its query always uses the final AABB and body.
+        private int[] _moveSlots = new int[16];
         private int _moveCapacity;
         private int _moveCount;
 
@@ -118,6 +121,10 @@ namespace FarseerPhysics.Collision
         public int AddProxy(ref AABB aabb)
         {
             int proxyId = _tree.AddProxy(ref aabb);
+            if (proxyId >= _moveSlots.Length)
+            {
+                Array.Resize(ref _moveSlots, Math.Max(_moveSlots.Length * 2, proxyId + 1));
+            }
             ++_proxyCount;
             BufferMove(proxyId);
 
@@ -146,11 +153,17 @@ namespace FarseerPhysics.Collision
 
         public void TouchProxy(int proxyId)
         {
+            if (proxyId == NullProxy) { return; }
             BufferMove(proxyId);
         }
 
         private void BufferMove(int proxyId)
         {
+            // Slots are hints. Checking both bounds and identity handles the next
+            // batch, removed proxies and reuse of an ID without clearing the array.
+            int slot = _moveSlots[proxyId];
+            if (slot < _moveCount && _moveBuffer[slot] == proxyId) { return; }
+
             if (_moveCount == _moveCapacity)
             {
                 int[] oldBuffer = _moveBuffer;
@@ -159,18 +172,17 @@ namespace FarseerPhysics.Collision
                 Array.Copy(oldBuffer, _moveBuffer, _moveCount);
             }
 
+            _moveSlots[proxyId] = _moveCount;
             _moveBuffer[_moveCount] = proxyId;
             ++_moveCount;
         }
 
         private void UnBufferMove(int proxyId)
         {
-            for (int i = 0; i < _moveCount; ++i)
+            int slot = _moveSlots[proxyId];
+            if (slot < _moveCount && _moveBuffer[slot] == proxyId)
             {
-                if (_moveBuffer[i] == proxyId)
-                {
-                    _moveBuffer[i] = NullProxy;
-                }
+                _moveBuffer[slot] = NullProxy;
             }
         }
 

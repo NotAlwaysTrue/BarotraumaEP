@@ -132,11 +132,20 @@ namespace Barotrauma
             
             nodes = PathNode.GenerateNodes(filtered, removeOrphans: true);
             for (int i = 0; i < nodes.Count; i++) { nodes[i].SearchIndex = i; }
-            // A character can subscribe to thousands of waypoints during a single spawn.
+            // Consecutive waypoints often have the exact same subscribers. Delegates are
+            // immutable, so combine once per run while keeping each property independent.
             Action<WayPoint> onLinksChanged = WaypointLinksChanged;
+            Action<WayPoint> previous = null;
+            Action<WayPoint> combined = onLinksChanged;
             foreach (WayPoint wp in wayPoints)
             {
-                wp.OnLinksChanged += onLinksChanged;
+                var current = wp.OnLinksChanged;
+                if (!ReferenceEquals(current, previous))
+                {
+                    previous = current;
+                    combined = current + onLinksChanged;
+                }
+                wp.OnLinksChanged = combined;
             }
             sortedNodes = new List<PathNode>(nodes.Count);
             startNodeCandidates = new List<PathNode>(nodes.Count);
