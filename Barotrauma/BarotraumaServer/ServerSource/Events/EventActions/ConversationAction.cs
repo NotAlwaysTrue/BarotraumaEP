@@ -21,6 +21,8 @@ namespace Barotrauma
 
         private static readonly Dictionary<Client, ConversationAction> lastActiveAction = new Dictionary<Client, ConversationAction>();
 
+        internal static void ClearLastActiveActions() => lastActiveAction.Clear();
+
         /// <summary>
         /// Clients who this Conversation prompt is being currently shown to
         /// </summary>

@@ -132,7 +132,14 @@ namespace Barotrauma
         protected void CancelPendingWorldUIAction() => Interlocked.Exchange(ref pendingWorldUIAction, null);
 #endif
 
-        public virtual Mission ParentMission { get; set; }
+        //the actions of a mission prefab outlive the missions that execute them, so they must not keep the missions alive
+        private WeakReference<Mission> parentMission;
+
+        public virtual Mission ParentMission
+        {
+            get => parentMission != null && parentMission.TryGetTarget(out Mission mission) ? mission : null;
+            set => parentMission = value == null ? null : new WeakReference<Mission>(value);
+        }
 
         public EventAction(ScriptedEvent parentEvent, ContentXElement element)
         {
