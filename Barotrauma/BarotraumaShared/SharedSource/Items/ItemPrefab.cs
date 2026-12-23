@@ -1321,6 +1321,12 @@ namespace Barotrauma
             AllowDroppingOnSwapWith = allowDroppingOnSwapWith.ToImmutableHashSet();
             AllowDroppingOnSwap = allowDroppingOnSwapWith.Any();
 
+            if (ConfigElement.GetChildElements("aitarget").Count() > 1)
+            {
+                DebugConsole.AddWarning($"Error in item prefab \"{this}\": aitarget defined more than once. Only the last one will be used.",
+                    ContentPackage);
+            }
+
             var levelCommonness = new Dictionary<Identifier, CommonnessInfo>();
             var levelQuantity = new Dictionary<Identifier, FixedQuantityResourceInfo>();
 
