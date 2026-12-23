@@ -1,0 +1,121 @@
+<Project>
+  <!--
+    Standalone build of EPProbe against BarotraumaEP binaries, without the Barotrauma mod workspace's Build/ folder.
+    Imported by Server.csproj / Client.csproj in this folder BEFORE the .NET SDK (so it can set the intermediate paths).
+    The workspace build (CSharp/Server.csproj, CSharp/Client.csproj -> Build/Plugin.props) still works next to it;
+    both read ModBuild.props. See docs/Usage.md for usage.
+
+    Inputs (MSBuild properties; environment variables of the same name work too):
+      EPGameDir     folder of an EP build/install (DedicatedServer.dll and/or Barotrauma.dll next to the game libraries)
+      EPServerDir   server binaries (default: EPGameDir)
+      EPClientDir   client binaries (default: EPGameDir)
+      EPProbeOutDir ready-to-copy mod folder (default: <repo>/bin/EPProbe/); point it at <game>/LocalMods/EPProbe to install
+      EPPlatform    Windows (default), Linux or Mac: folder bin/<platform>/ and PluginInfo platforms. Only Windows is tested.
+    Machine defaults may go in <repo>/.Local/Build.props (not version controlled).
+  -->
+  <PropertyGroup>
+    <ModRootDir>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))\</ModRootDir>
+    <ModCSharpDir>$(ModRootDir)CSharp\</ModCSharpDir>
+  </PropertyGroup>
+
+  <Import Project="$(ModRootDir).Local\Build.props" Condition="Exists('$(ModRootDir).Local\Build.props')" />
+  <!-- ModName, ModVersion, NotSyncedInMultiplayer and the Roslyn package references. -->
+  <Import Project="$(ModRootDir)ModBuild.props" />
+
+  <PropertyGroup>
+    <EPServerDir Condition="'$(EPServerDir)' == ''">$(EPGameDir)</EPServerDir>
+    <EPClientDir Condition="'$(EPClientDir)' == ''">$(EPGameDir)</EPClientDir>
+    <EPServerDir Condition="'$(EPServerDir)' != '' and !HasTrailingSlash('$(EPServerDir)')">$(EPServerDir)\</EPServerDir>
+    <EPClientDir Condition="'$(EPClientDir)' != '' and !HasTrailingSlash('$(EPClientDir)')">$(EPClientDir)\</EPClientDir>
+    <EPProbeGameDir Condition="'$(BuildTarget)' == 'Server'">$(EPServerDir)</EPProbeGameDir>
+    <EPProbeGameDir Condition="'$(BuildTarget)' == 'Client'">$(EPClientDir)</EPProbeGameDir>
+    <EPProbeOutDir Condition="'$(EPProbeOutDir)' == ''">$(ModRootDir)bin\$(ModName)\</EPProbeOutDir>
+    <EPProbeOutDir Condition="!HasTrailingSlash('$(EPProbeOutDir)')">$(EPProbeOutDir)\</EPProbeOutDir>
+    <EPPlatform Condition="'$(EPPlatform)' == ''">Windows</EPPlatform>
+    <ModAssemblyName Condition="'$(ModAssemblyName)' == ''">$([System.Text.RegularExpressions.Regex]::Replace('$(ModName)', '[^A-Za-z0-9_.]', ''))</ModAssemblyName>
+    <ModAuthors Condition="'$(ModAuthors)' == ''">$(ModName)</ModAuthors>
+    <ModVersion Condition="'$(ModVersion)' == ''">1.0.0</ModVersion>
+
+    <BaseIntermediateOutputPath>$(ModCSharpDir)obj\Standalone\$(BuildTarget)\$(EPPlatform)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(ModCSharpDir)bin\Standalone\$(BuildTarget)\$(EPPlatform)\</BaseOutputPath>
+  </PropertyGroup>
+
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultNoneItems>false</EnableDefaultNoneItems>
+    <!-- No deps.json and no copied references: the plugin load context resolves the game and Harmony from the game. -->
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <DebugType>portable</DebugType>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(ModRootDir.TrimEnd('\'))=/src</PathMap>
+    <DeterministicSourcePaths>true</DeterministicSourcePaths>
+
+    <AssemblyName>$(ModAssemblyName)$(BuildTarget)</AssemblyName>
+    <RootNamespace>EPProbe</RootNamespace>
+    <Version>$(ModVersion)</Version>
+    <Company>$(ModAuthors)</Company>
+    <Authors>$(ModAuthors)</Authors>
+    <Product>$(ModName)</Product>
+
+    <DefineConstants>$(DefineConstants);EP</DefineConstants>
+    <DefineConstants Condition="'$(BuildTarget)' == 'Client'">$(DefineConstants);CLIENT</DefineConstants>
+    <DefineConstants Condition="'$(BuildTarget)' == 'Server'">$(DefineConstants);SERVER</DefineConstants>
+    <DefineConstants Condition="'$(EPPlatform)' == 'Windows'">$(DefineConstants);WINDOWS</DefineConstants>
+    <DefineConstants Condition="'$(EPPlatform)' == 'Linux'">$(DefineConstants);LINUX</DefineConstants>
+    <DefineConstants Condition="'$(EPPlatform)' == 'Mac'">$(DefineConstants);OSX</DefineConstants>
+    <NoWarn>$(NoWarn);NU1603</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(ModCSharpDir)Shared\**\*.cs" />
+    <Compile Include="$(ModCSharpDir)$(BuildTarget)\**\*.cs" />
+    <!-- EP-only readouts and helpers (CSharp/EP/, compiled only here: they use EP types the vanilla workspace build lacks). -->
+    <Compile Include="$(ModCSharpDir)EP\**\*.cs" />
+    <!-- EP has its own virtual input (EP/EPInput.cs): PlayerInput's state moved into a private per-thread InputState. -->
+    <Compile Remove="$(ModCSharpDir)Shared\Input.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)IgnoresAccessChecksTo.cs" Link="Properties\IgnoresAccessChecksTo.cs" />
+  </ItemGroup>
+
+  <!--
+    Game assemblies. Barotrauma / DedicatedServer and BarotraumaCore are publicized into obj\ first (EPProbePublicize in
+    Standalone.targets, same publicizer as EP's .github/scripts/publicize-server.proj); IgnoresAccessChecksTo.cs makes the
+    private members usable at run time. The libraries (EPProbeGameLibrary) are referenced as the game ships them, by
+    EPProbeLibraryReferences in Standalone.targets; missing ones are skipped.
+  -->
+  <PropertyGroup>
+    <EPProbeGameAssembly Condition="'$(BuildTarget)' == 'Server'">DedicatedServer</EPProbeGameAssembly>
+    <EPProbeGameAssembly Condition="'$(BuildTarget)' == 'Client'">Barotrauma</EPProbeGameAssembly>
+    <EPProbePublicizedDir>$(BaseIntermediateOutputPath)Publicized\</EPProbePublicizedDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <EPProbePublicize Include="$(EPProbeGameDir)$(EPProbeGameAssembly).dll;$(EPProbeGameDir)BarotraumaCore.dll" />
+    <Reference Include="$(EPProbeGameAssembly)">
+      <HintPath>$(EPProbePublicizedDir)$(EPProbeGameAssembly).dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="BarotraumaCore">
+      <HintPath>$(EPProbePublicizedDir)BarotraumaCore.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <EPProbeGameLibrary Include="0Harmony;MonoMod.Utils;MonoMod.Core;MonoMod.RuntimeDetour;MonoMod.Backports;MonoMod.ILHelpers;Mono.Cecil;Farseer.NetStandard;Lidgren.NetStandard;XNATypes;Concentus.NetStandard;Facepunch.Steamworks.Win64;Facepunch.Steamworks.Posix64" />
+    <EPProbeGameLibrary Include="MonoGame.Framework.Windows.NetStandard;MonoGame.Framework.Linux.NetStandard;MonoGame.Framework.MacOS.NetStandard" Condition="'$(BuildTarget)' == 'Client'" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Only for its MSBuild task (EPProbePublicize); the package's own auto-publicize target is not imported. -->
+    <PackageReference Include="Luatrauma.Internal.AssemblyPublicizer.MSBuild" Version="0.1.4" PrivateAssets="all" ExcludeAssets="all" GeneratePathProperty="true" />
+  </ItemGroup>
+  <!-- Client: Barotrauma.dll references System.Collections.Immutable 9.0 and the client ships it (same as the workspace build). -->
+  <ItemGroup Condition="'$(BuildTarget)' == 'Client'">
+    <PackageReference Include="System.Collections.Immutable" Version="9.0.0" PrivateAssets="all" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>

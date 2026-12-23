@@ -1,0 +1,39 @@
+<Project>
+  <PropertyGroup>
+    <!-- Test-only tool. Deploy to the test machine only, never publish. -->
+    <ModName>EPProbe</ModName>
+    <RefSet>Vanilla</RefSet>
+    <ModTargets>Client;Server</ModTargets>
+    <!-- Either side may run it alone; never required by the other side. -->
+    <NotSyncedInMultiplayer>true</NotSyncedInMultiplayer>
+    <ModVersion>0.1.0</ModVersion>
+    <ModContentExclude>$(ModRootDir)tools\**;$(ModRootDir).Local\**</ModContentExclude>
+    <!-- Roslyn 4.14 pulls System.Reflection.Metadata 9.0. The Windows game folder and the EP server have it; the probe is never published, so BARO030 may skip it on the server too. -->
+    <BaroAllowNewerLibs>System.Reflection.Metadata;System.Collections.Immutable</BaroAllowNewerLibs>
+  </PropertyGroup>
+  <ItemGroup>
+    <!--
+      The game client ships Roslyn 4.14 (all platforms, client deps.json). Dedicated servers do not list it; a server
+      installed next to the client finds it in the program folder, a standalone server (e.g. EP) has none.
+      Compile-time only here; the Server deploy also copies the two DLLs to <mod>\Roslyn\ (see EPProbeModDeployRoslyn).
+    -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" ExcludeAssets="runtime" GeneratePathProperty="true" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Common" Version="4.14.0" PrivateAssets="all" ExcludeAssets="runtime" GeneratePathProperty="true" />
+  </ItemGroup>
+
+  <!--
+    Bundled Roslyn for servers without it: one copy (IL only, same bytes as the game's 4.14 files) in <mod>\Roslyn\,
+    shared by all platforms. Deliberately NOT next to the plugin DLL: without deps.json the PluginLoadContext resolves
+    every DLL in the main DLL's folder first, which would load a second Roslyn into the plugin context even where the
+    game has one. RoslynResolver (Infrastructure.cs) loads it into the default context only when the program folder
+    has no Roslyn. Satellite resource DLLs are not copied (English messages only).
+  -->
+  <Target Name="EPProbeModDeployRoslyn" AfterTargets="BaroDeploy"
+          Condition="'$(BuildTarget)' == 'Server' and '$(ModDeploy)' == 'true' and '$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <_EPProbeModRoslyn Include="$(PkgMicrosoft_CodeAnalysis_Common)\lib\net8.0\Microsoft.CodeAnalysis.dll;$(PkgMicrosoft_CodeAnalysis_CSharp)\lib\net8.0\Microsoft.CodeAnalysis.CSharp.dll" />
+    </ItemGroup>
+    <Error Code="EPPROBE06" Condition="!Exists('%(_EPProbeModRoslyn.FullPath)')" Text="Roslyn DLL not found: %(_EPProbeModRoslyn.FullPath)" />
+    <Copy SourceFiles="@(_EPProbeModRoslyn)" DestinationFolder="$(ModDeployDir)\Roslyn" SkipUnchangedFiles="true" Retries="3" RetryDelayMilliseconds="500" />
+  </Target>
+</Project>

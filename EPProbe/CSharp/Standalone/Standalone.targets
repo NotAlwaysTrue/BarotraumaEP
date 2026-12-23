@@ -1,0 +1,114 @@
+<Project>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+
+  <Target Name="EPProbeValidate" BeforeTargets="_CheckForInvalidConfigurationAndPlatform;CollectPackageReferences">
+    <Error Code="EPPROBE01" Condition="'$(BuildTarget)' != 'Client' and '$(BuildTarget)' != 'Server'"
+           Text="BuildTarget must be Client or Server (set it in the csproj), got '$(BuildTarget)'." />
+    <Error Code="EPPROBE02" Condition="'$(EPPlatform)' != 'Windows' and '$(EPPlatform)' != 'Linux' and '$(EPPlatform)' != 'Mac'"
+           Text="EPPlatform must be Windows, Linux or Mac, got '$(EPPlatform)'." />
+  </Target>
+
+  <!-- Checked only when actually building (restore does not need the game). -->
+  <Target Name="EPProbeCheckGame" BeforeTargets="EPProbePublicize">
+    <Error Code="EPPROBE03" Condition="'$(EPProbeGameDir)' == ''"
+           Text="EP binaries not set: pass -p:EPGameDir=&lt;folder with $(EPProbeGameAssembly).dll&gt; (or EPServerDir / EPClientDir), set the environment variable, or put it in .Local/Build.props." />
+    <Error Code="EPPROBE04" Condition="'$(EPProbeGameDir)' != '' and !Exists('$(EPProbeGameDir)$(EPProbeGameAssembly).dll')"
+           Text="$(EPProbeGameAssembly).dll not found in '$(EPProbeGameDir)'. $(BuildTarget) needs the EP $(BuildTarget) build output." />
+    <Error Code="EPPROBE05" Condition="'$(PkgLuatrauma_Internal_AssemblyPublicizer_MSBuild)' == ''"
+           Text="Luatrauma.Internal.AssemblyPublicizer.MSBuild was not restored (run restore / dotnet build without --no-restore)." />
+  </Target>
+
+  <UsingTask TaskName="Luatrauma.Internal.AssemblyPublicizer.MSBuild.PublicizeAssemblies"
+             AssemblyFile="$(PkgLuatrauma_Internal_AssemblyPublicizer_MSBuild)\tools\netstandard2.0\Luatrauma.Internal.AssemblyPublicizer.MSBuild.dll"
+             Condition="'$(PkgLuatrauma_Internal_AssemblyPublicizer_MSBuild)' != ''" />
+
+  <!-- Publicized copies of the game assemblies in obj\, rebuilt when the EP binaries change. -->
+  <Target Name="EPProbePublicize" BeforeTargets="ResolveAssemblyReferences" Condition="'$(DesignTimeBuild)' != 'true'"
+          Inputs="@(EPProbePublicize)" Outputs="@(EPProbePublicize->'$(EPProbePublicizedDir)%(Filename)%(Extension)')">
+    <MakeDir Directories="$(EPProbePublicizedDir)" />
+    <ItemGroup>
+      <_EPProbePublicize Include="@(EPProbePublicize)" Destination="$(EPProbePublicizedDir)%(Filename)%(Extension)" />
+    </ItemGroup>
+    <Luatrauma.Internal.AssemblyPublicizer.MSBuild.PublicizeAssemblies MSBuildOutputPath="$(EPProbePublicizedDir)" Assemblies="@(_EPProbePublicize)" />
+  </Target>
+
+  <!-- Game libraries that exist in the EP folder. -->
+  <Target Name="EPProbeLibraryReferences" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Include="%(EPProbeGameLibrary.Identity)" Condition="Exists('$(EPProbeGameDir)%(EPProbeGameLibrary.Identity).dll')">
+        <HintPath>$(EPProbeGameDir)%(EPProbeGameLibrary.Identity).dll</HintPath>
+        <Private>false</Private>
+      </Reference>
+    </ItemGroup>
+  </Target>
+
+  <!--
+    AssemblyCompany + AssemblyMetadata("GameVersion") are required by the game's PluginLoader (else MissingMetadata).
+    GameVersion is read from the EP assembly we compile against.
+  -->
+  <Target Name="EPProbeGameVersion" AfterTargets="ResolveReferences" BeforeTargets="GenerateAssemblyInfo"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <_EPProbeGameRef Include="@(ReferencePath)" Condition="'%(Filename)' == '$(EPProbeGameAssembly)'" />
+    </ItemGroup>
+    <Error Code="EPPROBE10" Condition="'@(_EPProbeGameRef)' == ''" Text="Game reference $(EPProbeGameAssembly).dll was not resolved." />
+    <GetAssemblyIdentity AssemblyFiles="@(_EPProbeGameRef)">
+      <Output TaskParameter="Assemblies" ItemName="_EPProbeGameIdentity" />
+    </GetAssemblyIdentity>
+    <PropertyGroup>
+      <GameVersion>@(_EPProbeGameIdentity->'%(Version)')</GameVersion>
+    </PropertyGroup>
+    <Message Importance="High" Text="$(ModName) $(BuildTarget) [EP, $(EPPlatform)]: game version $(GameVersion) from $(EPProbeGameDir)" />
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>GameVersion</_Parameter1>
+        <_Parameter2>$(GameVersion)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
+  <!--
+    Ready-to-copy mod folder $(EPProbeOutDir):
+      filelist.xml
+      bin\<platform>\<Client|Server>\<Assembly>.dll/.pdb   (layout expected by PluginInfo.xml and RoslynResolver.BundledDir())
+      Roslyn\Microsoft.CodeAnalysis(.CSharp).dll           (Server only: EP's dedicated server does not ship Roslyn)
+      PluginInfo.xml                                        (one entry per DLL present in the folder)
+    Files are only added or overwritten. Delete the folder to start clean.
+  -->
+  <Target Name="EPProbeDeploy" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <_EPProbeBinDir>$(EPProbeOutDir)bin\$(EPPlatform)\$(BuildTarget)</_EPProbeBinDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_EPProbeBin Include="$(TargetPath);$(TargetDir)$(TargetName).pdb" />
+      <_EPProbeRoslyn Include="$(PkgMicrosoft_CodeAnalysis_Common)\lib\net8.0\Microsoft.CodeAnalysis.dll;$(PkgMicrosoft_CodeAnalysis_CSharp)\lib\net8.0\Microsoft.CodeAnalysis.CSharp.dll"
+                      Condition="'$(BuildTarget)' == 'Server'" />
+    </ItemGroup>
+    <Error Code="EPPROBE20" Condition="'@(_EPProbeRoslyn)' != '' and !Exists('%(_EPProbeRoslyn.FullPath)')" Text="Roslyn DLL not found: %(_EPProbeRoslyn.FullPath)" />
+    <Copy SourceFiles="@(_EPProbeBin)" DestinationFolder="$(_EPProbeBinDir)" SkipUnchangedFiles="true" Retries="3" RetryDelayMilliseconds="500" />
+    <Copy SourceFiles="$(ModRootDir)filelist.xml" DestinationFolder="$(EPProbeOutDir)" SkipUnchangedFiles="true" Retries="3" RetryDelayMilliseconds="500" />
+    <Copy SourceFiles="@(_EPProbeRoslyn)" DestinationFolder="$(EPProbeOutDir)Roslyn" SkipUnchangedFiles="true" Retries="3" RetryDelayMilliseconds="500" />
+
+    <ItemGroup>
+      <_EPProbeEntry Include="Windows/Client" Plat="Windows" Side="Client" Condition="Exists('$(EPProbeOutDir)bin\Windows\Client\$(ModAssemblyName)Client.dll')" />
+      <_EPProbeEntry Include="Windows/Server" Plat="Windows" Side="Server" Condition="Exists('$(EPProbeOutDir)bin\Windows\Server\$(ModAssemblyName)Server.dll')" />
+      <_EPProbeEntry Include="Linux/Client" Plat="Linux" Side="Client" Condition="Exists('$(EPProbeOutDir)bin\Linux\Client\$(ModAssemblyName)Client.dll')" />
+      <_EPProbeEntry Include="Linux/Server" Plat="Linux" Side="Server" Condition="Exists('$(EPProbeOutDir)bin\Linux\Server\$(ModAssemblyName)Server.dll')" />
+      <_EPProbeEntry Include="Mac/Client" Plat="Mac" Side="Client" Condition="Exists('$(EPProbeOutDir)bin\Mac\Client\$(ModAssemblyName)Client.dll')" />
+      <_EPProbeEntry Include="Mac/Server" Plat="Mac" Side="Server" Condition="Exists('$(EPProbeOutDir)bin\Mac\Server\$(ModAssemblyName)Server.dll')" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_EPProbeNotSynced>$(NotSyncedInMultiplayer.ToLowerInvariant())</_EPProbeNotSynced>
+      <_EPProbeNotSynced Condition="'$(_EPProbeNotSynced)' == ''">true</_EPProbeNotSynced>
+      <_EPProbePluginInfo>&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;</_EPProbePluginInfo>
+      <_EPProbePluginInfo>$(_EPProbePluginInfo);&lt;!-- Generated by CSharp/Standalone/Standalone.targets. Do not edit. --&gt;</_EPProbePluginInfo>
+      <_EPProbePluginInfo>$(_EPProbePluginInfo);&lt;PluginInfos notsyncedinmultiplayer=&quot;$(_EPProbeNotSynced)&quot;&gt;</_EPProbePluginInfo>
+      <_EPProbePluginInfo>$(_EPProbePluginInfo);@(_EPProbeEntry->'  &lt;MainAssemblyInfo assemblypath=&quot;%25ModDir%25/bin/%(Plat)/%(Side)/$(ModAssemblyName)%(Side).dll&quot; platforms=&quot;%(Plat)&quot; targets=&quot;%(Side)&quot; /&gt;', ';')</_EPProbePluginInfo>
+      <_EPProbePluginInfo>$(_EPProbePluginInfo);&lt;/PluginInfos&gt;</_EPProbePluginInfo>
+    </PropertyGroup>
+    <!-- Written via a per-target temp file + Copy with retries: Client and Server may finish at the same time. -->
+    <WriteLinesToFile File="$(IntermediateOutputPath)PluginInfo.xml" Lines="$(_EPProbePluginInfo)" Overwrite="true" Encoding="utf-8" />
+    <Copy SourceFiles="$(IntermediateOutputPath)PluginInfo.xml" DestinationFolder="$(EPProbeOutDir)" Retries="5" RetryDelayMilliseconds="300" />
+    <Message Importance="High" Text="$(ModName) $(BuildTarget): $(EPProbeOutDir)" />
+  </Target>
+</Project>
