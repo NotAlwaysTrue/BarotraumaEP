@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -54,7 +54,32 @@ namespace Barotrauma
 
         public virtual Vector2 DrawPosition => Submarine == null ? Position : Submarine.DrawPosition + Position;
 
-        public Submarine Submarine { get; set; }
+        public Submarine Submarine
+        {
+#if EP_FIELD_KEYWORD
+            get => field;
+#else
+            get => submarine;
+#endif
+            set
+            {
+#if !EP_FIELD_KEYWORD
+                ref Submarine field = ref submarine;
+#endif
+                if (field == value) { return; }
+                if (this is Hull) { Hull.InvalidateBuoyancyMembership(); }
+                var previous = field;
+                field = value;
+                if (this is Item)
+                {
+                    previous?.InvalidateItemMembership();
+                    value?.InvalidateItemMembership();
+                }
+            }
+        }
+#if !EP_FIELD_KEYWORD
+        private Submarine submarine;
+#endif
 
         public AITarget AiTarget => aiTarget;
 
@@ -98,7 +123,7 @@ namespace Barotrauma
 
         public Entity(Submarine submarine, ushort id)
         {
-            this.Submarine = submarine;
+            Submarine = submarine;
             spawnTime = Timing.TotalTime;
 
             if (dictionary.Count >= MaxEntityCount)

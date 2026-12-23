@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using Barotrauma.IO;
 using System.Linq;
@@ -236,7 +236,9 @@ namespace Barotrauma.Networking
             }
         }
 
-        internal void RemoveBan(BannedPlayer banned)
+        internal void RemoveManagedBan(BannedPlayer banned) => RemoveBan(banned);
+
+        private void RemoveBan(BannedPlayer banned)
         {
             DebugConsole.Log("Removing ban from " + banned.Name);
             GameServer.Log("Removing ban from " + banned.Name, ServerLog.MessageType.ServerMessage);

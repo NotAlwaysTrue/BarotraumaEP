@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using System;
@@ -573,6 +573,19 @@ namespace Barotrauma
         public static ref readonly Config CurrentConfig => ref currentConfig;
 
 #if CLIENT
+        // Keep EP-only options out of the vanilla Config value layout. They still
+        // use the same XML attributes and serializer as the other client settings.
+        internal struct PassiveItemSettings
+        {
+            public float PassiveItemUpdateInterval;
+            public float PassiveItemMaxDistance;
+
+            internal static PassiveItemSettings Defaults => new() { PassiveItemMaxDistance = 5000.0f };
+        }
+
+        private static PassiveItemSettings passiveItems = PassiveItemSettings.Defaults;
+        internal static ref readonly PassiveItemSettings PassiveItems => ref passiveItems;
+
         public static Action? OnGameMainHasLoaded;
 #endif
 
@@ -589,10 +602,14 @@ namespace Barotrauma
                 currentConfigDoc = XMLExtensions.TryLoadXml(PlayerConfigPath);
             }
 
+#if CLIENT
+            passiveItems = PassiveItemSettings.Defaults;
+#endif
             if (currentConfigDoc != null)
             {
                 currentConfig = Config.FromElement(currentConfigDoc.Root ?? throw new NullReferenceException("Config XML element is invalid: document is null."));
 #if CLIENT
+                passiveItems.DeserializeElement(currentConfigDoc.Root);
                 MainMenuScreen.DismissedNotifications = currentConfigDoc.Root.GetAttributeIdentifierArray(nameof(MainMenuScreen.DismissedNotifications), defaultValue: Array.Empty<Identifier>()).ToHashSet();
                 ServerListFilters.Init(currentConfigDoc.Root.GetChildElement("serverfilters"));
                 MultiplayerPreferences.Init(
@@ -705,6 +722,9 @@ namespace Barotrauma
             XElement root = new XElement("config", new XAttribute("version", GameMain.Version)); 
             configDoc.Add(root);
             currentConfig.SerializeElement(root);
+#if CLIENT
+            passiveItems.SerializeElement(root);
+#endif
 
             XElement graphicsElement = new XElement("graphicssettings"); root.Add(graphicsElement);
             currentConfig.Graphics.SerializeElement(graphicsElement);

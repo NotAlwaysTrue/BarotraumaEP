@@ -116,6 +116,7 @@ namespace Barotrauma
         public static LoadingScreen TitleScreen;
         private bool loadingScreenOpen;
 
+        private Thread initialLoadingThread;
         private ThreadManager.WorkScope initialLoading;
 
         public bool HasLoaded { get; private set; }
@@ -472,7 +473,7 @@ namespace Barotrauma
                 WaitForLanguageSelection = GameSettings.CurrentConfig.Language == LanguageIdentifier.None
             };
 
-            initialLoading = ThreadManager.Instance.StartScopedThread("Load", Load, background: false);
+            initialLoading = ThreadManager.Instance.StartScopedThread("Load", LoadCore, background: false);
         }
 
         internal void StopInitialLoading()
@@ -480,6 +481,7 @@ namespace Barotrauma
             var work = initialLoading;
             initialLoading = null;
             work?.Dispose();
+            initialLoadingThread = null;
         }
 
         internal void StopBackgroundWork()
@@ -490,8 +492,11 @@ namespace Barotrauma
             ThreadManager.Current?.Shutdown();
         }
 
-        private void Load(CancellationToken stopping)
+        private void Load() => LoadCore(initialLoading?.Stopping ?? CancellationToken.None);
+
+        private void LoadCore(CancellationToken stopping)
         {
+            initialLoadingThread = Thread.CurrentThread;
             static void log(string str)
             {
                 if (GameSettings.CurrentConfig.VerboseLogging)

@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.IO;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
@@ -657,6 +657,7 @@ namespace Barotrauma
 
         private readonly ContentXElement originalElement;
         public ContentXElement ConfigElement { get; private set; }
+        internal bool HasConfiguredStatusEffect { get; private set; }
 
         /// <summary>
         /// Returns item component elements added to this item by item extensions
@@ -1211,6 +1212,7 @@ namespace Barotrauma
 
         private void ParseConfigElement(ItemPrefab variantOf)
         {
+            HasConfiguredStatusEffect = ConfigElement.Descendants().Any(e => e.NameAsIdentifier() == "statuseffect");
             string categoryStr = ConfigElement.GetAttributeString("category", "Misc");
             this.category = Enum.TryParse(categoryStr, true, out MapEntityCategory category)
                 ? category
@@ -1265,6 +1267,7 @@ namespace Barotrauma
                 tags.Add("light".ToIdentifier());
             }
             this.tags = tags.ToImmutableHashSet();
+            NearbyItemCandidates.InvalidateTags();
 
             if (ConfigElement.GetAttribute("cargocontainername") != null)
             {

@@ -2,6 +2,7 @@ using NVorbis;
 using OpenAL;
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 namespace Barotrauma.Sounds
 {
@@ -37,7 +38,7 @@ namespace Barotrauma.Sounds
             Loading = true;
             TaskPool.Add(
                 $"LoadSamples {filename}",
-                ThreadManager.Instance.Process.RunBackgroundValue("Ogg decode", _ => LoadSamples(reader)),
+                ThreadManager.Instance.Process.RunBackgroundValue("Ogg decode", _ => DecodeSamples(reader)),
                 t =>
                 {
                     if (!t.TryGetResult(out TaskResult result))
@@ -58,7 +59,10 @@ namespace Barotrauma.Sounds
             short[] MuffleBuffer,
             List<float> PlaybackAmplitude);
 
-        private static TaskResult LoadSamples(VorbisReader decoder)
+        private static Task<TaskResult> LoadSamples(VorbisReader reader) =>
+            ThreadManager.Instance.Process.RunBackgroundValue("Ogg decode", _ => DecodeSamples(reader));
+
+        private static TaskResult DecodeSamples(VorbisReader decoder)
         {
             using var reader = decoder;
             reader.DecodedPosition = 0;

@@ -98,9 +98,11 @@ namespace FarseerPhysics.Dynamics
         private Vector2 _point2;
         private List<Fixture> _testPointAllFixtures;
         private Stopwatch _watch = new Stopwatch();
+        // Kept for old member references only. Parallel casts pass their own callbacks.
+        private Func<Fixture, Vector2, Vector2, float, float> _rayCastCallback;
+        private Func<RayCastInput, FixtureProxy, float> _rayCastCallbackWrapper;
         private int _rayCastBatchActive;
         private bool _isStepping;
-        private bool _enabled;
 
         internal bool _worldHasNewFixture;
 
@@ -175,6 +177,7 @@ namespace FarseerPhysics.Dynamics
 #endif
 
             _queryAABBCallbackWrapper = QueryAABBCallbackWrapper;
+            _rayCastCallbackWrapper = RayCastCallbackWrapper;
 
             Fluid = new FluidSystem2(new Vector2(0, -1), 5000, 150, 150);
 
@@ -204,6 +207,9 @@ namespace FarseerPhysics.Dynamics
             FixtureProxy proxy = ContactManager.BroadPhase.GetProxy(proxyId);
             return _queryAABBCallback(proxy.Fixture);
         }
+
+        private float RayCastCallbackWrapper(RayCastInput rayCastInput, FixtureProxy proxy) =>
+            ReportRayCastHit(rayCastInput, proxy, _rayCastCallback);
 
         private static float ReportRayCastHit(RayCastInput rayCastInput, FixtureProxy proxy,
             Func<Fixture, Vector2, Vector2, float, float> callback)
@@ -895,6 +901,35 @@ namespace FarseerPhysics.Dynamics
         /// </summary>
         /// <value>The head of the world body list.</value>
         public readonly List<Body> BodyList;
+        // ProjectEP: only use reverse identity lookup while the public list consists
+        // of unique native bodies inserted by this world.
+        private List<Body>.Enumerator bodyListStamp;
+        private bool useBodyIdentity;
+
+        private bool CanUseBodyIdentity()
+        {
+            if (BodyList.Count == 0) { return useBodyIdentity = true; }
+            if (!useBodyIdentity) { return false; }
+            var probe = bodyListStamp;
+            try { probe.MoveNext(); }
+            catch (InvalidOperationException) { return useBodyIdentity = false; }
+            return true;
+        }
+
+        private void RemoveFromBodyList(Body body)
+        {
+            if (CanUseBodyIdentity())
+            {
+                for (int i = BodyList.Count - 1; i >= 0; i--)
+                {
+                    if (!ReferenceEquals(BodyList[i], body)) { continue; }
+                    BodyList.RemoveAt(i);
+                    bodyListStamp = BodyList.GetEnumerator();
+                    return;
+                }
+            }
+            BodyList.Remove(body);
+        }
 
 #if USE_AWAKE_BODY_SET
         public HashSet<Body> AwakeBodySet { get; private set; }
@@ -930,13 +965,23 @@ namespace FarseerPhysics.Dynamics
         /// </summary>
         public bool Enabled
         {
-            get { return _enabled; }
+#if EP_FIELD_KEYWORD
+            get => field;
+#else
+            get => _enabled;
+#endif
             set
             {
+#if !EP_FIELD_KEYWORD
+                ref bool field = ref _enabled;
+#endif
                 ThrowIfRayCastBatchActive();
-                _enabled = value;
+                field = value;
             }
         }
+#if !EP_FIELD_KEYWORD
+        private bool _enabled;
+#endif
 
         public Island Island { get; private set; }
 
@@ -972,7 +1017,9 @@ namespace FarseerPhysics.Dynamics
 #endif
 
             body._world = this;
+            useBodyIdentity = CanUseBodyIdentity() && body.GetType() == typeof(Body);
             BodyList.Add(body);
+            bodyListStamp = BodyList.GetEnumerator();
 
 
             // Update transform
@@ -1053,7 +1100,7 @@ namespace FarseerPhysics.Dynamics
             }
 
             body._world = null;
-            BodyList.Remove(body);
+            RemoveFromBodyList(body);
 
             if (BodyRemoved != null)
                 BodyRemoved(this, body);
@@ -1146,7 +1193,8 @@ namespace FarseerPhysics.Dynamics
                 throw new WorldLockedException("Cannot remove joints when the World is locked.");
             if (joint == null)
                 throw new ArgumentNullException("joint");
-            if (!JointList.Contains(joint))
+            int jointIndex = JointList.IndexOf(joint);
+            if (jointIndex < 0)
             {
                 Debug.WriteLine("You are removing a joint that is not in the simulation.\n" + Environment.StackTrace);
                 return;
@@ -1155,7 +1203,7 @@ namespace FarseerPhysics.Dynamics
             bool collideConnected = joint.CollideConnected;
 
             // Remove from the world list.
-            JointList.Remove(joint);
+            JointList.RemoveAt(jointIndex);
 
             // Disconnect from island graph.
             Body bodyA = joint.BodyA;

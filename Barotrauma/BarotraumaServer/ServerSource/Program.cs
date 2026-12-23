@@ -49,7 +49,8 @@ namespace Barotrauma
         [STAThread]
         static void Main(string[] args)
         {
-            using var threadManager = ThreadManager.Initialize();
+            using var parallelPatches = new Plugins.ParallelHarmonyPatches();
+            using var threadManager = ThreadManager.Initialize(args, Plugins.ParallelPatchContract.CanRunWorker);
             AppDomain currentDomain = AppDomain.CurrentDomain;
             currentDomain.ProcessExit += OnProcessExit;
 #if !DEBUG
@@ -87,6 +88,7 @@ namespace Barotrauma
                 newMessage: (message, color) => DebugConsole.NewMessage(message, color),
                 log: DebugConsole.Log,
                 throwError: (message, exception) => DebugConsole.ThrowError(message, exception));
+            if (threadManager.StartupWarning is { } warning) { DebugConsole.AddWarning(warning); }
             Game = new GameMain(args);
 
             try

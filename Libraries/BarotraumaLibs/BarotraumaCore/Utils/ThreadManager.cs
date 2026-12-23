@@ -9,6 +9,9 @@ namespace Barotrauma;
 
 public sealed class ThreadManager : IDisposable
 {
+    [ThreadStatic] private static bool executingRuntimeParallelWork;
+    [ThreadStatic] private static bool serialFallback;
+    private static readonly object initializationGate = new();
     private static ThreadManager? current;
     public static ThreadManager? Current => Volatile.Read(ref current);
     public static ThreadManager Instance => Current ?? throw new InvalidOperationException("ThreadManager is not initialized.");
@@ -16,26 +19,54 @@ public sealed class ThreadManager : IDisposable
     private readonly object gate = new object();
     private readonly Queue<Action> mainQueue = new Queue<Action>();
     private readonly HashSet<WorkScope> scopes = new HashSet<WorkScope>();
+    private readonly CoreWorkers? workers;
+    private Action? restoreMainAffinity;
+    private readonly Func<Action<int>, bool>? parallelWorkAllowed;
+    private readonly ParallelPatchExecutor patches;
     private bool stopping;
     private bool dispatchClosed;
 
     public Thread MainThread { get; } = Thread.CurrentThread;
     public WorkScope Process { get; }
+    public string? StartupWarning { get; }
 
-    private ThreadManager()
+    private ThreadManager(string[] args, Func<Action<int>, bool>? parallelWorkAllowed)
     {
+        this.parallelWorkAllowed = parallelWorkAllowed;
+        var (cores, automatic) = PhysicalCore.Select(args, out string? warning);
+        if (cores.Length > 0) { workers = new CoreWorkers(cores, automatic); }
+        patches = new ParallelPatchExecutor(workers);
         Process = CreateScope("Process");
+
+        // Bind only the game loop. Keep all selected cores available to the worker scheduler.
+        if (cores.Length > 0)
+        {
+            try { restoreMainAffinity = PhysicalCore.BindMainThread(cores, automatic); }
+            catch (Exception error) when (PhysicalCore.IsAffinityError(error))
+            {
+                warning = $"Could not set main thread CPU affinity. Keeping the existing affinity. {error.Message}";
+            }
+        }
+        StartupWarning = warning;
+        if (warning != null) { Console.Error.WriteLine($"Warning: {warning}"); }
     }
 
-    public static ThreadManager Initialize()
+    public static ThreadManager Initialize() => Initialize(Array.Empty<string>());
+
+    public static ThreadManager Initialize(string[] args) => Initialize(args, null);
+
+    public static ThreadManager Initialize(string[] args, Func<Action<int>, bool>? parallelWorkAllowed)
     {
-        var manager = new ThreadManager();
-        if (Interlocked.CompareExchange(ref current, manager, null) != null)
+        lock (initializationGate)
         {
-            manager.Dispose();
-            throw new InvalidOperationException("ThreadManager is already initialized.");
+            if (Current != null)
+            {
+                throw new InvalidOperationException("ThreadManager is already initialized.");
+            }
+            var manager = new ThreadManager(args, parallelWorkAllowed);
+            Volatile.Write(ref current, manager);
+            return manager;
         }
-        return manager;
     }
 
     public WorkScope CreateScope(string name)
@@ -51,6 +82,7 @@ public sealed class ThreadManager : IDisposable
 
     public WorkScope StartScopedThread(string name, Action<CancellationToken> action, bool background = true)
     {
+        EnsureOutsideParallelWork();
         var scope = CreateScope(name);
         try
         {
@@ -79,6 +111,10 @@ public sealed class ThreadManager : IDisposable
 
     public void InvokeOnMainThread(Action action)
     {
+        if (ParallelPatchExecutor.OnExecutor)
+        {
+            throw new InvalidOperationException("A parallel patch cannot wait for the main thread. Use TryPostToMainThread to queue work.");
+        }
         if (Thread.CurrentThread == MainThread)
         {
             action();
@@ -93,6 +129,8 @@ public sealed class ThreadManager : IDisposable
 
     public bool TryInvokeOnMainThread(Action action)
     {
+        // The main thread may be joining the parallel update that owns this callback.
+        if (ParallelPatchExecutor.OnExecutor) { return false; }
         if (Thread.CurrentThread == MainThread)
         {
             lock (gate)
@@ -101,6 +139,12 @@ public sealed class ThreadManager : IDisposable
             }
             action();
             return true;
+        }
+
+        // The main thread waits for every iteration before it can process its queue again.
+        if (IsParallelWork)
+        {
+            throw new InvalidOperationException("Parallel work cannot synchronously invoke the main thread. Use TryPostToMainThread instead.");
         }
 
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -150,6 +194,7 @@ public sealed class ThreadManager : IDisposable
     public void Shutdown(Action? pumpServices = null)
     {
         EnsureMainThread();
+        EnsureOutsideParallelWork();
         WorkScope[] activeScopes;
         lock (gate)
         {
@@ -161,6 +206,14 @@ public sealed class ThreadManager : IDisposable
             activeScopes = scopes.ToArray();
         }
 
+        var restore = restoreMainAffinity;
+        restoreMainAffinity = null;
+        try { restore?.Invoke(); }
+        catch (Exception error) when (PhysicalCore.IsAffinityError(error))
+        {
+            Console.Error.WriteLine($"Could not restore main thread CPU affinity. {error.Message}");
+        }
+
         foreach (WorkScope scope in activeScopes)
         {
             scope.RequestStop();
@@ -169,6 +222,8 @@ public sealed class ThreadManager : IDisposable
         {
             scope.FinishStop(pumpServices);
         }
+        patches.Dispose();
+        workers?.Dispose();
 
         while (true)
         {
@@ -197,13 +252,44 @@ public sealed class ThreadManager : IDisposable
         }
     }
 
-    private void EnsureMainThread()
+    private void EnsureMainThread() => EnsureMainThread(MainThread);
+
+    private static void EnsureMainThread(Thread mainThread)
     {
-        if (Thread.CurrentThread != MainThread)
+        if (Thread.CurrentThread != mainThread)
         {
             throw new InvalidOperationException("This operation belongs to the registered main thread.");
         }
     }
+
+    private static bool IsParallelWork => CoreWorkers.IsComputeWorker || executingRuntimeParallelWork ||
+        ParallelPatchExecutor.Caller != null || ParallelPatchExecutor.OnExecutor;
+
+    private static void EnsureOutsideParallelWork()
+    {
+        if (IsParallelWork)
+        {
+            throw new InvalidOperationException("Parallel work cannot submit scheduler requests or wait for a scope to stop.");
+        }
+    }
+
+    public static bool ShouldDispatchParallelPatch => ParallelPatchExecutor.Caller != null;
+
+    internal readonly ref struct ParallelUpdate
+    {
+        private readonly ParallelPatchExecutor? previous;
+
+        internal ParallelUpdate(ParallelPatchExecutor? executor)
+        {
+            previous = ParallelPatchExecutor.Caller;
+            ParallelPatchExecutor.Caller = ParallelPatchExecutor.OnExecutor ? null : executor;
+        }
+
+        public void Dispose() => ParallelPatchExecutor.Caller = previous;
+    }
+
+    public static void InvokeParallelPatch(Action<nint> callback, nint frame) =>
+        ParallelPatchExecutor.Caller!.Invoke(callback, frame);
 
     private void RemoveScope(WorkScope scope)
     {
@@ -237,15 +323,24 @@ public sealed class ThreadManager : IDisposable
 
         public Thread StartThread(string name, Action<CancellationToken> action, bool background = true)
         {
+            EnsureOutsideParallelWork();
+            ArgumentNullException.ThrowIfNull(action);
+            ExecutionContext? context = ExecutionContext.Capture();
             lock (gate)
             {
                 ObjectDisposedException.ThrowIf(stopCompletion != null, this);
                 var exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 var thread = new Thread(() =>
                 {
+                    Action? release = null;
                     try
                     {
-                        action(Stopping);
+                        try { release = manager?.workers?.EnterDedicated(); }
+                        catch (Exception error) { ready.SetException(error); return; }
+                        ready.SetResult();
+                        if (context == null) { action(Stopping); }
+                        else { ExecutionContext.Run(context, _ => action(Stopping), null); }
                     }
                     catch (OperationCanceledException) when (Stopping.IsCancellationRequested)
                     {
@@ -253,13 +348,17 @@ public sealed class ThreadManager : IDisposable
                     }
                     finally
                     {
-                        exited.SetResult();
+                        try { release?.Invoke(); }
+                        finally { exited.SetResult(); }
                     }
                 }) { Name = name, IsBackground = background };
 
                 // Shutdown takes this same lock before collecting the work it must wait for.
-                thread.Start();
+                // Enter the caller's context only after publishing readiness. AsyncLocal
+                // callbacks can synchronously call back into the requesting thread.
+                thread.UnsafeStart();
                 TrackLocked(exited.Task, exited.Task);
+                ready.Task.GetAwaiter().GetResult();
                 return thread;
             }
         }
@@ -303,16 +402,78 @@ public sealed class ThreadManager : IDisposable
 
         public void RunParallel(string name, int start, int end, Action<int> action)
         {
+            // Harmony is a designated executor. A patch can reenter a parallel entry point
+            // while its batch is waiting for the patch, so run those iterations inline.
+            bool onPatchExecutor = ParallelPatchExecutor.OnExecutor;
+            if (!onPatchExecutor)
+            {
+                EnsureOutsideParallelWork();
+            }
+            ArgumentNullException.ThrowIfNull(action);
             var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             Schedule(name, () => completion.Task);
             try
             {
-                Parallel.For(start, end, new ParallelOptions { CancellationToken = Stopping }, action);
+                var owner = manager ?? Current;
+                if (!onPatchExecutor && (serialFallback || owner?.parallelWorkAllowed?.Invoke(action) == false))
+                {
+                    // A callback kept on the caller can itself enter RunParallel.
+                    // Its iteration may be the reason this chain requires the caller.
+                    bool previous = serialFallback;
+                    serialFallback = true;
+                    try
+                    {
+                        Stopping.ThrowIfCancellationRequested();
+                        for (int i = start; i < end; i++)
+                        {
+                            Stopping.ThrowIfCancellationRequested();
+                            action(i);
+                        }
+                    }
+                    finally
+                    {
+                        serialFallback = previous;
+                    }
+                    return;
+                }
+
+                var executor = owner?.patches;
+                // Legacy callers (notably background texture loading) can still use the CLR
+                // pool. Only the main thread may borrow the dedicated lanes.
+                if (!onPatchExecutor && (manager?.workers is null || Thread.CurrentThread != manager.MainThread))
+                {
+                    var options = new ParallelOptions { CancellationToken = Stopping };
+                    Parallel.For(start, end, options, index => ExecuteRuntimeIteration(index, executor));
+                }
+                else if (onPatchExecutor || !manager!.workers!.TryRun(start, end, action, Stopping, manager.patches))
+                {
+                    Stopping.ThrowIfCancellationRequested();
+                    for (int i = start; i < end; i++)
+                    {
+                        Stopping.ThrowIfCancellationRequested();
+                        ExecuteRuntimeIteration(i, executor);
+                    }
+                }
             }
             finally
             {
                 // The caller receives loop exceptions directly. Shutdown only waits for the loop to exit.
                 completion.SetResult();
+            }
+
+            void ExecuteRuntimeIteration(int index, ParallelPatchExecutor? executor)
+            {
+                using var update = new ParallelUpdate(executor);
+                bool previous = executingRuntimeParallelWork;
+                executingRuntimeParallelWork = true;
+                try
+                {
+                    action(index);
+                }
+                finally
+                {
+                    executingRuntimeParallelWork = previous;
+                }
             }
         }
 
@@ -372,6 +533,7 @@ public sealed class ThreadManager : IDisposable
 
         public void Dispose()
         {
+            EnsureOutsideParallelWork();
             RequestStop();
             FinishStop(null);
         }

@@ -46,6 +46,8 @@ namespace FarseerPhysics.Collision.Shapes
         public Vertices Vertices;
         private Vector2 _prevVertex, _nextVertex;
         private bool _hasPrevVertex, _hasNextVertex;
+        // RayCastSegment uses its arguments directly, never this shared legacy scratch shape.
+        private static EdgeShape _edgeShape = new EdgeShape();
 
         /// <summary>
         /// Constructor for ChainShape. By default have 0 in density.

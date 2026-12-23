@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -23,6 +23,9 @@ namespace Barotrauma.Networking
             = NetIdUtils.GetIdOlderThan(GameMain.NetLobbyScreen.LastUpdateID);
 
         public bool InitialLobbyUpdateSent;
+
+        // A measured round trip can be zero milliseconds on a local connection.
+        internal bool HasPingSample;
 
         public UInt16 LastSentChatMsgID = 0; //last msg this client said
         public UInt16 LastRecvChatMsgID = 0; //last msg this client knows about
@@ -66,6 +69,7 @@ namespace Barotrauma.Networking
         //  key = entity, value = NetTime.Now when sending
         public readonly Dictionary<Entity, float> PositionUpdateLastSent = new Dictionary<Entity, float>();
         public readonly Queue<Entity> PendingPositionUpdates = new Queue<Entity>();
+        internal readonly PositionUpdateBatch.Selection PositionSelection = new();
 
         public bool ReadyToStart;
 
@@ -160,6 +164,9 @@ namespace Barotrauma.Networking
 
         partial void DisposeProjSpecific()
         {
+            PendingPositionUpdates.Clear();
+            PositionSelection.Clear();
+            PositionUpdateLastSent.Clear();
             GameMain.Server.VoipServer.UnregisterQueue(VoipQueue);
             VoipQueue.Dispose();
             if (characterInfo != null)
@@ -355,6 +362,8 @@ namespace Barotrauma.Networking
         {
             NeedsMidRoundSync = false;
             PendingPositionUpdates.Clear();
+            PositionSelection.Clear();
+            PositionUpdateLastSent.Clear();
             EntityEventLastSent.Clear();
             LastSentEntityEventID = 0;
             LastRecvEntityEventID = 0;

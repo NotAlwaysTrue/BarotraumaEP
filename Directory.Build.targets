@@ -1,0 +1,10 @@
+<Project>
+  <!-- C# 14 can retain the original compiler-generated backing fields while
+       running the EP setter logic. Older SDKs still build with explicit storage. -->
+  <PropertyGroup Condition="('$(MSBuildProjectName)' == 'Farseer.NetStandard' or
+                             $([System.Text.RegularExpressions.Regex]::IsMatch('$(MSBuildProjectName)', '^(Windows|Linux|Mac)(Client|Server)$')))
+                            and '$(NETCoreSdkVersion)' != '' and $([MSBuild]::VersionGreaterThanOrEquals('$(NETCoreSdkVersion)', '10.0.100'))">
+    <LangVersion>14.0</LangVersion>
+    <DefineConstants>$(DefineConstants);EP_FIELD_KEYWORD</DefineConstants>
+  </PropertyGroup>
+</Project>

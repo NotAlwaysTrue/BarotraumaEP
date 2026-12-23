@@ -6,6 +6,7 @@ using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 
 namespace Barotrauma
@@ -62,6 +63,8 @@ namespace Barotrauma
         private float waterFlowThisFrame;
 
         private Vector2 lerpedFlowForce;
+        internal const float MinCharacterFlowSquared = 0.01f;
+        internal bool HasCandidateFlow() => !(lerpedFlowForce.LengthSquared() < MinCharacterFlowSquared);
 
         //if set to true, hull connections of this gap won't be updated when changes are being done to hulls
         public bool DisableHullRechecks;
@@ -76,9 +79,13 @@ namespace Barotrauma
 
         private bool wasRoomToRoom;
 
+        private float EffectiveOpen => IsDisabled ? 0.0f : open;
+
         public float Open
         {
-            get { return IsDisabled ? 0.0f : open; }
+            // The hull-flow fallback must still call getters patched after JIT warmup.
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            get { return EffectiveOpen; }
             set
             {
                 if (float.IsNaN(value)) { return; }
@@ -151,7 +158,16 @@ namespace Barotrauma
 
         public Vector2 LerpedFlowForce
         {
+            [MethodImpl(MethodImplOptions.NoInlining)]
             get { return lerpedFlowForce; }
+        }
+
+        // Only used when the public gap getters are unpatched. Preserve the original
+        // rejection comparisons, including the exact threshold and NaN behavior.
+        internal bool CanApplyFlowTo(Hull hull, float minForceSquared)
+        {
+            if (EffectiveOpen <= 0.0f || lerpedFlowForce.LengthSquared() < minForceSquared) { return false; }
+            return linkedTo.Contains(hull);
         }
 
         public Hull FlowTargetHull
@@ -400,15 +416,16 @@ namespace Barotrauma
 
         private int updateCount;
 
-        [ThreadStatic]
-        private static HashSet<Hull> serialCheckedHulls;
+        private static readonly HashSet<Hull> checkedHulls = new HashSet<Hull>();
+        [ThreadStatic] private static HashSet<Hull> serialCheckedHulls;
 
         public override void Update(float deltaTime, Camera cam)
         {
             UpdateWaterAndAir(deltaTime, null);
         }
 
-        internal bool CanUpdateInParallel => GetType() == typeof(Gap) && IsRoomToRoom == wasRoomToRoom;
+        // Disabled gaps skip UpdateFlow, so wasRoomToRoom is not kept current for them. They do no work in the batch.
+        internal bool CanUpdateInParallel => GetType() == typeof(Gap) && (IsDisabled || IsRoomToRoom == wasRoomToRoom);
 
         internal int UpdatesUntilExteriorFlood => (flowForce.LengthSquared() < 1.0f ? 8 : 4) - updateCount;
 
@@ -422,7 +439,7 @@ namespace Barotrauma
 #if CLIENT
             if (UpdateFlow(deltaTime, checkedHulls, atDamageDepth) is float emissionDelta && flowTargetHull is { } target)
             {
-                EmitParticles(emissionDelta, target.WaterVolume);
+                EmitParticlesAtVolume(emissionDelta, target.WaterVolume);
             }
 #else
             UpdateFlow(deltaTime, checkedHulls, atDamageDepth);
@@ -461,6 +478,8 @@ namespace Barotrauma
 
             updateCount++;
             if (updateCount < updateInterval) { return null; }
+            // A synchronous water update during the ragdoll pass can introduce new candidates.
+            HullFlowIndex.Invalidate();
             deltaTime *= updateCount;
             updateCount = 0;
 
@@ -492,7 +511,7 @@ namespace Barotrauma
             if (linkedTo.Count == 1)
             {
                 //gap leading from a room to outside
-                UpdateRoomToOut(deltaTime, hull1, checkedHulls, atDamageDepth);
+                UpdateRoomToOutCore(deltaTime, hull1, checkedHulls, atDamageDepth);
             }
             else if (linkedTo.Count == 2)
             {
@@ -715,7 +734,10 @@ namespace Barotrauma
             return delta;
         }
 
-        void UpdateRoomToOut(float deltaTime, Hull hull1, HashSet<Hull> checkedHulls, bool? atDamageDepth)
+        private void UpdateRoomToOut(float deltaTime, Hull hull1) =>
+            UpdateRoomToOutCore(deltaTime, hull1, checkedHulls, null);
+
+        private void UpdateRoomToOutCore(float deltaTime, Hull hull1, HashSet<Hull> checkedHulls, bool? atDamageDepth)
         {
             float delta = GetWaterFlowFromOutside(hull1, deltaTime);
 
@@ -788,7 +810,7 @@ namespace Barotrauma
         
             if (hull1.LethalPressure > 0)
             {
-                SimulateWaterFlowFromOutsideToConnectedHulls(
+                SimulateWaterFlowFromOutsideToConnectedHullsCore(
                     hull1, GetWaterFlowFromOutside(hull1, deltaTime, ignoreCurrentWater: true), deltaTime,
                     checkedHulls ?? (serialCheckedHulls ??= new HashSet<Hull>()));
             }        
@@ -813,7 +835,10 @@ namespace Barotrauma
         /// Simulates water flow from the source to all the hulls it's connected to across the sub, as if the water was coming directly from outside.
         /// Used to prevent gaps from slowing down flooding when hulls are directly connected outside and highly pressurized.
         /// </summary>
-        void SimulateWaterFlowFromOutsideToConnectedHulls(Hull hull, float maxFlow, float deltaTime, HashSet<Hull> checkedHulls)
+        private void SimulateWaterFlowFromOutsideToConnectedHulls(Hull hull, float maxFlow, float deltaTime) =>
+            SimulateWaterFlowFromOutsideToConnectedHullsCore(hull, maxFlow, deltaTime, checkedHulls);
+
+        private void SimulateWaterFlowFromOutsideToConnectedHullsCore(Hull hull, float maxFlow, float deltaTime, HashSet<Hull> checkedHulls)
         {
             try
             {

@@ -1,94 +1,61 @@
 #nullable enable
 
-using System.Reflection;
 using HarmonyLib;
 
 namespace Barotrauma.Plugins;
 
-internal static class ModCompability
+internal static partial class ModCompability
 {
-    // These accessors can execute inside either water simulation batch.
-    private static readonly MethodBase?[] sharedTargets =
-    [
-        AccessTools.PropertyGetter(typeof(Hull), nameof(Hull.Volume)),
-        AccessTools.PropertyGetter(typeof(Hull), nameof(Hull.WaterVolume)),
-        AccessTools.PropertyGetter(typeof(Hull), nameof(Hull.LethalPressure)),
-        AccessTools.PropertySetter(typeof(Hull), nameof(Hull.LethalPressure)),
-        AccessTools.PropertyGetter(typeof(Hull), nameof(Hull.Oxygen)),
-        AccessTools.PropertySetter(typeof(Hull), nameof(Hull.Oxygen)),
-        AccessTools.PropertyGetter(typeof(Gap), nameof(Gap.IsRoomToRoom)),
-        AccessTools.PropertyGetter(typeof(Gap), nameof(Gap.IsHorizontal)),
-        AccessTools.PropertyGetter(typeof(Gap), nameof(Gap.Open)),
-        AccessTools.PropertyGetter(typeof(Gap), nameof(Gap.Rect)),
-        AccessTools.PropertyGetter(typeof(MapEntity), nameof(MapEntity.Rect))
-    ];
+    // Position readers and callbacks may move an observer between two queries.
+    // Dynamic patches installed outside the plugin loader count as well.
+    internal static bool CanCapturePositions() => CanUseNativeQueries();
 
-    // Batching also bypasses Update and moves the pre-water work ahead of the worker pass.
-    private static readonly MethodBase?[] hullTargets =
-    [
-        AccessTools.DeclaredMethod(typeof(Hull), nameof(Hull.Update), [typeof(float), typeof(Camera)]),
-        AccessTools.DeclaredMethod(typeof(Hull), nameof(Hull.UpdateBeforeWater)),
-        AccessTools.DeclaredMethod(typeof(Hull), "UpdateProjSpecific"),
-        AccessTools.DeclaredMethod(typeof(Hull), nameof(Hull.UpdateWater)),
-        AccessTools.PropertyGetter(typeof(Hull), nameof(Hull.CanBatchWaterUpdate)),
-        AccessTools.PropertyGetter(typeof(Hull), nameof(Hull.ActiveWaveSamples)),
-        AccessTools.PropertyGetter(typeof(Hull), nameof(Hull.WaterPercentage))
-    ];
+    internal static bool CanUseNativeQueries() =>
+        !HarmonyPatchTransactions.LoadingPlugin &&
+        HarmonyPatchTransactions.Active is { IsUpdating: false, HasInstalledPatches: false } &&
+        !System.Linq.Enumerable.Any(PluginLoader.LoadedPlugins);
 
-    private static readonly MethodBase?[] gapTargets =
-    [
-        AccessTools.DeclaredMethod(typeof(Gap), nameof(Gap.Update), [typeof(float), typeof(Camera)]),
-        AccessTools.DeclaredMethod(typeof(Gap), nameof(Gap.UpdateWaterAndAir)),
-        AccessTools.DeclaredMethod(typeof(Gap), nameof(Gap.UpdateFlow)),
-        AccessTools.DeclaredMethod(typeof(Gap), "UpdateOxygen"),
-        AccessTools.DeclaredMethod(typeof(Gap), "UpdateRoomToRoom"),
-        AccessTools.DeclaredMethod(typeof(Gap), "UpdateRoomToOut"),
-        AccessTools.DeclaredMethod(typeof(Gap), "GetWaterFlowFromOutside"),
-        AccessTools.DeclaredMethod(typeof(Gap), "SimulateWaterFlowFromOutsideToConnectedHulls"),
-        AccessTools.DeclaredMethod(typeof(Gap), "SimulateWaterFlowFromOutsideToConnectedHullsRecursive"),
-        AccessTools.DeclaredMethod(typeof(Gap), "RefreshOverlappingGaps"),
-        AccessTools.DeclaredMethod(typeof(Gap), nameof(Gap.RefreshOutsideCollider)),
-        AccessTools.DeclaredMethod(typeof(Gap), nameof(Gap.GetOtherLinkedHull)),
-        AccessTools.DeclaredMethod(typeof(Gap), nameof(Gap.ResetWaterFlowThisFrame)),
-        AccessTools.PropertyGetter(typeof(Gap), nameof(Gap.CanUpdateInParallel)),
-        AccessTools.PropertyGetter(typeof(Gap), nameof(Gap.UpdatesUntilExteriorFlood)),
-        AccessTools.PropertyGetter(typeof(Gap), nameof(Gap.HasPendingFloodPropagation)),
-        AccessTools.PropertyGetter(typeof(Gap), nameof(Gap.Size)),
-        AccessTools.PropertyGetter(typeof(Gap), nameof(Gap.PressureDistributionSpeed)),
-        AccessTools.PropertyGetter(typeof(MapEntity), nameof(MapEntity.IsDisabled)),
-        AccessTools.PropertyGetter(typeof(MapEntity), nameof(MapEntity.WorldRect)),
-        AccessTools.PropertyGetter(typeof(Entity), nameof(Entity.Submarine)),
-        AccessTools.PropertyGetter(typeof(Submarine), nameof(Submarine.Position)),
-        AccessTools.PropertyGetter(typeof(Submarine), nameof(Submarine.AtDamageDepth)),
-        AccessTools.DeclaredMethod(typeof(Hull), nameof(Hull.GetWaveIndex), [typeof(float)]),
-        AccessTools.PropertyGetter(typeof(Hull), nameof(Hull.Rect)),
-        AccessTools.PropertyGetter(typeof(Hull), nameof(Hull.Surface)),
-        AccessTools.PropertyGetter(typeof(Hull), nameof(Hull.WorldSurface)),
-        AccessTools.PropertyGetter(typeof(Hull), nameof(Hull.WaveY)),
-        AccessTools.PropertyGetter(typeof(Hull), nameof(Hull.WaveVel)),
-        AccessTools.PropertySetter(typeof(Hull), nameof(Hull.WaterVolume)),
-        AccessTools.PropertyGetter(typeof(Hull), nameof(Hull.Pressure)),
-        AccessTools.PropertySetter(typeof(Hull), nameof(Hull.Pressure)),
+    private static readonly ParallelPatchContract hulls = new(
+        originalEntries: [AccessTools.DeclaredMethod(typeof(Hull), nameof(Hull.Update), [typeof(float), typeof(Camera)])],
+        reordered:
+        [
+            AccessTools.DeclaredMethod(typeof(Hull), nameof(Hull.UpdateBeforeWater)),
+            AccessTools.PropertyGetter(typeof(Hull), nameof(Hull.CanBatchWaterUpdate)),
+            AccessTools.PropertyGetter(typeof(Hull), nameof(Hull.ActiveWaveSamples))
+        ],
+        workers: [AccessTools.DeclaredMethod(typeof(Hull), nameof(Hull.UpdateWater))]);
+
+    private static readonly ParallelPatchContract gaps = new(
+        originalEntries:
+        [
+            AccessTools.DeclaredMethod(typeof(Gap), nameof(Gap.Update), [typeof(float), typeof(Camera)]),
 #if CLIENT
-        // The client batch defers particle emission until the worker pass has finished.
-        AccessTools.DeclaredMethod(typeof(Gap), nameof(Gap.EmitParticles)),
-        AccessTools.PropertyGetter(typeof(Gap), nameof(Gap.FlowTargetHull)),
-        AccessTools.PropertyGetter(typeof(Gap), nameof(Gap.LerpedFlowForce)),
-        AccessTools.PropertyGetter(typeof(MapEntity), nameof(MapEntity.Position)),
+            AccessTools.DeclaredMethod(typeof(Gap), nameof(Gap.UpdateWaterAndAir))
 #endif
-    ];
+        ],
+        reordered:
+        [
+#if CLIENT
+            AccessTools.DeclaredMethod(typeof(Gap), nameof(Gap.EmitParticlesAtVolume)),
+#endif
+            AccessTools.DeclaredMethod(typeof(Gap), nameof(Gap.ResetWaterFlowThisFrame)),
+            AccessTools.PropertyGetter(typeof(Gap), nameof(Gap.CanUpdateInParallel)),
+            AccessTools.PropertyGetter(typeof(Gap), nameof(Gap.UpdatesUntilExteriorFlood)),
+            AccessTools.PropertyGetter(typeof(Gap), nameof(Gap.HasPendingFloodPropagation)),
+            AccessTools.PropertyGetter(typeof(Submarine), nameof(Submarine.AtDamageDepth))
+        ],
+        workers:
+        [
+#if CLIENT
+            AccessTools.DeclaredMethod(typeof(Gap), nameof(Gap.UpdateFlow)),
+            AccessTools.PropertyGetter(typeof(Gap), nameof(Gap.FlowTargetHull)),
+            AccessTools.PropertyGetter(typeof(Hull), nameof(Hull.WaterVolume))
+#else
+            AccessTools.DeclaredMethod(typeof(Gap), nameof(Gap.UpdateWaterAndAir))
+#endif
+        ]);
 
-    internal static bool CanRunHullUpdatesInParallel() => !HasPatches(hullTargets) && !HasPatches(sharedTargets);
+    internal static bool CanRunHullUpdatesInParallel() => hulls.CanRun();
 
-    internal static bool CanRunGapUpdatesInParallel() => !HasPatches(gapTargets) && !HasPatches(sharedTargets);
-
-    private static bool HasPatches(MethodBase?[] targets)
-    {
-        // Resolve method identities once, but read patch state at dispatch time to support mod reloads.
-        foreach (MethodBase? target in targets)
-        {
-            if (target == null || Harmony.GetPatchInfo(target)?.Owners.Count > 0) { return true; }
-        }
-        return false;
-    }
+    internal static bool CanRunGapUpdatesInParallel() => gaps.CanRun();
 }

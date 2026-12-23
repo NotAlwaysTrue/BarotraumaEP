@@ -4,6 +4,7 @@ import { createServerManagement, isTokenRejected } from './management.js';
 
 const byId = id => document.getElementById(id);
 const tokenStorageKey = 'barotraumaPerformanceToken';
+const cutoffStorageKey = 'barotraumaPerformanceClearedThrough';
 const themeStorageKey = 'barotraumaMonitorTheme';
 const themeMedia = window.matchMedia('(prefers-color-scheme: dark)');
 
@@ -13,6 +14,7 @@ let authenticated = false;
 let lastData = null;
 let history = [];
 let historyLoaded = false;
+let clearedThrough = 0;
 let exporting = false;
 let recordingState = null;
 let recordingRevision = 0;
@@ -31,6 +33,7 @@ const managementPanel = enableManagement ? createServerManagement(
 
 try
 {
+    clearedThrough = Number(sessionStorage.getItem(cutoffStorageKey)) || 0;
     if (tokenEnabled)
     {
         token = sessionStorage.getItem(tokenStorageKey) || '';
@@ -62,36 +65,37 @@ function duration(value)
 
 function currentPage()
 {
-    return enableManagement && window.location.hash === '#server-management'
-        ? 'server-management' : 'dashboard';
+    const page = window.location.hash.slice(1);
+    return enableManagement && ['server-management', 'mod-settings'].includes(page) ? page : 'dashboard';
 }
 
 function updatePage()
 {
     const canViewPanel = !tokenEnabled || authenticated;
     const page = currentPage();
-    const management = canViewPanel && page === 'server-management';
     byId('login').hidden = canViewPanel;
-    byId('dashboard').hidden = !canViewPanel || management;
-    byId('serverManagement').hidden = !management;
+    byId('dashboard').hidden = !canViewPanel || page !== 'dashboard';
+    byId('serverManagement').hidden = !canViewPanel || page !== 'server-management';
+    byId('modSettings').hidden = !canViewPanel || page !== 'mod-settings';
     byId('pageTabs').hidden = !canViewPanel || !enableManagement;
     byId('panelRefresh').hidden = !canViewPanel;
     byId('logout').hidden = !tokenEnabled || !authenticated;
     byId('shutdownServer').hidden = !canViewPanel || !enableManagement;
-    managementPanel?.setVisible(management, canViewPanel);
+    managementPanel?.setPage(page, canViewPanel);
     updateNavStatus();
 
-    document.title = !canViewPanel || management ? 'Server Management' : 'Server Performance';
+    document.title = !canViewPanel || page === 'server-management' ? 'Server Management'
+        : page === 'mod-settings' ? 'Mod Settings' : 'Server Performance';
 
-    for (const [id, tabPage] of [['dashboardTab', 'dashboard'], ['managementTab', 'server-management']])
+    for (const tab of byId('pageTabs').querySelectorAll('a'))
     {
-        if (!byId('pageTabs').hidden && page === tabPage)
+        if (!byId('pageTabs').hidden && tab.hash === '#' + page)
         {
-            byId(id).setAttribute('aria-current', 'page');
+            tab.setAttribute('aria-current', 'page');
         }
         else
         {
-            byId(id).removeAttribute('aria-current');
+            tab.removeAttribute('aria-current');
         }
     }
 }
@@ -125,7 +129,7 @@ function applyTheme(theme, persist = false)
 
 function updateNavStatus()
 {
-    const showManagement = !byId('serverManagement').hidden ||
+    const showManagement = !byId('serverManagement').hidden || !byId('modSettings').hidden ||
         (byId('login').hidden && managementPanel?.isShuttingDown());
     byId('managementStatus').hidden = !showManagement;
     byId('status').hidden = showManagement || !byId('status').textContent;
@@ -155,7 +159,7 @@ const performanceChart = byId('performanceChart');
 const selectChartData = byId('selectChartData');
 const metricPicker = byId('chartMetrics');
 const metricGroupList = byId('chartMetricGroups');
-let displayedMetric = chartMetrics.update;
+let chartAxes = [];
 const chartRange = byId('chartRange');
 const chartRangeValue = byId('chartRangeValue');
 const metricGroups = new Map();
@@ -185,7 +189,9 @@ for (const [key, { label, unit }] of Object.entries(chartMetrics))
 
 function renderChart()
 {
-    drawHistory(performanceChart, history, displayedMetric, chartRange.valueAsNumber);
+    byId('clearHistory').disabled = !history.length;
+    byId('exportPerformance').disabled = exporting || !history.length;
+    drawHistory(performanceChart, history, chartAxes, chartRange.valueAsNumber);
 }
 
 function updateChartRange()
@@ -197,38 +203,73 @@ function updateChartRange()
         + (seconds ? ' ' + seconds + (seconds === 1 ? ' second' : ' seconds') : '');
     chartRangeValue.textContent = minutes + ':' + String(seconds).padStart(2, '0');
     chartRange.setAttribute('aria-valuetext', rangeLabel);
-    const chartLabel = displayedMetric ? displayedMetric.label + ' over the last ' + rangeLabel : 'No chart data selected';
+    const chartLabel = chartAxes.length
+        ? chartAxes.map(axis => axis.label + ', ' + axis.series.map(line => line.label).join(', ')).join('. ')
+            + ' over the last ' + rangeLabel
+        : 'No chart data selected';
     performanceChart.setAttribute('aria-label', chartLabel);
     renderChart();
 }
 
 function updateChartMetric()
 {
-    const [primary, ...others] = metricInputs.filter(input => input.checked).map(input => input.value);
-    displayedMetric = primary ? combineChartMetrics(primary, new Set(others)) : null;
-    const series = displayedMetric?.series ?? [];
-    byId('chartLegend').replaceChildren(...series.map(line => {
+    const selected = metricInputs.filter(input => input.checked).map(input => input.value);
+    chartAxes = combineChartMetrics(selected, chartAxes);
+    for (const [unit, choices] of metricGroups)
+    {
+        const axis = chartAxes.find(axis => axis.unit === unit);
+        const group = choices.closest('fieldset');
+        group.disabled = chartAxes.length === 2 && !axis;
+        group.querySelector('legend').textContent = axis?.label ?? unit;
+    }
+    byId('chartMetricHint').textContent = chartAxes.length === 2
+        ? 'Both axes are in use. Uncheck all metrics of one unit to choose another.'
+        : 'Select up to two units. The first uses the left axis and the second uses the right.';
+    byId('chartLegend').replaceChildren(...chartAxes.flatMap(axis => axis.series.map(line => {
         const label = document.createElement('li');
         label.dataset.color = line.color;
-        label.toggleAttribute('data-dashed', line.dash?.length > 0);
+        if (line.dash?.length) { label.dataset.dash = line.dash[0] <= 2 ? 'dotted' : 'dashed'; }
         label.textContent = line.label;
+        if (chartAxes.length === 2)
+        {
+            const side = document.createElement('span');
+            side.className = 'detail';
+            side.textContent = axis.label;
+            label.append(side);
+        }
         return label;
-    }));
+    })));
     updateChartRange();
+}
+
+function historyQuery()
+{
+    return clearedThrough ? '?after=' + clearedThrough : '';
+}
+
+function afterClear(sample)
+{
+    return !clearedThrough || Date.parse(sample.sampledAtUtc) > clearedThrough;
 }
 
 function addHistorySample(data)
 {
-    const previous = history.at(-1)?.uptimeSeconds;
-    if (previous === data.uptimeSeconds) { return; }
-    if (previous !== undefined && data.uptimeSeconds < previous)
+    if (lastData && data.monitorId !== lastData.monitorId)
     {
         history = [];
         historyLoaded = false;
     }
-    else if (previous !== undefined && data.uptimeSeconds - previous > 3)
+    if (!afterClear(data)) { return; }
+    if (clearedThrough && Date.parse(data.sampledAtUtc) - clearedThrough >= historySeconds * 1000)
     {
-        historyLoaded = false;
+        clearedThrough = 0;
+        try { sessionStorage.removeItem(cutoffStorageKey); } catch { }
+    }
+    // Keep checking continuity against the last poll even when Clear emptied the chart.
+    if (lastData && data.monitorId === lastData.monitorId)
+    {
+        if (data.sampleSequence === lastData.sampleSequence) { return; }
+        if (data.sampleSequence !== lastData.sampleSequence + 1) { historyLoaded = false; }
     }
 
     const update = data.modules.find(module => module.module === 'Update');
@@ -243,17 +284,22 @@ async function loadHistory(requestToken, signal)
 {
     try
     {
-        const response = await fetch('/api/performance/history', {
+        const response = await fetch('/api/performance/history' + historyQuery(), {
             headers: performanceHeaders(requestToken), cache: 'no-store', signal
         });
         if (!response.ok) { return; }
         const samples = await response.json();
-        if (token !== requestToken) { return; }
-        const merged = new Map(samples.map(sample => [sample.uptimeSeconds, sample]));
-        for (const sample of history) { merged.set(sample.uptimeSeconds, sample); }
-        history = [...merged.values()].sort((a, b) => a.uptimeSeconds - b.uptimeSeconds).slice(-historySeconds);
+        if (token !== requestToken || !lastData) { return; }
+        // Respect a local Clear during the request and keep history on the same server
+        // instance and snapshot as the cards, even if another sample arrived.
+        const recovered = samples.filter(sample => sample.monitorId === lastData.monitorId
+            && sample.sampleSequence <= lastData.sampleSequence && afterClear(sample));
+        if (afterClear(lastData) && recovered.at(-1)?.sampleSequence !== lastData.sampleSequence) { return; }
+        history = recovered;
         historyLoaded = true;
+        renderGc();
         renderChart();
+        renderModules();
     }
     catch
     {
@@ -318,7 +364,7 @@ async function exportPerformance(fullRecording)
     renderRecording();
     try
     {
-        const path = fullRecording ? '/api/performance/recording/export' : '/api/performance/export';
+        const path = fullRecording ? '/api/performance/recording/export' : '/api/performance/export' + historyQuery();
         const response = await fetch(path, {
             headers: performanceHeaders(requestToken), cache: 'no-store',
             signal: fullRecording ? undefined : AbortSignal.timeout(7000)
@@ -341,7 +387,7 @@ async function exportPerformance(fullRecording)
     finally
     {
         exporting = false;
-        byId('exportPerformance').disabled = !lastData;
+        byId('exportPerformance').disabled = !history.length;
         renderRecording();
     }
 }
@@ -380,15 +426,63 @@ function render(data)
     byId('heap').textContent = 'Managed heap ' + number(data.managedHeapBytes / 1048576) + ' MiB';
     byId('players').textContent = String(data.onlinePlayers);
     byId('uptime').textContent = duration(data.uptimeSeconds);
-    byId('gc').textContent = 'GC generations 0 / 1 / 2: ' + data.gcCollections.join(' / ');
-
-    byId('exportPerformance').disabled = exporting;
+    const bandwidth = value => Number.isFinite(value) ? number(value / 1024, 2) + ' KiB/s' : 'Unavailable';
+    byId('upload').textContent = 'Upload ' + bandwidth(data.uploadBytesPerSecond);
+    byId('download').textContent = 'Download ' + bandwidth(data.downloadBytesPerSecond);
+    renderGc();
     renderRecording();
     renderChart();
+    renderModules();
+}
+
+function renderGc()
+{
+    const latest = history.at(-1);
+    const pauses = history.map(sample => sample.gcPauseMilliseconds).filter(Number.isFinite);
+    const lastGc = history.findLast(sample => Number.isFinite(sample.latestGcLongestPauseMilliseconds));
+    const ms = value => Number.isFinite(value) ? number(value, 2) + ' ms' : '-';
+    byId('gcWindow').textContent = !historyLoaded && latest ? 'Recovering history...'
+        : clearedThrough ? 'Since Clear' : 'Last 5 min';
+    byId('gcPause').textContent = ms(latest?.gcPauseMilliseconds);
+    byId('gcRatio').textContent = latest
+        ? number(latest.gcPausePercent, 2) + '% of ' + number(latest.sampleSeconds, 2) + ' s' : '-';
+    byId('allocation').textContent = latest
+        ? 'Allocation ~' + number(latest.allocatedBytesPerSecond / 1048576, 2) + ' MiB/s' : '-';
+    byId('gcPeak').textContent = pauses.length ? ms(Math.max(...pauses)) : '-';
+    byId('gcMean').textContent = pauses.length ? ms(pauses.reduce((sum, value) => sum + value, 0) / pauses.length) : '-';
+    byId('gcLast').textContent = ms(lastGc?.latestGcLongestPauseMilliseconds);
+    byId('gcAge').textContent = lastGc
+        ? 'Observed ' + Math.floor(latest.uptimeSeconds - lastGc.uptimeSeconds) + ' s ago' : 'No GC observed';
+    for (const generation of [0, 1, 2])
+    {
+        byId('gcRate' + generation).textContent = number(latest?.gcCollectionsPerSecond?.[generation], 2);
+        byId('gcTotal' + generation).textContent = lastData.gcCollections[generation];
+    }
+}
+
+function renderModules()
+{
+    // Until the cutoff leaves the five-minute window, use only this tab's samples.
+    const totals = new Map();
+    if (clearedThrough)
+    {
+        for (const sample of history)
+        {
+            for (const timing of sample.modules)
+            {
+                const total = totals.get(timing.module) ?? { spike: 0, sum: 0, count: 0 };
+                total.spike = Math.max(total.spike, timing.maxMilliseconds);
+                total.sum += timing.averageMilliseconds * timing.samples;
+                total.count += timing.samples;
+                totals.set(timing.module, total);
+            }
+        }
+    }
     const rows = [];
     for (const [key, label] of Object.entries(moduleNames))
     {
-        const rolling = data.moduleTimings5m?.[key];
+        const rolling = lastData?.moduleTimings5m?.[key];
+        const total = totals.get(key);
         const row = document.createElement('tr');
         const name = document.createElement('td');
         const moduleLabel = document.createElement('span');
@@ -404,8 +498,8 @@ function render(data)
         row.append(name);
 
         for (const value of [
-            number(rolling?.spikeMilliseconds, 3),
-            number(rolling?.meanMilliseconds, 3)
+            number(clearedThrough ? total?.spike : rolling?.spikeMilliseconds, 3),
+            number(clearedThrough ? total?.sum / total?.count : rolling?.meanMilliseconds, 3)
         ])
         {
             const cell = document.createElement('td');
@@ -547,29 +641,26 @@ byId('themeToggle').addEventListener('click', () => {
     applyTheme(activeTheme === 'dark' ? 'light' : 'dark', true);
 });
 byId('panelRefresh').addEventListener('click', () => {
-    if (currentPage() === 'server-management') { managementPanel?.refresh(); }
+    if (currentPage() !== 'dashboard') { managementPanel?.refresh(); }
     else
     {
         if (managementPanel?.isShuttingDown()) { managementPanel.refresh(); }
         poll();
     }
 });
+byId('clearHistory').addEventListener('click', () => {
+    clearedThrough = Date.parse(history.at(-1).sampledAtUtc);
+    try { sessionStorage.setItem(cutoffStorageKey, String(clearedThrough)); } catch { }
+    history = [];
+    renderGc();
+    renderChart();
+    renderModules();
+});
 selectChartData.addEventListener('click', () => {
     metricPicker.hidden = !metricPicker.hidden;
     selectChartData.setAttribute('aria-expanded', String(!metricPicker.hidden));
 });
-metricGroupList.addEventListener('change', event => {
-    const choice = event.target;
-    if (choice.checked)
-    {
-        const unit = chartMetrics[choice.value].unit;
-        for (const input of metricInputs)
-        {
-            if (chartMetrics[input.value].unit !== unit) { input.checked = false; }
-        }
-    }
-    updateChartMetric();
-});
+metricGroupList.addEventListener('change', updateChartMetric);
 chartRange.addEventListener('input', updateChartRange);
 byId('recordPerformance').addEventListener('change', event => setRecording(event.target.checked));
 byId('exportPerformance').addEventListener('click', () => exportPerformance(false));

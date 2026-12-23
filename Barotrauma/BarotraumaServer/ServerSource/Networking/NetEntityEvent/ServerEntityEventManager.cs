@@ -1,4 +1,5 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
+using Barotrauma.Plugins;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -37,8 +38,23 @@ namespace Barotrauma.Networking
 #endif
         }
 
+        internal sealed record ReplayData(byte[] Bytes, string Description) : IData;
+
+        internal ServerEntityEvent(ServerEntityEvent source, ReplayData replay)
+            : base(source.EntityID, source.ID)
+        {
+            createTime = source.CreateTime;
+            Sent = source.Sent;
+            SetData(replay);
+        }
+
         public void Write(IWriteMessage msg, Client recipient)
         {
+            if (Data is ReplayData replay)
+            {
+                msg.WriteBytes(replay.Bytes, 0, replay.Bytes.Length);
+                return;
+            }
             Serializable.ServerEventWrite(msg, recipient, Data);
         }
     }
@@ -50,6 +66,26 @@ namespace Barotrauma.Networking
         //list of unique events (i.e. !IsDuplicate) created during the round
         //used for syncing clients who join mid-round
         private readonly List<ServerEntityEvent> uniqueEvents;
+        private Dictionary<Entity, List<ServerEntityEvent>> uniqueEventsByEntity = new(ReferenceEqualityComparer.Instance);
+        private int replayCleanupIndex;
+        private double nextReplayCleanup;
+        private static readonly ParallelPatchContract replayWriters = new(
+            originalEntries:
+            [
+                typeof(ServerEntityEvent).GetMethod(nameof(ServerEntityEvent.Write)),
+                typeof(EntitySpawner).GetMethod(nameof(EntitySpawner.ServerEventWrite)),
+                typeof(Item).GetMethod(nameof(Item.ServerEventWrite)),
+                typeof(Item).GetMethod(nameof(Item.WriteSpawnData)),
+                typeof(Character).GetMethod(nameof(Character.WriteSpawnData))
+            ],
+            reordered:
+            [
+                typeof(Item).GetMethod(nameof(Item.WriteSpawnData)),
+                typeof(Character).GetMethod(nameof(Character.WriteSpawnData)),
+                typeof(EntitySpawner).GetMethod(nameof(EntitySpawner.ServerEventWrite)),
+                typeof(Item).GetMethod(nameof(Item.ServerEventWrite))
+            ],
+            workers: []);
 
         private UInt16 lastSentToAll;
         private UInt16 lastSentToAnyone;
@@ -63,7 +99,36 @@ namespace Barotrauma.Networking
 
         public List<ServerEntityEvent> UniqueEvents
         {
-            get { return uniqueEvents; }
+            get
+            {
+                // Plugins may retain and mutate this list. Once exposed, look up duplicates in the live list.
+                uniqueEventsByEntity = null;
+                return uniqueEvents;
+            }
+        }
+
+        internal IReadOnlyList<ServerEntityEvent> UniqueEventHistory => uniqueEvents;
+
+        internal bool HasUniqueEvents(Entity entity) => uniqueEventsByEntity?.ContainsKey(entity)
+            ?? uniqueEvents.Any(ev => ev.Entity == entity);
+
+        internal void RemoveUniqueEventsFor(Entity entity)
+        {
+            uniqueEvents.RemoveAll(ev => ev.Entity == entity);
+            uniqueEventsByEntity?.Remove(entity);
+        }
+
+        internal void TruncateUniqueEvents(int count)
+        {
+            for (int i = uniqueEvents.Count - 1; i >= count && uniqueEventsByEntity != null; i--)
+            {
+                Entity entity = uniqueEvents[i].Entity;
+                if (entity == null) { continue; }
+                var bucket = uniqueEventsByEntity[entity];
+                bucket.RemoveAt(bucket.Count - 1);
+                if (bucket.Count == 0) { uniqueEventsByEntity.Remove(entity); }
+            }
+            uniqueEvents.RemoveRange(count, uniqueEvents.Count - count);
         }
 
         private class BufferedEvent
@@ -128,7 +193,7 @@ namespace Barotrauma.Networking
             var newEvent = new ServerEntityEvent(entity, id: (UInt16)(ID + 1), pluginContentPackageHash);
             if (extraData != null) newEvent.SetData(extraData);
 
-            bool inGameClientsPresent = server.ConnectedClients.Count(c => c.InGame) > 0;
+            bool inGameClientsPresent = server.ConnectedClients.Any(c => c.InGame);
 
             //remove old events that have been sent to all clients, they are redundant now
             //  keep at least one event in the list (lastSentToAll == e.ID) so we can use it to keep track of the latest ID
@@ -144,21 +209,28 @@ namespace Barotrauma.Networking
             {
                 //we already have an identical event that's waiting to be sent
                 // -> no need to add a new one
-                if (events[i].IsDuplicate(newEvent) && !events[i].Sent) return;
+                if (!events[i].Sent && events[i].IsDuplicate(newEvent)) return;
             }
 
             ID++;
 
             events.Add(newEvent);
 
-            if (!uniqueEvents.Any(e => e.IsDuplicate(newEvent)))
+            List<ServerEntityEvent> candidates = uniqueEvents;
+            if (uniqueEventsByEntity != null && !uniqueEventsByEntity.TryGetValue(newEvent.Entity, out candidates))
             {
-                //create a copy of the event and give it a new ID
-                var uniqueEvent = new ServerEntityEvent(entity, id: (UInt16)(uniqueEvents.Count + 1), pluginContentPackageHash);
-                uniqueEvent.SetData(extraData);
-
-                uniqueEvents.Add(uniqueEvent);
+                candidates = new List<ServerEntityEvent>();
+                uniqueEventsByEntity.Add(newEvent.Entity, candidates);
             }
+            foreach (var candidate in candidates)
+            {
+                if (candidate.IsDuplicate(newEvent)) { return; }
+            }
+
+            var uniqueEvent = new ServerEntityEvent(entity, id: (UInt16)(uniqueEvents.Count + 1), pluginContentPackageHash);
+            uniqueEvent.SetData(extraData);
+            uniqueEvents.Add(uniqueEvent);
+            if (uniqueEventsByEntity != null) { candidates.Add(uniqueEvent); }
         }
 
         /// <summary>
@@ -177,8 +249,98 @@ namespace Barotrauma.Networking
             return 0.0f;
         }
 
+        private bool CanDetachSpawn(Entity entity)
+        {
+            if (entity.GetType() == typeof(Item)) { return true; }
+            if (entity is not Character character || !character.IsHuman || character.WasRemotePlayer ||
+                character.IsDead || character.IsLoadedFromSave || character.ClientDisconnected ||
+                character.Info is not { Character: null, CurrentOrders.Count: 0 } info ||
+                (character.GetType() != typeof(Character) && character.GetType() != typeof(AICharacter)))
+            {
+                return false;
+            }
+
+            // An idle roster, reserve or campaign identity can be assigned again even
+            // when the removed character has no connected owner at this instant.
+            var session = GameMain.GameSession;
+            if (session?.CrewManager == null ||
+                session.CrewManager.GetCharacterInfos(includeReserveBench: true).Contains(info) ||
+                (session.Campaign is MultiPlayerCampaign campaign && campaign.GetCharacterData(info) != null))
+            {
+                return false;
+            }
+
+            return server.Character != character &&
+                !server.ConnectedClients.Any(c => c.Character == character || c.CharacterInfo == info);
+        }
+
+        // Keep replay slots and ordinary resends intact. Capture only known recipient-independent
+        // payloads after teardown, and leave patched writers on the normal per-client path.
+        private void DetachRemovedEntities()
+        {
+            if (Timing.TotalTime < nextReplayCleanup || uniqueEventsByEntity == null) { return; }
+
+            // An exposed history, a live plugin or a patched writer may depend on the
+            // original entity, recipient or write time. Leave its data in place.
+            var source = HarmonyPatchTransactions.Active;
+            if (source == null || source.IsUpdating) { return; }
+            if (HarmonyPatchTransactions.LoadingPlugin || !PluginData.LoadedPluginData.IsEmpty ||
+                PluginLoader.LoadedPlugins.Any())
+            {
+                nextReplayCleanup = Timing.TotalTime + 5.0;
+                return;
+            }
+            long revision = source.Revision;
+            if (!replayWriters.CanRun()) { return; }
+            int end = Math.Min(uniqueEvents.Count, replayCleanupIndex + 64);
+            for (; replayCleanupIndex < end; replayCleanupIndex++)
+            {
+                var ev = uniqueEvents[replayCleanupIndex];
+                if (ev.PluginContentPackageHash.IsSome()) { continue; }
+                string description;
+                if (ev.Entity is EntitySpawner && ev.Serializable.GetType() == typeof(EntitySpawner) &&
+                    ev.Data is EntitySpawner.SpawnOrRemove { Entity.Removed: true } data &&
+                    data is (EntitySpawner.SpawnEntity or EntitySpawner.RemoveEntity) && CanDetachSpawn(data.Entity))
+                {
+                    description = $"{(data is EntitySpawner.RemoveEntity ? "Remove" : "Create")} {data.Entity} ({data.ID})";
+                }
+                else if (ev.Entity is Item { Removed: true } target && target.GetType() == typeof(Item) &&
+                    Item.IsStatusEvent(ev.Data))
+                {
+                    description = $"Status {target} ({ev.EntityID})";
+                }
+                else { continue; }
+
+                var msg = new WriteOnlyMessage();
+                try { ev.Write(msg, null); }
+                catch (Exception) { continue; } // Keep the normal writer and its per-client error handling.
+                if (source != HarmonyPatchTransactions.Active || source.IsUpdating || source.Revision != revision ||
+                    uniqueEventsByEntity == null || replayCleanupIndex >= uniqueEvents.Count ||
+                    uniqueEvents[replayCleanupIndex] != ev) { return; }
+
+                var replay = new ServerEntityEvent.ReplayData(msg.Buffer[..msg.LengthBytes], description);
+                if (ev.Entity is EntitySpawner)
+                {
+                    ev.SetData(replay);
+                    continue;
+                }
+
+                // A direct status event also references the item through its target and index key.
+                uniqueEvents[replayCleanupIndex] = new ServerEntityEvent(ev, replay);
+                var bucket = uniqueEventsByEntity[ev.Entity];
+                bucket.Remove(ev);
+                if (bucket.Count == 0) { uniqueEventsByEntity.Remove(ev.Entity); }
+            }
+            if (replayCleanupIndex >= uniqueEvents.Count)
+            {
+                replayCleanupIndex = 0;
+                nextReplayCleanup = Timing.TotalTime + 5.0;
+            }
+        }
+
         public void Update(List<Client> clients)
         {
+            DetachRemovedEntities();
             foreach (BufferedEvent bufferedEvent in bufferedEvents)
             {
                 if (bufferedEvent.Character == null || bufferedEvent.Character.IsDead)
@@ -354,24 +516,29 @@ namespace Barotrauma.Networking
         /// </summary>
         public void Write(in SegmentTableWriter<ServerNetSegment> segmentTable, Client client, IWriteMessage msg, out List<NetEntityEvent> sentEvents)
         {
-            List<NetEntityEvent> eventsToSync = GetEventsToSync(client);
-
-            if (eventsToSync.Count == 0)
+            var eventList = client.NeedsMidRoundSync ? uniqueEvents : events;
+            var (start, count) = GetEventRangeToSync(client, eventList);
+            if (count == 0)
             {
-                sentEvents = eventsToSync;
+                sentEvents = new List<NetEntityEvent>();
                 return;
             }
 
+            // Serializers can create or prune events. Snapshot only what the packet's byte count can represent.
+            int packetCount = Math.Min(count, byte.MaxValue);
+            var eventsToSync = new List<NetEntityEvent>(packetCount);
+            for (int i = 0; i < packetCount; i++) { eventsToSync.Add(eventList[start + i]); }
+
             //too many events for one packet
             //(normal right after a round has just started, don't show a warning if it's been less than 30 seconds)
-            if (eventsToSync.Count > 200 && GameMain.GameSession != null && GameMain.GameSession.RoundDuration > 30.0)
+            if (count > 200 && GameMain.GameSession != null && GameMain.GameSession.RoundDuration > 30.0)
             {
-                if (eventsToSync.Count > 200 && !client.NeedsMidRoundSync && Timing.TotalTime > lastEventCountHighWarning + 2.0)
+                if (!client.NeedsMidRoundSync && Timing.TotalTime > lastEventCountHighWarning + 2.0)
                 {
-                    Color color = eventsToSync.Count > 500 ? Color.Red : Color.Orange;
-                    if (eventsToSync.Count < 300) { color = Color.Yellow; }
-                    string warningMsg = "WARNING: event count very high: " + eventsToSync.Count;
-                    warningMsg += "\n" + GetHighEventCountsWarning(eventsToSync, maxEventsToList: 3);
+                    Color color = count > 500 ? Color.Red : Color.Orange;
+                    if (count < 300) { color = Color.Yellow; }
+                    string warningMsg = "WARNING: event count very high: " + count;
+                    warningMsg += "\n" + GetHighEventCountsWarning(eventList.Skip(start).Take(count), maxEventsToList: 3);
                     if (GameSettings.CurrentConfig.VerboseLogging)
                     {
                         GameServer.Log(warningMsg, ServerLog.MessageType.Error);
@@ -407,8 +574,8 @@ namespace Barotrauma.Networking
         {
             string warningMsg = string.Empty;
 
-            var sortedEvents = events.GroupBy(e => e.Entity.ToString())
-                .Select(e => new { Value = e.First(), Count = e.Count() })
+            var sortedEvents = events.GroupBy(e => e.Entity?.ToString() ?? (e.Data as ServerEntityEvent.ReplayData)?.Description ?? "null")
+                .Select(e => new { e.Key, Value = e.First(), Count = e.Count() })
                 .OrderByDescending(e => e.Count);
 
             int count = 1;
@@ -416,8 +583,8 @@ namespace Barotrauma.Networking
             {
                 Entity targetEntity = sortedEvent.Value.Entity;
                 if (!warningMsg.IsNullOrEmpty()) { warningMsg += "\n"; }
-                warningMsg += count + ". " + (targetEntity?.ToString() ?? "null") + " x" + sortedEvent.Count;
-                if (targetEntity != null && targetEntity.ContentPackage != ContentPackageManager.VanillaCorePackage)
+                warningMsg += count + ". " + sortedEvent.Key + " x" + sortedEvent.Count;
+                if (targetEntity?.ContentPackage != null && targetEntity.ContentPackage != ContentPackageManager.VanillaCorePackage)
                 {
                     warningMsg += $" (content package: {targetEntity.ContentPackage.Name})";
                 }
@@ -429,16 +596,22 @@ namespace Barotrauma.Networking
         }
 
         /// <summary>
-        /// Returns a list of events that should be sent to the client from the eventList 
+        /// Materialize the full vanilla result only for callers of the old API.
         /// </summary>
         private List<NetEntityEvent> GetEventsToSync(Client client)
         {
-            List<NetEntityEvent> eventsToSync = new List<NetEntityEvent>();
-
             var eventList = client.NeedsMidRoundSync ? uniqueEvents : events;
+            var (start, count) = GetEventRangeToSync(client, eventList);
+            var result = new List<NetEntityEvent>(count);
+            for (int i = 0; i < count; i++) { result.Add(eventList[start + i]); }
+            return result;
+        }
 
-            if (eventList.Count == 0) { return eventsToSync; }
-
+        /// <summary>
+        /// Returns the range of events eligible to be sent to this client.
+        /// </summary>
+        private (int Start, int Count) GetEventRangeToSync(Client client, List<ServerEntityEvent> eventList)
+        {
             //find the index of the first event the client hasn't received
             int startIndex = eventList.Count;
             while (startIndex > 0 &&
@@ -447,7 +620,8 @@ namespace Barotrauma.Networking
                 startIndex--;
             }
 
-            for (int i = startIndex; i < eventList.Count; i++)
+            int end = client.NeedsMidRoundSync ? Math.Min(client.UnreceivedEntityEventCount, eventList.Count) : eventList.Count;
+            for (int i = startIndex; i < end; i++)
             {
                 //find the first event that hasn't been sent in roundtriptime or at all
                 client.EntityEventLastSent.TryGetValue(eventList[i].ID, out double lastSent);
@@ -460,22 +634,10 @@ namespace Barotrauma.Networking
                     continue;
                 }
 
-                if (client.NeedsMidRoundSync)
-                {
-                    if (i <= client.UnreceivedEntityEventCount)
-                    {
-                        eventsToSync.AddRange(eventList.GetRange(i, client.UnreceivedEntityEventCount - i));
-                    }
-                }
-                else
-                {
-                    eventsToSync.AddRange(eventList.GetRange(i, eventList.Count - i));
-                }
-
-                break;
+                return (i, end - i);
             }
 
-            return eventsToSync;
+            return (0, 0);
         }
 
         public void InitClientMidRoundSync(Client client)
@@ -619,6 +781,9 @@ namespace Barotrauma.Networking
             lastSentToAll = 0;
 
             uniqueEvents.Clear();
+            uniqueEventsByEntity?.Clear();
+            replayCleanupIndex = 0;
+            nextReplayCleanup = 0;
 
             foreach (Client c in server.ConnectedClients)
             {

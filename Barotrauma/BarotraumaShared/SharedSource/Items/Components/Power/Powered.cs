@@ -1,8 +1,9 @@
-﻿using System;
+using System;
 using Microsoft.Xna.Framework;
 using System.Collections.Generic;
 using System.Linq;
 using Barotrauma.Extensions;
+using Barotrauma.Plugins;
 #if CLIENT
 using Barotrauma.Sounds;
 #endif
@@ -169,10 +170,19 @@ namespace Barotrauma.Items.Components
                 {
                     if (powerIn?.Grid != null) { return powerIn.Grid.Voltage; }
                 }
-                else if (powerOuts.Any())
+                else if (powerOuts.Count > 0)
                 {
-                    IEnumerable<Connection> gridConnections = powerOuts.Where(static conn => conn.Grid != null);
-                    if (gridConnections.Any()) { return gridConnections.Average(static conn => conn.Grid.Voltage); }
+                    // Match Average(float)'s double accumulator and weight each connected output.
+                    double total = 0;
+                    int count = 0;
+                    foreach (var output in powerOuts)
+                    {
+                        if (output.Grid is not { } grid) { continue; }
+                        // Seed from the first value so an all-negative-zero input stays negative zero.
+                        total = count == 0 ? grid.Voltage : total + grid.Voltage;
+                        count++;
+                    }
+                    if (count > 0) { return (float)(total / count); }
                 }
                 
                 if (this is PowerTransfer && item.Condition <= 0.0f)
@@ -601,7 +611,16 @@ namespace Barotrauma.Items.Components
                     //Iterate through all connections in the group to get their minmax power and sum them
                     foreach (Connection c in scrGroup.Connections)
                     {
-                        foreach (var device in c.Item.GetComponents<Powered>())
+                        Item source = c.Item;
+                        if (CanEnumerateDirectly() && source.GetPoweredComponentList() is { } devices)
+                        {
+                            foreach (Powered device in devices)
+                            {
+                                scrGroup.MinMaxPower += device.MinMaxPowerOut(c, grid.Load);
+                            }
+                            continue;
+                        }
+                        foreach (var device in source.GetComponents<Powered>())
                         {
                             scrGroup.MinMaxPower += device.MinMaxPowerOut(c, grid.Load);
                         }
@@ -611,7 +630,16 @@ namespace Barotrauma.Items.Components
                     float addedPower = 0;
                     foreach (Connection c in scrGroup.Connections)
                     {
-                        foreach (var device in c.Item.GetComponents<Powered>())
+                        Item source = c.Item;
+                        if (CanEnumerateDirectly() && source.GetPoweredComponentList() is { } devices)
+                        {
+                            foreach (Powered device in devices)
+                            {
+                                addedPower += device.GetConnectionPowerOut(c, grid.Power, scrGroup.MinMaxPower, grid.Load);
+                            }
+                            continue;
+                        }
+                        foreach (var device in source.GetComponents<Powered>())
                         {
                             addedPower += device.GetConnectionPowerOut(c, grid.Power, scrGroup.MinMaxPower, grid.Load);
                         }
@@ -633,7 +661,13 @@ namespace Barotrauma.Items.Components
                 //Iterate through all connections on that grid and run their gridResolved function
                 foreach (Connection c in grid.Connections)
                 {
-                    foreach (var device in c.Item.GetComponents<Powered>())
+                    Item target = c.Item;
+                    if (CanEnumerateDirectly() && target.GetPoweredComponentList() is { } devices)
+                    {
+                        foreach (Powered device in devices) { device?.GridResolved(c); }
+                        continue;
+                    }
+                    foreach (var device in target.GetComponents<Powered>())
                     {
                         device?.GridResolved(c);
                     }
@@ -644,6 +678,12 @@ namespace Barotrauma.Items.Components
             sw.Stop();
             GameMain.PerformanceCounter.AddElapsedTicks("Update:Power", sw.ElapsedTicks);
 #endif
+
+            // A callback can install a patch during distribution. Recheck the cached
+            // decision before each traversal and leave the current enumerator intact.
+            static bool CanEnumerateDirectly() =>
+                (ModCompability.Optimizations.Blocked & Optimization.PoweredComponents) == 0 &&
+                QueryPatches<Powered>.Components == null;
         }
 
         /// <summary>
@@ -798,13 +838,13 @@ namespace Barotrauma.Items.Components
 
         public void AddSrc(Connection c)
         {
-            if (PowerSourceGroups.ContainsKey(c.Priority))
+            if (PowerSourceGroups.TryGetValue(c.Priority, out var group))
             {
-                PowerSourceGroups[c.Priority].Connections.Add(c);
+                group.Connections.Add(c);
             }
             else
             {
-                PowerSourceGroup group = new PowerSourceGroup();
+                group = new PowerSourceGroup();
                 group.Connections.Add(c);
                 PowerSourceGroups[c.Priority] = group;
             }

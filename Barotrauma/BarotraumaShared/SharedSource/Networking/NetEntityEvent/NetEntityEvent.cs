@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Barotrauma.Plugins;
 
 namespace Barotrauma.Networking
@@ -19,7 +19,12 @@ namespace Barotrauma.Networking
         /// </summary>
         public readonly Option<uint> PluginContentPackageHash;
 
+#if SERVER
+        private readonly ushort detachedEntityID;
+        public UInt16 EntityID => Entity?.ID ?? detachedEntityID;
+#else
         public UInt16 EntityID => Entity.ID;
+#endif
 
         //arbitrary extra data that will be passed to the Write method of the serializable entity
         //(the index of an itemcomponent for example)
@@ -33,6 +38,14 @@ namespace Barotrauma.Networking
             this.Entity = serializableEntity as Entity;
             this.PluginContentPackageHash = pluginContentPackageHash;
         }
+
+#if SERVER
+        private protected NetEntityEvent(ushort entityID, ushort id)
+        {
+            detachedEntityID = entityID;
+            ID = id;
+        }
+#endif
 
         public void SetData(IData data)
         {

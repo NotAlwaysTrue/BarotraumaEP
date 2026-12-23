@@ -1,5 +1,6 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
+using Barotrauma.Plugins;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Immutable;
@@ -452,6 +453,26 @@ namespace Barotrauma
         private Stopwatch StopWatch => sw ??= new Stopwatch();
         private readonly List<(Item item, float priority)> itemCandidates = new List<(Item, float)>();
         private List<Item> itemList;
+        private List<Item> ownedSearchItems;
+        private object searchRevision;
+        private bool searching;
+
+        // Filters and priority callbacks can synchronously restart the same objective.
+        private readonly struct SearchScope : IDisposable
+        {
+            private readonly AIObjectiveGetItem owner;
+            public readonly bool Reentrant;
+
+            public SearchScope(AIObjectiveGetItem owner)
+            {
+                this.owner = owner;
+                Reentrant = owner.searching;
+                owner.searching = true;
+            }
+
+            public void Dispose() => owner.searching = Reentrant;
+        }
+
         private void FindTargetItem()
         {
             if (IdentifiersOrTags == null)
@@ -465,6 +486,7 @@ namespace Barotrauma
                 }
                 return;
             }
+            using var scope = new SearchScope(this);
             if (HumanAIController.DebugAI)
             {
                 StopWatch.Restart();
@@ -479,7 +501,25 @@ namespace Barotrauma
             if (currentSearchIndex == 0)
             {
                 itemCandidates.Clear();
-                itemList = character.Submarine.GetItems(alsoFromConnectedSubs: true);
+                var state = ModCompability.Optimizations;
+                if (scope.Reentrant || !ModCompability.IsMainThread || GetType().Assembly != typeof(AIObjectiveGetItem).Assembly ||
+                    (state.Blocked & Optimization.ItemSearch) != 0 ||
+                    (ownedSearchItems != null && !ReferenceEquals(itemList, ownedSearchItems)))
+                {
+                    ownedSearchItems = null;
+                    searchRevision = null;
+                    itemList = character.Submarine.GetItems(alsoFromConnectedSubs: true);
+                }
+                else
+                {
+                    // A patch may have observed the previous list even if it was removed
+                    // between searches. Only reuse a private list from the same patch revision.
+                    bool reused = ownedSearchItems != null && ReferenceEquals(searchRevision, state.ItemSearchRevision);
+                    var items = reused ? ownedSearchItems : new List<Item>();
+                    character.Submarine.FillItemSearch(items);
+                    itemList = ownedSearchItems = items;
+                    searchRevision = state.ItemSearchRevision;
+                }
             }
             int itemsPerFrame = (int)MathHelper.Lerp(30, 300, MathUtils.InverseLerp(10, 100, priority));
             int checkedItems = 0;
@@ -798,6 +838,16 @@ namespace Barotrauma
         protected override void OnAbandon()
         {
             base.OnAbandon();
+            if (Abandon && !searching && ownedSearchItems != null)
+            {
+                if (ReferenceEquals(itemList, ownedSearchItems))
+                {
+                    itemList = null;
+                    currentSearchIndex = 0;
+                }
+                ownedSearchItems = null;
+                searchRevision = null;
+            }
             if (moveToTarget != null)
             {
 #if DEBUG

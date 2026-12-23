@@ -21,6 +21,8 @@ namespace Barotrauma.Networking
 
         private readonly IntPtr captureDevice;
 
+        private Thread captureThread;
+        private bool capturing;
         private ThreadManager.WorkScope captureWork;
 
         private readonly OpusEncoder encoder;
@@ -149,7 +151,7 @@ namespace Barotrauma.Networking
 
             try
             {
-                captureWork = ThreadManager.Instance.StartScopedThread("VoipCapture", UpdateCapture);
+                captureWork = ThreadManager.Instance.StartScopedThread("VoipCapture", CaptureLoop);
             }
             catch
             {
@@ -178,12 +180,18 @@ namespace Barotrauma.Networking
         bool prevCaptured = true;
         int captureTimer;
 
+        private void UpdateCapture() => CaptureLoop(captureWork?.Stopping ?? CancellationToken.None);
+
+        private void FillBuffer() => FillCaptureBuffer(captureWork?.Stopping ?? CancellationToken.None);
+
         // This method runs on the capture thread. Avoid touching game state the main thread may be mutating.
-        private void UpdateCapture(CancellationToken stopping)
+        private void CaptureLoop(CancellationToken stopping)
         {
+            captureThread = Thread.CurrentThread;
             Array.Copy(uncompressedBuffer, 0, prevUncompressedBuffer, 0, VoipConfig.BUFFER_SIZE);
             Array.Clear(uncompressedBuffer, 0, VoipConfig.BUFFER_SIZE);
             nativeBuffer = Marshal.AllocHGlobal(VoipConfig.BUFFER_SIZE * 2);
+            capturing = true;
             try
             {
                 while (!stopping.IsCancellationRequested)
@@ -208,7 +216,7 @@ namespace Barotrauma.Networking
                         }
                     }
 
-                    FillBuffer(stopping);
+                    FillCaptureBuffer(stopping);
                     if (stopping.IsCancellationRequested) { break; }
 
                     alcError = Alc.GetError(captureDevice);
@@ -309,6 +317,7 @@ namespace Barotrauma.Networking
             }
             finally
             {
+                capturing = false;
                 Marshal.FreeHGlobal(nativeBuffer);
             }
         }
@@ -317,7 +326,7 @@ namespace Barotrauma.Networking
         private int overridePos;
         private readonly short[] overrideBuf = new short[VoipConfig.BUFFER_SIZE];
 
-        private void FillBuffer(CancellationToken stopping)
+        private void FillCaptureBuffer(CancellationToken stopping)
         {
             if (overrideSound != null)
             {
@@ -393,6 +402,7 @@ namespace Barotrauma.Networking
             Instance = null;
             captureWork?.Dispose();
             captureWork = null;
+            captureThread = null;
             if (captureDevice != IntPtr.Zero) { Alc.CaptureCloseDevice(captureDevice); }
         }
         

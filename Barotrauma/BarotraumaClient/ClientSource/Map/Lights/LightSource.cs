@@ -1,10 +1,12 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Xml.Linq;
 
 namespace Barotrauma.Lights
@@ -267,7 +269,7 @@ namespace Barotrauma.Lights
                     }
                 }
                 needsRecalculation = value;
-                if (needsRecalculation && state != LightVertexState.UpToDate)
+                if (needsRecalculation && VertexState != LightVertexState.UpToDate)
                 {
                     //if we're currently recalculating light vertices, mark that we need to recalculate them again after it's done
                     needsRecalculationWhenUpToDate = true;
@@ -287,7 +289,13 @@ namespace Barotrauma.Lights
             PendingVertexRecalculation,
         }
 
+        // The volatile field modifier changes the CLR signature. Keep acquire/release on accesses.
         private LightVertexState state;
+        private LightVertexState VertexState
+        {
+            get => (LightVertexState)Volatile.Read(ref Unsafe.As<LightVertexState, int>(ref state));
+            set => Volatile.Write(ref Unsafe.As<LightVertexState, int>(ref state), (int)value);
+        }
 
         private Vector2 calculatedDrawPos;
 
@@ -738,6 +746,11 @@ namespace Barotrauma.Lights
         private static readonly object mutex = new object();
 
         private readonly List<Segment> visibleSegments = new List<Segment>();
+
+        // A hull can move before the ray worker runs. Never share its mutable segments with the worker.
+        private readonly List<RaySegment> raySegments = new();
+
+
         private readonly List<SegmentPoint> points = new List<SegmentPoint>();
         private readonly List<Vector2> verts = new List<Vector2>();
         private readonly SegmentPoint[] boundaryCorners = new SegmentPoint[4];
@@ -745,7 +758,7 @@ namespace Barotrauma.Lights
         {
             if (!CastShadows || Range < 1.0f || Color.A < 1) 
             {
-                state = LightVertexState.PendingVertexRecalculation;
+                VertexState = LightVertexState.PendingVertexRecalculation;
                 return;            
             }
 
@@ -753,6 +766,7 @@ namespace Barotrauma.Lights
             if (ParentSub != null) { drawPos += ParentSub.DrawPosition; }
 
             visibleSegments.Clear();
+            raySegments.Clear();
             foreach (ConvexHullList chList in convexHullsInRange)
             {
                 foreach (ConvexHull hull in chList.List)
@@ -764,14 +778,7 @@ namespace Barotrauma.Lights
                         lock (mutex)
                         {
                             hull.RefreshWorldPositions();
-                            hull.GetVisibleSegments(drawPos, visibleSegments);    
-                            foreach (var visibleSegment in visibleSegments)
-                            {
-                                if (visibleSegment.ConvexHull?.ParentEntity?.Submarine != null)
-                                {
-                                    visibleSegment.SubmarineDrawPos = visibleSegment.ConvexHull.ParentEntity.Submarine.DrawPosition;
-                                }
-                            }
+                            hull.CaptureVisibleSegments(drawPos, visibleSegments, raySegments);
                         }
                     }
                 }
@@ -791,16 +798,18 @@ namespace Barotrauma.Lights
                 }
             }
 
-            state = LightVertexState.PendingRayCasts;
+            VertexState = LightVertexState.PendingRayCasts;
             GameMain.LightManager.AddRayCastTask(this, drawPos, rotation);
         }
 
         const float MinPointDistance = 6;
 
-        public void RayCastTask(Vector2 drawPos, float rotation)
-        {
-            visibleConvexHulls.Clear();
+        private (Vector2 Offset, float Extent)? queuedRayCastBounds;
 
+        internal void CaptureRayCastBounds() => queuedRayCastBounds = GetRayCastBounds();
+
+        private (Vector2 Offset, float Extent) GetRayCastBounds()
+        {
             Vector2 drawOffset = Vector2.Zero;
             float boundsExtended = TextureRange;
             if (OverrideLightTexture != null)
@@ -825,6 +834,14 @@ namespace Barotrauma.Lights
                 drawOffset.X = -origin.X * cos - origin.Y * sin;
                 drawOffset.Y = origin.X * sin + origin.Y * cos;
             }
+            return (drawOffset, boundsExtended);
+        }
+
+        public void RayCastTask(Vector2 drawPos, float rotation)
+        {
+            visibleConvexHulls.Clear();
+            var (drawOffset, boundsExtended) = queuedRayCastBounds ?? GetRayCastBounds();
+            queuedRayCastBounds = null;
 
             //add a square-shaped boundary to make sure we've got something to construct the triangles from
             //even if there aren't enough hull segments around the light source
@@ -839,30 +856,30 @@ namespace Barotrauma.Lights
 
             for (int i = 0; i < 4; i++)
             {
-                var s = new Segment(boundaryCorners[i], boundaryCorners[(i + 1) % 4], null);
-                visibleSegments.Add(s);
+                var s = new RaySegment(boundaryCorners[i], boundaryCorners[(i + 1) % 4], null);
+                raySegments.Add(s);
             }
 
             lock (mutex)
             {
                 //Generate new points at the intersections between segments
                 //This is necessary for the light volume to generate properly on some subs
-                for (int i = 0; i < visibleSegments.Count; i++)
+                for (int i = 0; i < raySegments.Count; i++)
                 {
-                    Vector2 p1a = visibleSegments[i].Start.WorldPos;
-                    Vector2 p1b = visibleSegments[i].End.WorldPos;
+                    Vector2 p1a = raySegments[i].Start.WorldPos;
+                    Vector2 p1b = raySegments[i].End.WorldPos;
 
-                    for (int j = i + 1; j < visibleSegments.Count; j++)
+                    for (int j = i + 1; j < raySegments.Count; j++)
                     {
                         //ignore intersections between parallel axis-aligned segments
-                        if (visibleSegments[i].IsAxisAligned && visibleSegments[j].IsAxisAligned &&
-                            visibleSegments[i].IsHorizontal == visibleSegments[j].IsHorizontal)
+                        if (raySegments[i].IsAxisAligned && raySegments[j].IsAxisAligned &&
+                            raySegments[i].IsHorizontal == raySegments[j].IsHorizontal)
                         {
                             continue;
                         }
 
-                        Vector2 p2a = visibleSegments[j].Start.WorldPos;
-                        Vector2 p2b = visibleSegments[j].End.WorldPos;
+                        Vector2 p2a = raySegments[j].Start.WorldPos;
+                        Vector2 p2b = raySegments[j].End.WorldPos;
 
                         if (Vector2.DistanceSquared(p1a, p2a) < 5.0f ||
                             Vector2.DistanceSquared(p1a, p2b) < 5.0f ||
@@ -874,13 +891,13 @@ namespace Barotrauma.Lights
 
                         bool intersects;
                         Vector2 intersection = Vector2.Zero;
-                        if (visibleSegments[i].IsAxisAligned)
+                        if (raySegments[i].IsAxisAligned)
                         {
-                            intersects = MathUtils.GetAxisAlignedLineIntersection(p2a, p2b, p1a, p1b, visibleSegments[i].IsHorizontal, out intersection);
+                            intersects = MathUtils.GetAxisAlignedLineIntersection(p2a, p2b, p1a, p1b, raySegments[i].IsHorizontal, out intersection);
                         }
-                        else if (visibleSegments[j].IsAxisAligned)
+                        else if (raySegments[j].IsAxisAligned)
                         {
-                            intersects = MathUtils.GetAxisAlignedLineIntersection(p1a, p1b, p2a, p2b, visibleSegments[j].IsHorizontal, out intersection);
+                            intersects = MathUtils.GetAxisAlignedLineIntersection(p1a, p1b, p2a, p2b, raySegments[j].IsHorizontal, out intersection);
                         }
                         else
                         {
@@ -889,10 +906,10 @@ namespace Barotrauma.Lights
 
                         if (intersects)
                         {
-                            SegmentPoint start = visibleSegments[i].Start;
-                            SegmentPoint end = visibleSegments[i].End;
+                            SegmentPoint start = raySegments[i].Start;
+                            SegmentPoint end = raySegments[i].End;
                             SegmentPoint mid = new SegmentPoint(intersection, null);
-                            mid.Pos -= visibleSegments[i].SubmarineDrawPos;
+                            mid.Pos -= raySegments[i].SubmarineDrawPos;
 
                             if (Vector2.DistanceSquared(start.WorldPos, mid.WorldPos) < 5.0f ||
                                 Vector2.DistanceSquared(end.WorldPos, mid.WorldPos) < 5.0f)
@@ -900,18 +917,20 @@ namespace Barotrauma.Lights
                                 continue;
                             }
 
-                            Segment seg1 = new Segment(start, mid, visibleSegments[i].ConvexHull)
+                            RaySegment seg1 = new RaySegment(start, mid, raySegments[i].ConvexHull)
                             {
-                                IsHorizontal = visibleSegments[i].IsHorizontal,
+                                IsHorizontal = raySegments[i].IsHorizontal,
+                                SubmarineDrawPos = raySegments[i].SubmarineDrawPos
                             };
 
-                            Segment seg2 = new Segment(mid, end, visibleSegments[i].ConvexHull)
+                            RaySegment seg2 = new RaySegment(mid, end, raySegments[i].ConvexHull)
                             {
-                                IsHorizontal = visibleSegments[i].IsHorizontal
+                                IsHorizontal = raySegments[i].IsHorizontal,
+                                SubmarineDrawPos = raySegments[i].SubmarineDrawPos
                             };
 
-                            visibleSegments[i] = seg1;
-                            visibleSegments.Insert(i + 1, seg2);
+                            raySegments[i] = seg1;
+                            raySegments.Insert(i + 1, seg2);
                             i--;
                             break;
                         }
@@ -920,15 +939,15 @@ namespace Barotrauma.Lights
 
                 points.Clear();
                 //remove segments that fall out of bounds
-                for (int i = 0; i < visibleSegments.Count; i++)
+                for (int i = 0; i < raySegments.Count; i++)
                 {
-                    Segment s = visibleSegments[i];
+                    RaySegment s = raySegments[i];
                     if (Math.Abs(s.Start.WorldPos.X - drawPos.X - drawOffset.X) > boundsExtended + 1.0f ||
                         Math.Abs(s.Start.WorldPos.Y - drawPos.Y - drawOffset.Y) > boundsExtended + 1.0f ||
                         Math.Abs(s.End.WorldPos.X - drawPos.X - drawOffset.X) > boundsExtended + 1.0f ||
                         Math.Abs(s.End.WorldPos.Y - drawPos.Y - drawOffset.Y) > boundsExtended + 1.0f)
                     {
-                        visibleSegments.RemoveAt(i);
+                        raySegments.RemoveAt(i);
                         i--;
                     }
                     else
@@ -967,7 +986,7 @@ namespace Barotrauma.Lights
                     DebugConsole.ThrowError(sb.ToString(), e);
                 }
 
-                visibleSegments.Sort((s1, s2) =>
+                raySegments.Sort((s1, s2) =>
                     MathUtils.LineToPointDistanceSquared(s1.Start.WorldPos, s1.End.WorldPos, drawPos)
                     .CompareTo(MathUtils.LineToPointDistanceSquared(s2.Start.WorldPos, s2.End.WorldPos, drawPos)));
 
@@ -982,13 +1001,13 @@ namespace Barotrauma.Lights
                     Vector2 dirNormal = new Vector2(-dir.Y, dir.X) * MinPointDistance;
 
                     //do two slightly offset raycasts to hit the segment itself and whatever's behind it
-                    var intersection1 = RayCast(drawPos, drawPos + dir * boundsExtended * 2 - dirNormal, visibleSegments);
+                    var intersection1 = RayCastSnapshot(drawPos, drawPos + dir * boundsExtended * 2 - dirNormal, raySegments);
                     if (intersection1.index < 0) { break; }
-                    var intersection2 = RayCast(drawPos, drawPos + dir * boundsExtended * 2 + dirNormal, visibleSegments);
+                    var intersection2 = RayCastSnapshot(drawPos, drawPos + dir * boundsExtended * 2 + dirNormal, raySegments);
                     if (intersection2.index < 0) { break; }
 
-                    Segment seg1 = visibleSegments[intersection1.index];
-                    Segment seg2 = visibleSegments[intersection2.index];
+                    RaySegment seg1 = raySegments[intersection1.index];
+                    RaySegment seg2 = raySegments[intersection2.index];
 
                     bool isPoint1 = MathUtils.LineToPointDistanceSquared(seg1.Start.WorldPos, seg1.End.WorldPos, p.WorldPos) < 25.0f;
                     bool isPoint2 = MathUtils.LineToPointDistanceSquared(seg2.Start.WorldPos, seg2.End.WorldPos, p.WorldPos) < 25.0f;
@@ -1077,10 +1096,13 @@ namespace Barotrauma.Lights
 
 
             calculatedDrawPos = drawPos;
-            state = LightVertexState.PendingVertexRecalculation;
+            VertexState = LightVertexState.PendingVertexRecalculation;
         }
 
-        private static (int index, Vector2 pos) RayCast(Vector2 rayStart, Vector2 rayEnd, List<Segment> segments)
+        private static (int index, Vector2 pos) RayCast(Vector2 rayStart, Vector2 rayEnd, List<Segment> segments) =>
+            RayCastSnapshot(rayStart, rayEnd, segments.ConvertAll(static segment => new RaySegment(segment)));
+
+        private static (int index, Vector2 pos) RayCastSnapshot(Vector2 rayStart, Vector2 rayEnd, List<RaySegment> segments)
         {
             Vector2? closestIntersection = null;
             int segment = -1;
@@ -1092,7 +1114,7 @@ namespace Barotrauma.Lights
 
             for (int i = 0; i < segments.Count; i++)
             {
-                Segment s = segments[i];
+                RaySegment s = segments[i];
 
                 //segment's end position always has a higher or equal y coordinate than the start position
                 //so we can do this comparison and skip segments that are at the wrong side of the ray
@@ -1536,12 +1558,14 @@ namespace Barotrauma.Lights
 
             if (NeedsRecalculation && allowRecalculation)
             {
-                if (state == LightVertexState.UpToDate)
+                if (VertexState == LightVertexState.UpToDate)
                 {
                     recalculationCount++;
                     FindRaycastHits();
                 }
-                else if (state == LightVertexState.PendingVertexRecalculation)
+                // The worker sets the vertex state before releasing the light's queue entry.
+                // Consume the result after release so a follow-up request can be queued immediately.
+                else if (VertexState == LightVertexState.PendingVertexRecalculation && !GameMain.LightManager.HasScheduledRayCast(this))
                 {
                     if (verts == null)
                     {
@@ -1567,7 +1591,7 @@ namespace Barotrauma.Lights
                     NeedsRecalculation = needsRecalculationWhenUpToDate;
                     needsRecalculationWhenUpToDate = false;
 
-                    state = LightVertexState.UpToDate;
+                    VertexState = LightVertexState.UpToDate;
                 }
             }
 

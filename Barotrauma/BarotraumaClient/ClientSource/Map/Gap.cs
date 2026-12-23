@@ -1,4 +1,4 @@
-﻿using FarseerPhysics;
+using FarseerPhysics;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
@@ -132,7 +132,10 @@ namespace Barotrauma
             }
         }
 
-        internal void EmitParticles(float deltaTime, float targetWaterVolume)
+        private void EmitParticles(float deltaTime) =>
+            EmitParticlesAtVolume(deltaTime, flowTargetHull?.WaterVolume ?? 0.0f);
+
+        internal void EmitParticlesAtVolume(float deltaTime, float targetWaterVolume)
         {
             if (linkedTo.Count == 2 && linkedTo[0] is Hull hull1 && linkedTo[1] is Hull hull2)
             {

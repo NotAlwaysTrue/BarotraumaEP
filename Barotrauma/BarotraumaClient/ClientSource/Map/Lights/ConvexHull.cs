@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
 using System.Collections.Generic;
@@ -21,6 +21,7 @@ namespace Barotrauma.Lights
         }
     }
 
+    // A queued light owns a value copy of both endpoints even when another light refreshes the hull.
     class Segment
     {
         public SegmentPoint Start;
@@ -33,20 +34,45 @@ namespace Barotrauma.Lights
 
         public Vector2 SubmarineDrawPos;
 
-        public Segment(SegmentPoint start, SegmentPoint end, ConvexHull convexHull)
-        {
-            if (start.Pos.Y > end.Pos.Y)
-            {
-                (end, start) = (start, end);
-            }
+        public Segment(SegmentPoint start, SegmentPoint end, ConvexHull convexHull) =>
+            Reset(start, end, convexHull);
 
+        internal void Reset(SegmentPoint start, SegmentPoint end, ConvexHull convexHull)
+        {
+            var geometry = new RaySegment(start, end, convexHull);
+            Start = geometry.Start;
+            End = geometry.End;
+            ConvexHull = convexHull;
+            IsHorizontal = geometry.IsHorizontal;
+            IsAxisAligned = geometry.IsAxisAligned;
+            SubmarineDrawPos = default;
+        }
+    }
+
+    internal struct RaySegment
+    {
+        internal SegmentPoint Start, End;
+        internal ConvexHull ConvexHull;
+        internal bool IsHorizontal, IsAxisAligned;
+        internal Vector2 SubmarineDrawPos;
+
+        internal RaySegment(Segment source)
+        {
+            Start = source.Start;
+            End = source.End;
+            ConvexHull = source.ConvexHull;
+            IsHorizontal = source.IsHorizontal;
+            IsAxisAligned = source.IsAxisAligned;
+            SubmarineDrawPos = source.SubmarineDrawPos;
+        }
+
+        internal RaySegment(SegmentPoint start, SegmentPoint end, ConvexHull hull)
+        {
+            if (start.Pos.Y > end.Pos.Y) { (end, start) = (start, end); }
+            start.ConvexHull = end.ConvexHull = hull;
             Start = start;
             End = end;
-            ConvexHull = convexHull;
-
-            start.ConvexHull = convexHull;
-            end.ConvexHull = convexHull;
-
+            ConvexHull = hull;
             IsHorizontal = Math.Abs(start.Pos.X - end.Pos.X) > Math.Abs(start.Pos.Y - end.Pos.Y);
             IsAxisAligned = Math.Abs(start.Pos.X - end.Pos.X) < 0.1f || Math.Abs(start.Pos.Y - end.Pos.Y) < 0.001f;
         }
@@ -420,7 +446,8 @@ namespace Barotrauma.Lights
             }
             for (int i = 0; i < 4; i++)
             {
-                segments[i] = new Segment(vertices[i], vertices[(i + 1) % 4], this);
+                if (segments[i] == null) { segments[i] = new Segment(vertices[i], vertices[(i + 1) % 4], this); }
+                else { segments[i].Reset(vertices[i], vertices[(i + 1) % 4], this); }
             }
 
             CalculateDimensions();
@@ -457,13 +484,19 @@ namespace Barotrauma.Lights
         /// <summary>
         /// Returns the segments that are facing towards viewPosition
         /// </summary>
-        public void GetVisibleSegments(Vector2 viewPosition, List<Segment> visibleSegments)
-        {            
+        public void GetVisibleSegments(Vector2 viewPosition, List<Segment> visibleSegments) =>
+            CaptureVisibleSegments(viewPosition, visibleSegments, null);
+
+        internal void CaptureVisibleSegments(Vector2 viewPosition, List<Segment> visibleSegments, List<RaySegment> snapshots)
+        {
             for (int i = 0; i < 4; i++)
             {
                 if (IsSegmentFacing(vertices[i].WorldPos, vertices[(i + 1) % 4].WorldPos, viewPosition))
                 {
-                    visibleSegments.Add(segments[i]);
+                    var segment = segments[i];
+                    segment.SubmarineDrawPos = ParentEntity?.Submarine?.DrawPosition ?? Vector2.Zero;
+                    visibleSegments.Add(segment);
+                    snapshots?.Add(new RaySegment(segment));
                 }
             }
         }
@@ -504,24 +537,44 @@ namespace Barotrauma.Lights
             }
         }
 
+        internal readonly record struct LosSegment(ConvexHull Hull, Vector2 ViewPosition, Vector3 DrawOffset,
+            Vector2 Start, Vector2 End, bool ReverseWinding)
+        {
+            // Projecting an endpoint at the viewpoint would normalize a zero direction.
+            internal bool CanProject =>
+                Vector2.DistanceSquared(Start, End) >= 1.0f &&
+                Vector2.DistanceSquared(ViewPosition, Start) > 0.0f &&
+                Vector2.DistanceSquared(ViewPosition, End) > 0.0f;
+
+            internal void CalculateVertices()
+            {
+                Hull.CalculateShadowVertices(this);
+                Hull.CalculatePenumbraVertices(this);
+            }
+        }
+
+        internal LosSegment CaptureLosSegment(Vector2 localView, Vector2 drawOffset) =>
+            new(this, localView, new Vector3(drawOffset, 0.0f),
+                losVertices[0].Pos + losOffsets[0], losVertices[1].Pos + losOffsets[1],
+                IsSegmentFacing(losVertices[0].Pos, losVertices[1].Pos, localView));
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public void CalculateLosVertices(Vector2 lightSourcePos)
         {
-            Vector3 offset = Vector3.Zero;
-            if (ParentEntity != null && ParentEntity.Submarine != null)
-            {
-                offset = new Vector3(ParentEntity.Submarine.DrawPosition.X, ParentEntity.Submarine.DrawPosition.Y, 0.0f);
-            }
+            CalculateShadowVertices(CaptureLosSegment(lightSourcePos, ParentEntity?.Submarine?.DrawPosition ?? Vector2.Zero));
+            CalculateLosPenumbraVertices(lightSourcePos);
+        }
 
+        private void CalculateShadowVertices(in LosSegment segment)
+        {
+            Vector2 lightSourcePos = segment.ViewPosition;
+            Vector3 offset = segment.DrawOffset;
             ShadowVertexCount = 0;
-
-            for (int i = 0; i < losVertices.Length; i++)
+            if (!segment.CanProject) { return; }
+            for (int i = 0; i < 2; i++)
             {
-                int currentIndex = i;
-                int nextIndex = (currentIndex + 1) % 2;
-                Vector3 vertexPos0 = new Vector3(losVertices[currentIndex].Pos + losOffsets[currentIndex], 0.0f);
-                Vector3 vertexPos1 = new Vector3(losVertices[nextIndex].Pos + losOffsets[nextIndex], 0.0f);
-
-                if (Vector3.DistanceSquared(vertexPos0, vertexPos1) < 1.0f) { continue; }
+                Vector3 vertexPos0 = new Vector3(i == 0 ? segment.Start : segment.End, 0.0f);
+                Vector3 vertexPos1 = new Vector3(i == 0 ? segment.End : segment.Start, 0.0f);
 
                 Vector3 L2P0 = vertexPos0 - new Vector3(lightSourcePos, 0);
                 L2P0.Normalize();
@@ -570,12 +623,11 @@ namespace Barotrauma.Lights
                 ShadowVertexCount += 6;
             }
 
-            if (IsSegmentFacing(losVertices[0].Pos, losVertices[1].Pos, lightSourcePos))
+            if (segment.ReverseWinding)
             {
                 Array.Reverse(ShadowVertices, 0, ShadowVertexCount);
             }
 
-            CalculateLosPenumbraVertices(lightSourcePos);
         }
 
         private static bool IsSegmentFacing(Vector2 segmentPos1, Vector2 segmentPos2, Vector2 viewPosition)
@@ -588,24 +640,21 @@ namespace Barotrauma.Lights
             return Vector2.Dot(segmentNormal, viewDirection) > 0;
         }
 
-        private void CalculateLosPenumbraVertices(Vector2 lightSourcePos)
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private void CalculateLosPenumbraVertices(Vector2 lightSourcePos) =>
+            CalculatePenumbraVertices(CaptureLosSegment(lightSourcePos, ParentEntity?.Submarine?.DrawPosition ?? Vector2.Zero));
+
+        private void CalculatePenumbraVertices(in LosSegment segment)
         {
-            Vector3 offset = Vector3.Zero;
-            if (ParentEntity != null && ParentEntity.Submarine != null)
-            {
-                offset = new Vector3(ParentEntity.Submarine.DrawPosition.X, ParentEntity.Submarine.DrawPosition.Y, 0.0f);
-            }
-
+            Vector2 lightSourcePos = segment.ViewPosition;
+            Vector3 offset = segment.DrawOffset;
             PenumbraVertexCount = 0;
-            for (int i = 0; i < losVertices.Length; i++)
+            if (!segment.CanProject) { return; }
+            for (int i = 0; i < 2; i++)
             {
-                int currentIndex = i;
-                int nextIndex = (i + 1) % 2;
-                Vector2 vertexPos0 = losVertices[currentIndex].Pos + losOffsets[currentIndex];
-                Vector2 vertexPos1 = losVertices[nextIndex].Pos + losOffsets[nextIndex];
+                Vector2 vertexPos0 = i == 0 ? segment.Start : segment.End;
+                Vector2 vertexPos1 = i == 0 ? segment.End : segment.Start;
 
-                if (Vector2.DistanceSquared(vertexPos0, vertexPos1) < 1.0f) { continue; }
-                      
                 Vector3 penumbraStart = new Vector3(vertexPos0, 0.0f);
 
                 PenumbraVertices[PenumbraVertexCount] = new VertexPositionTexture

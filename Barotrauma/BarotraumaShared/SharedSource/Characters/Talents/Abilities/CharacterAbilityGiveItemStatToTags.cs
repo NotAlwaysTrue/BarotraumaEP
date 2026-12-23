@@ -1,6 +1,7 @@
 #nullable enable
 
 using System.Collections.Immutable;
+using System.Linq;
 
 namespace Barotrauma.Abilities
 {
@@ -41,10 +42,19 @@ namespace Barotrauma.Abilities
         {
             if (Character is null) { return; }
 
+            // Vanilla abilities use one tag. Unpack it once per scan to avoid boxing
+            // an immutable set enumerator per item. Keep patched overloads observable.
+            var patches = Plugins.HarmonyPatchTransactions.Active;
+            var state = patches?.GetOptimizationState();
+            bool singleTag = tags.Count == 1 && state != null &&
+                (state.Blocked & Plugins.Optimization.ItemStatTags) == 0;
+            Identifier tag = singleTag ? tags.First() : default;
             foreach (Item item in Item.ItemList)
             {
                 if (item.Submarine?.TeamID != Character.TeamID) { continue; }
-                if (item.HasTag(tags) || tags.Contains(item.Prefab.Identifier))
+                // A previous item can install a hook while applying the stat.
+                bool matchesTag = singleTag && patches!.IsCurrent(state!.Revision) ? item.HasTag(tag) : item.HasTag(tags);
+                if (matchesTag || tags.Contains(item.Prefab.Identifier))
                 {
                     item.StatManager.ApplyStat(stat, stackable, save, value, CharacterTalent);
                 }

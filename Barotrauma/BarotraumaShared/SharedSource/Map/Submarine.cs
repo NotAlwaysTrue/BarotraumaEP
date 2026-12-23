@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.IO;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
@@ -1633,7 +1633,14 @@ namespace Barotrauma
         public List<Structure> GetWalls(bool alsoFromConnectedSubs) => GetEntities(alsoFromConnectedSubs, Structure.WallList);
 
         /// <param name="includingConnectedSubs">Note that connected subs of a different type (e.g. an outpost the sub is docked to) aren't included.</param>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public List<T> GetEntities<T>(bool includingConnectedSubs, List<T> list) where T : MapEntity
+        {
+            var patch = Plugins.QueryPatches<T>.EntityList;
+            return patch == null ? GetEntityListCore(includingConnectedSubs, list) : patch(this, includingConnectedSubs, list);
+        }
+
+        private List<T> GetEntityListCore<T>(bool includingConnectedSubs, List<T> list) where T : MapEntity
         {
             return list.FindAll(e => IsEntityFoundOnThisSub(e, includingConnectedSubs));
         }
@@ -1660,7 +1667,14 @@ namespace Barotrauma
             return containers;
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public IEnumerable<T> GetEntities<T>(bool includingConnectedSubs, IEnumerable<T> list) where T : MapEntity
+        {
+            var patch = Plugins.QueryPatches<T>.Entities;
+            return patch == null ? GetEntitiesCore(includingConnectedSubs, list) : patch(this, includingConnectedSubs, list);
+        }
+
+        private IEnumerable<T> GetEntitiesCore<T>(bool includingConnectedSubs, IEnumerable<T> list) where T : MapEntity
         {
             return list.Where(e => IsEntityFoundOnThisSub(e, includingConnectedSubs));
         }

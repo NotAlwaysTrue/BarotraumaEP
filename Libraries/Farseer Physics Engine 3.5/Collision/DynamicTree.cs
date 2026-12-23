@@ -74,6 +74,8 @@ namespace FarseerPhysics.Collision
     /// </summary>
     public class DynamicTree<T>
     {
+        // Legacy instance storage must not be shared by concurrent or nested casts.
+        private Stack<int> _raycastStack = new Stack<int>();
         [ThreadStatic]
         private static Stack<int> _spareRayCastStack;
         private Stack<int> _queryStack = new Stack<int>(256);
@@ -358,7 +360,8 @@ namespace FarseerPhysics.Collision
                     continue;
                 }
 
-                TreeNode<T> node = _nodes[nodeId];
+                // ProjectEP: avoid copying fixture data on every broad-phase visit.
+                ref TreeNode<T> node = ref _nodes[nodeId];
                 if (node.Body != body && AABB.TestOverlap(ref node.AABB, ref aabb))
                 {
                     if (node.IsLeaf())
@@ -579,6 +582,8 @@ namespace FarseerPhysics.Collision
         {
             Debug.Assert(0 <= nodeId && nodeId < _nodeCapacity);
             Debug.Assert(0 < _nodeCount);
+            _nodes[nodeId].Body = null;
+            _nodes[nodeId].UserData = default(T);
             _nodes[nodeId].ParentOrNext = _freeList;
             _nodes[nodeId].Height = -1;
             _freeList = nodeId;

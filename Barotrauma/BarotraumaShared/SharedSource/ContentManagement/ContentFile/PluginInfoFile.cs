@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using Barotrauma.Plugins;
 using System;
@@ -91,10 +91,12 @@ namespace Barotrauma
                 throw new Exception("Loading multiple main plugin assemblies at the same time is not supported.");
             }
 
-            var result = PluginLoader.TryLoadPlugin(this);
+            var result = PluginLoader.TryLoadPluginWithDetails(this, out string? failureDetails);
             if (result is not PluginLoadResult.Success)
             {
-                DebugConsole.ThrowError($"Failed to load plugin \"{MainPluginInfo.AssemblyPath.Value}\": {result}", contentPackage: ContentPackage);
+                string message = $"Failed to load plugin \"{MainPluginInfo.AssemblyPath.Value}\": {result}";
+                if (failureDetails != null) { message += $"\n{failureDetails}"; }
+                DebugConsole.ThrowError(message, contentPackage: ContentPackage);
             }
             else
             {

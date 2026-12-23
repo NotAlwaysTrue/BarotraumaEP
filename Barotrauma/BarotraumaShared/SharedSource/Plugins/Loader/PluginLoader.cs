@@ -55,7 +55,12 @@ namespace Barotrauma.Plugins
         /// <summary>
         /// One of the plugin's assemblies is not a .dll file, or is outside the plugin's content package folder.
         /// </summary>
-        DisallowedAssemblyPath
+        DisallowedAssemblyPath,
+
+        /// <summary>
+        /// The plugin directly references a game member that is unavailable in this build.
+        /// </summary>
+        IncompatibleGameApi
     }
 
     public enum AssemblyVerificationResult
@@ -239,7 +244,7 @@ namespace Barotrauma.Plugins
         {
             StackTrace stackTrace = new StackTrace(e, fNeedFileInfo: false);
 
-            foreach (StackFrame frame in stackTrace.GetFrames().Reverse())
+            foreach (StackFrame frame in Enumerable.Reverse(stackTrace.GetFrames()))
             {
                 MethodBase? method = frame.GetMethod();
                 if (method is null) { continue; }
@@ -314,11 +319,20 @@ namespace Barotrauma.Plugins
         }
 
         private static void ReconstructPluginDataList()
-            => PluginData.LoadedPluginData = [..loadedPlugins.Select(static lp => lp.Data)];
+        {
+            PluginData.LoadedPluginData = [..loadedPlugins.Select(static lp => lp.Data)];
+            // A plugin may have changed tags while filtering was disabled.
+            NearbyItemCandidates.InvalidateTags();
+        }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        internal static PluginLoadResult TryLoadPlugin(PluginInfoFile pluginInfoFile)
+        internal static PluginLoadResult TryLoadPlugin(PluginInfoFile pluginInfoFile) =>
+            TryLoadPluginWithDetails(pluginInfoFile, out _);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static PluginLoadResult TryLoadPluginWithDetails(PluginInfoFile pluginInfoFile, out string? failureDetails)
         {
+            failureDetails = null;
             if (pluginInfoFile.VerificationResult is AssemblyVerificationResult.InvalidSignature)
             {
                 return PluginLoadResult.InvalidSignature;
@@ -338,8 +352,10 @@ namespace Barotrauma.Plugins
             {
                 mainPluginAssembly = pluginLoadContext.LoadFromAssemblyPath(pluginInfoFile.MainPluginInfo.AssemblyPath.FullPath);
             }
-            catch (Exception)
+            catch (Exception e)
             {
+                failureDetails = e.Message;
+                pluginLoadContext.Unload();
                 return PluginLoadResult.AssemblyFailedToLoad;
             }
 
@@ -370,50 +386,105 @@ namespace Barotrauma.Plugins
                 {
                     pluginLoadContext.LoadFromAssemblyPath(pluginInfo.AssemblyPath.FullPath);
                 }
-                catch (Exception)
+                catch (Exception e)
                 {
+                    failureDetails = $"{pluginInfo.AssemblyPath.Value}: {e.Message}";
+                    pluginLoadContext.Unload();
                     return PluginLoadResult.AssemblyFailedToLoad;
                 }
             }
 
-            List<IBarotraumaPlugin> pluginMains = [];
-            foreach (Type type in pluginLoadContext.Assemblies.SelectMany(static a => a.GetTypes()))
-            {
-                if (typeof(IBarotraumaPlugin).IsAssignableFrom(type))
-                {
-
-                    IBarotraumaPlugin plugin = (IBarotraumaPlugin)Activator.CreateInstance(type)!;
-                    pluginMains.Add(plugin);
-                }
-            }
-
-            loadedPlugins.Add(new LoadedPlugin(
-                                     PluginLoadContext: pluginLoadContext,
-                                     Metadata: metadata,
-                                     Assembly: mainPluginAssembly,
-                                     Info: pluginInfoFile,
-                                     Data: new PluginData(mainPluginAssembly, pluginInfoFile.ContentPackage),
-                                     PluginMains: pluginMains));
-            ReconstructPluginDataList();
-
-            if (GCHelper.IsActive)
-            {
-                GCHelperAssemblyPatcher.Patch(mainPluginAssembly);
-            }
-
+            bool requirePriorityRemoval = false;
             try
             {
-                pluginMains.ForEach(static x => x.Init());
+                foreach (Assembly assembly in pluginLoadContext.Assemblies.ToArray())
+                {
+                    var missing = PluginAbiPreflight.FindMissingGameMembers(assembly, mainPluginAssembly).ToArray();
+                    string[] required = missing.Where(reference => reference.Handling == PluginAbiPreflight.Disposition.Required)
+                        .Select(reference => reference.Description).ToArray();
+                    if (required.Length > 0)
+                    {
+                        failureDetails = $"{Path.GetFileName(assembly.Location)} references unavailable game members.\n" +
+                            string.Join("\n", required);
+                        pluginLoadContext.Unload();
+                        return PluginLoadResult.IncompatibleGameApi;
+                    }
+
+                    foreach (var reference in missing)
+                    {
+                        bool deferred = reference.Handling == PluginAbiPreflight.Disposition.DisableLuaCsUpdatePriority;
+                        requirePriorityRemoval |= deferred;
+                        string reason = deferred ? "LuaCs UpdatePriority must be disabled." : "Optional game member unavailable.";
+                        DebugConsole.AddWarning($"{reason} {reference.Description}", pluginAssembly: assembly);
+                    }
+                }
+            }
+            catch (Exception e) when (e is IOException or BadImageFormatException or UnauthorizedAccessException or TypeLoadException or CustomAttributeFormatException)
+            {
+                failureDetails = e.Message;
+                pluginLoadContext.Unload();
+                return PluginLoadResult.AssemblyFailedToLoad;
+            }
+
+            List<IBarotraumaPlugin> pluginMains = [];
+            bool registered = false;
+            bool compatibilityVerified;
+            try
+            {
+                compatibilityVerified = LuaCsCompatibility.InitializePlugin(mainPluginAssembly, requirePriorityRemoval, Initialize);
             }
             catch (Exception e)
             {
-                OnPluginThrowUnhandledException(e, mainPluginAssembly);
-                UnloadPlugin(pluginInfoFile);
+                failureDetails = e.GetBaseException().Message;
+                try { OnPluginThrowUnhandledException(e, mainPluginAssembly); }
+                finally { UnloadFailedPlugin(); }
                 return PluginLoadResult.PluginThrewException;
             }
-            finally
+            if (!compatibilityVerified)
             {
-                LuaCsCompatibility.DisableUpdatePriority(mainPluginAssembly);
+                failureDetails = "Could not verify that LuaCs UpdatePriority was disabled for the missing MapEntity.gapUpdateList reference.";
+                UnloadFailedPlugin();
+                return PluginLoadResult.IncompatibleGameApi;
+            }
+
+            void Initialize()
+            {
+                // Constructors may register patches too. Keep them inside the same transaction as Init.
+                foreach (Type type in pluginLoadContext.Assemblies.SelectMany(static a => a.GetTypes()))
+                {
+                    if (typeof(IBarotraumaPlugin).IsAssignableFrom(type))
+                    {
+                        pluginMains.Add((IBarotraumaPlugin)Activator.CreateInstance(type)!);
+                    }
+                }
+
+                loadedPlugins.Add(new LoadedPlugin(
+                    PluginLoadContext: pluginLoadContext,
+                    Metadata: metadata,
+                    Assembly: mainPluginAssembly,
+                    Info: pluginInfoFile,
+                    Data: new PluginData(mainPluginAssembly, pluginInfoFile.ContentPackage),
+                    PluginMains: pluginMains));
+                registered = true;
+                ReconstructPluginDataList();
+
+                if (GCHelper.IsActive) { GCHelperAssemblyPatcher.Patch(mainPluginAssembly); }
+                pluginMains.ForEach(static x => x.Init());
+            }
+
+            void UnloadFailedPlugin()
+            {
+                if (registered)
+                {
+                    UnloadPlugin(pluginInfoFile);
+                    return;
+                }
+                foreach (IBarotraumaPlugin plugin in pluginMains)
+                {
+                    try { plugin.Dispose(); }
+                    catch (Exception error) { OnPluginThrowUnhandledException(error, mainPluginAssembly); }
+                }
+                pluginLoadContext.Unload();
             }
 
             return PluginLoadResult.Success;
@@ -640,7 +711,7 @@ namespace Barotrauma.Plugins
 
                 try
                 {
-                    plugin.PluginMains.ForEach(static x => x.OnContentLoaded());
+                    HarmonyPatchTransactions.RunPluginLoad(() => plugin.PluginMains.ForEach(static x => x.OnContentLoaded()));
                 }
                 catch (Exception e)
                 {

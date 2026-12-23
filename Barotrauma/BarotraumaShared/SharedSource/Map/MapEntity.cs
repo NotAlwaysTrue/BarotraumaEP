@@ -1,4 +1,5 @@
-﻿using Barotrauma.Items.Components;
+using Barotrauma.Items.Components;
+using Barotrauma.Plugins;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
 using System;
@@ -677,7 +678,7 @@ namespace Barotrauma
         /// Buffers for shuffling gaps and taking a snapshot for serial updates.
         /// </summary>
         private static readonly List<int> gapUpdateOrder = new List<int>();
-        private static readonly List<Gap> serialGaps = new List<Gap>();
+        private static readonly List<Gap> gapUpdateList = new List<Gap>();
 
         /// <summary>
         /// Call Update() on every object in Entity.list
@@ -725,20 +726,21 @@ namespace Barotrauma
                 {
                     gap.ResetWaterFlowThisFrame();
                 }
+                gapUpdateList.Clear();
                 foreach (int index in gapUpdateOrder)
                 {
-                    serialGaps.Add(Gap.GapList[index]);
+                    gapUpdateList.Add(Gap.GapList[index]);
                 }
                 try
                 {
-                    foreach (Gap gap in serialGaps)
+                    foreach (Gap gap in gapUpdateList)
                     {
                         gap.Update(deltaTime, cam);
                     }
                 }
                 finally
                 {
-                    serialGaps.Clear();
+                    gapUpdateList.Clear();
                 }
             }
 
@@ -749,13 +751,22 @@ namespace Barotrauma
 #endif
             Powered.UpdatePower(deltaTime);
             Item.UpdatePendingConditionUpdates(deltaTime);
+            float passiveInterval = Item.PreparePassiveUpdates(deltaTime);
             Item lastUpdatedItem = null;
+            var patches = passiveInterval == 0 ? HarmonyPatchTransactions.Active : null;
+            var state = patches?.GetOptimizationState();
+            bool skipInactive = state != null && (state.Blocked & Optimization.ItemSchedule) == 0;
             try
             {
                 foreach (Item item in Item.ItemList)
                 {
                     lastUpdatedItem = item;
-                    item.Update(deltaTime, cam);
+                    // A previous item can wake this one or install a hook during this pass.
+                    if (skipInactive && item.CanSkipInactiveUpdate() && patches.IsCurrent(state.Revision))
+                    {
+                        continue;
+                    }
+                    item.UpdateOnSchedule(deltaTime, cam, passiveInterval);
                 }
             }
             catch (InvalidOperationException e)
@@ -1109,7 +1120,7 @@ namespace Barotrauma
             highlightedEntities.Clear();
             tempHighlightedEntities.Clear();
             gapUpdateOrder.Clear();
-            serialGaps.Clear();
+            gapUpdateList.Clear();
 #if CLIENT
             highlightedInEditorList.Clear();
             FilteredSelectedList.Clear();

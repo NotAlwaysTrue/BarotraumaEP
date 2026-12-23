@@ -1,4 +1,4 @@
-﻿using Barotrauma.Abilities;
+using Barotrauma.Abilities;
 using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.MapCreatures.Behavior;
@@ -14,6 +14,7 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using static Barotrauma.EventLog;
@@ -478,10 +479,27 @@ namespace Barotrauma
 
             if (character != null)
             {
-                if (character.HeldItems.SelectMany(static item => item.components)
-                    .Any(comp => comp.BypassNonInteractableItem(character, this))) 
-                { 
-                    return true; 
+                if ((Plugins.ModCompability.Optimizations.Blocked & Plugins.Optimization.HeldItems) == 0)
+                {
+                    var (right, left) = character.GetHandSlots();
+                    if (right != null && BypassesRestriction(right)) { return true; }
+                    if (left != null && left != right && BypassesRestriction(left)) { return true; }
+                }
+                else
+                {
+                    foreach (Item held in character.HeldItems)
+                    {
+                        if (BypassesRestriction(held)) { return true; }
+                    }
+                }
+
+                bool BypassesRestriction(Item held)
+                {
+                    foreach (ItemComponent component in held.components)
+                    {
+                        if (component.BypassNonInteractableItem(character, this)) { return true; }
+                    }
+                    return false;
                 }
             }
 
@@ -1035,7 +1053,7 @@ namespace Barotrauma
                 base.Prefab.Tags.ForEach(t => tags.Add(t));
                 // Then add new tags
                 tags = tags.Union(value.ToIdentifiers()).ToHashSet();
-                TagsVersion++;
+                OnTagsChanged();
             }
         }
 
@@ -1043,6 +1061,12 @@ namespace Barotrauma
         /// Incremented every time the tags of the item change. Can be used to cache values derived from the tags.
         /// </summary>
         public int TagsVersion { get; private set; }
+
+        private void OnTagsChanged()
+        {
+            TagsVersion++;
+            NearbyItemCandidates.InvalidateTags();
+        }
 
         [Serialize(false, IsPropertySaveable.No)]
         public bool FireProof
@@ -1357,6 +1381,7 @@ namespace Barotrauma
             allPropertyObjects.Add(this);
 
             ContentXElement element = itemPrefab.ConfigElement;
+            hasConfiguredStatusEffect = itemPrefab.HasConfiguredStatusEffect;
             if (element == null) return;
 
             SerializableProperties = SerializableProperty.DeserializeProperties(this, element);
@@ -1928,7 +1953,7 @@ namespace Barotrauma
                     component.Parent == null &&
                     (component.IsActiveConditionals == null || !component.IsActiveConditionals.Any()))
                 {
-                    if (updateableComponents.Contains(component)) { updateableComponents.Remove(component); }
+                    updateableComponents.Remove(component);
                 }
                 else
                 {
@@ -1941,6 +1966,12 @@ namespace Barotrauma
             };
 
             Type type = component.GetType();
+            hasCustomItemComponent |= type.Assembly != typeof(ItemComponent).Assembly;
+            if (!hasConfiguredStatusEffect && (component.HasAnyStatusEffects ||
+                component.originalElement?.Descendants().Any(e => e.NameAsIdentifier() == "statuseffect") == true))
+            {
+                hasConfiguredStatusEffect = true;
+            }
             CacheComponent(type);
             Type baseType = type.BaseType;
             while (baseType != null)
@@ -2010,7 +2041,14 @@ namespace Barotrauma
             return null;
         }
 
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public IEnumerable<T> GetComponents<T>()
+        {
+            var patch = Plugins.QueryPatches<T>.Components;
+            return patch == null ? GetComponentsCore<T>() : patch(this);
+        }
+
+        private IEnumerable<T> GetComponentsCore<T>()
         {
             if (typeof(T) == typeof(ItemComponent))
             {
@@ -2021,6 +2059,25 @@ namespace Barotrauma
                 return matchingComponents.Cast<T>();
             }
             return Enumerable.Empty<T>();
+        }
+
+        // Use the same live, ordered index as GetComponents<Powered>(). Enumerating the
+        // list directly keeps its mutation checks without allocating a Cast iterator.
+        internal List<ItemComponent> GetPoweredComponentList() => componentsByType.GetValueOrDefault(typeof(Powered));
+
+        internal bool HasPickableForCleanup()
+        {
+            if ((Plugins.ModCompability.Optimizations.Blocked & Plugins.Optimization.CleanupPickables) != 0 ||
+                Plugins.QueryPatches<Pickable>.Components != null)
+            {
+                return GetComponents<Pickable>().Any(c => c is not Door && c.CanBePicked);
+            }
+            if (!componentsByType.TryGetValue(typeof(Pickable), out var pickables)) { return false; }
+            foreach (var component in pickables)
+            {
+                if (component is not Door && component.CanBePicked) { return true; }
+            }
+            return false;
         }
 
         public float GetQualityModifier(Quality.StatType statType)
@@ -2348,16 +2405,18 @@ namespace Barotrauma
 
         public void AddTag(Identifier tag)
         {
-            if (tags.Add(tag)) { TagsVersion++; }
+            if (tags.Add(tag)) { OnTagsChanged(); }
         }
 
         public void RemoveTag(Identifier tag)
         {
             if (!tags.Contains(tag)) { return; }
             tags.Remove(tag);
-            TagsVersion++;
+            OnTagsChanged();
         }
 
+        // Keep late Harmony patches visible to both direct callers and the collection overload.
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         public bool HasTag(Identifier tag)
         {
             return tags.Contains(tag) || base.Prefab.Tags.Contains(tag);
@@ -2385,7 +2444,7 @@ namespace Barotrauma
             if (!tags.Contains(tag)) { return; }
             tags.Remove(tag);
             tags.Add(newTag);
-            TagsVersion++;
+            OnTagsChanged();
         }
 
         public IReadOnlyCollection<Identifier> GetTags()
@@ -2393,8 +2452,26 @@ namespace Barotrauma
             return tags;
         }
 
+        // A status effect can pass the same set thousands of times. Reuse only
+        // its immutable selector, and still call the live tag check for every item.
+        private static readonly ConditionalWeakTable<ImmutableHashSet<Identifier>, StrongBox<Identifier>> singleTags = new();
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
         public bool HasTag(IEnumerable<Identifier> allowedTags)
         {
+            if (allowedTags is ImmutableHashSet<Identifier> identifiers)
+            {
+                if (identifiers.Count == 1)
+                {
+                    return HasTag(singleTags.GetValue(identifiers, static set => new(set.First())).Value);
+                }
+                // Enumerating the concrete type keeps its struct enumerator unboxed.
+                foreach (Identifier tag in identifiers)
+                {
+                    if (HasTag(tag)) { return true; }
+                }
+                return false;
+            }
             foreach (Identifier tag in allowedTags)
             {
                 if (HasTag(tag)) { return true; }

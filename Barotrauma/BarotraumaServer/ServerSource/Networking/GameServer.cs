@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.IO;
 using Barotrauma.Items.Components;
 using Barotrauma.Plugins;
@@ -35,6 +35,8 @@ namespace Barotrauma.Networking
         public bool SubmarineSwitchLoad = false;
 
         private readonly List<Client> connectedClients = new List<Client>();
+        private readonly List<Client> sendTickClients = new();
+        private readonly PositionUpdateBatch positionUpdates = new();
 
         /// <summary>
         /// For keeping track of disconnected clients in case they reconnect shortly after.
@@ -44,6 +46,7 @@ namespace Barotrauma.Networking
         //keeps track of players who've previously been playing on the server
         //so kick votes persist during the session and the server can let the clients know what name this client used previously
         private readonly List<PreviousPlayer> previousPlayers = new List<PreviousPlayer>();
+        internal IReadOnlyList<PreviousPlayer> PreviousPlayers => previousPlayers;
 
         private int roundStartSeed;
 
@@ -314,6 +317,7 @@ namespace Barotrauma.Networking
             newClient.AccountInfo = connection.AccountInfo;
             newClient.Language = connection.Language;
             connectedClients.Add(newClient);
+            Character.InvalidatePlayerPositions();
 
             var previousPlayer = previousPlayers.Find(p => p.MatchesClient(newClient));
             if (previousPlayer != null)
@@ -353,7 +357,11 @@ namespace Barotrauma.Networking
                 SendDirectChatMessage((TextManager.Get("servermotd") + '\n' + ServerSettings.ServerMessageText).Value, newClient, ChatMessageType.Server);
             }
 
-            var savedPermissions = ServerSettings.ClientPermissions.Find(scp =>
+            // An explicit Steam grant takes precedence over a shared address, regardless of file order.
+            var savedPermissions = newClient.AccountId.TryUnwrap(out var primaryId) && primaryId is SteamId
+                ? ServerSettings.ClientPermissions.Find(entry => entry.AddressOrAccountId == primaryId)
+                : null;
+            savedPermissions ??= ServerSettings.ClientPermissions.Find(scp =>
                 scp.AddressOrAccountId.TryGet(out AccountId accountId)
                     ? newClient.AccountId.ValueEquals(accountId)
                     : newClient.Connection.Endpoint.Address == scp.AddressOrAccountId);
@@ -727,28 +735,48 @@ namespace Barotrauma.Networking
             {
                 if (ConnectedClients.Count > 0)
                 {
-                    foreach (Client c in ConnectedClients)
+                    try
                     {
-                        try
+                        // A networking hook can synchronously disconnect a client during preparation or writing.
+                        sendTickClients.AddRange(connectedClients);
+                        if (GameStarted)
                         {
-                            ClientWrite(c);
-                        }
-                        catch (Exception e)
-                        {
-                            DebugConsole.ThrowError("Failed to write a network message for the client \"" + c.Name + "\"!", e);
-
-                            string errorMsg = "Failed to write a network message for a client! (MidRoundSyncing: " + c.NeedsMidRoundSync + ")\n"
-                                + e.Message + "\n" + e.StackTrace.CleanupStackTrace();
-                            if (e.InnerException != null)
+                            try { positionUpdates.Prepare(sendTickClients); }
+                            catch (Exception e)
                             {
-                                errorMsg += "\nInner exception: " + e.InnerException.Message + "\n" + e.InnerException.StackTrace.CleanupStackTrace();
+                                // Unfinished recipients use the per-client selection path.
+                                DebugConsole.ThrowError("Failed to prepare position updates.", e);
                             }
-
-                            GameAnalyticsManager.AddErrorEventOnce(
-                                "GameServer.Update:ClientWriteFailed" + e.StackTrace.CleanupStackTrace(),
-                                GameAnalyticsManager.ErrorSeverity.Error,
-                                errorMsg);
                         }
+                        foreach (Client c in sendTickClients)
+                        {
+                            try
+                            {
+                                if (c.Connection.Status != NetworkConnectionStatus.Connected) { continue; }
+                                ClientWrite(c);
+                            }
+                            catch (Exception e)
+                            {
+                                DebugConsole.ThrowError("Failed to write a network message for the client \"" + c.Name + "\"!", e);
+
+                                string errorMsg = "Failed to write a network message for a client! (MidRoundSyncing: " + c.NeedsMidRoundSync + ")\n"
+                                    + e.Message + "\n" + e.StackTrace.CleanupStackTrace();
+                                if (e.InnerException != null)
+                                {
+                                    errorMsg += "\nInner exception: " + e.InnerException.Message + "\n" + e.InnerException.StackTrace.CleanupStackTrace();
+                                }
+
+                                GameAnalyticsManager.AddErrorEventOnce(
+                                    "GameServer.Update:ClientWriteFailed" + e.StackTrace.CleanupStackTrace(),
+                                    GameAnalyticsManager.ErrorSeverity.Error,
+                                    errorMsg);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        sendTickClients.Clear();
+                        positionUpdates.Clear();
                     }
 
                     foreach (Character character in Character.CharacterList)
@@ -879,6 +907,7 @@ namespace Barotrauma.Networking
                         if (b != lastPingData[i]) { return; }
                     }
                     connectedClient.Ping = (UInt16)((Timing.TotalTime - lastPingTime) * 1000);
+                    connectedClient.HasPingSample = true;
                     break;
                 case ClientPacketHeader.RESPONSE_STARTGAME:
                     if (connectedClient != null)
@@ -1278,11 +1307,15 @@ namespace Barotrauma.Networking
 
             errorLines.Add("");
             errorLines.Add("EntitySpawner events:");
-            foreach (var entityEvent in entityEventManager.UniqueEvents)
+            foreach (var entityEvent in entityEventManager.UniqueEventHistory)
             {
-                if (entityEvent.Entity is EntitySpawner)
+                if (entityEvent.Entity is not EntitySpawner) { continue; }
+                if (entityEvent.Data is ServerEntityEvent.ReplayData replay)
                 {
-                    var spawnData = entityEvent.Data as EntitySpawner.SpawnOrRemove;
+                    errorLines.Add($"{entityEvent.ID}: {replay.Description}");
+                }
+                else if (entityEvent.Data is EntitySpawner.SpawnOrRemove spawnData)
+                {
                     errorLines.Add(
                         entityEvent.ID + ": " +
                         (spawnData is EntitySpawner.RemoveEntity ? "Remove " : "Create ") +
@@ -2083,6 +2116,7 @@ namespace Barotrauma.Networking
             if (GameStarted && c.InGame)
             {
                 ClientWriteIngame(c);
+                if (c.Connection.Status != NetworkConnectionStatus.Connected) { return; }
             }
             else
             {
@@ -2168,82 +2202,9 @@ namespace Barotrauma.Networking
             //characters or items spawned mid-round don't necessarily exist at the client's end yet
             if (!c.NeedsMidRoundSync)
             {
-                Character clientCharacter = c.Character;
-                foreach (Character otherCharacter in Character.CharacterList)
-                {
-                    if (!otherCharacter.Enabled) { continue; }
-                    if (c.SpectatePos == null)
-                    {
-                        //not spectating ->
-                        //  check if the client's character, or the entity they're viewing,
-                        //  is close enough to the other character or the entity the other character is viewing
-                        float distSqr = GetShortestDistance(clientCharacter.WorldPosition, otherCharacter);
-                        if (clientCharacter.ViewTarget != null && clientCharacter.ViewTarget != clientCharacter)
-                        {
-                            distSqr = Math.Min(distSqr, GetShortestDistance(clientCharacter.ViewTarget.WorldPosition, otherCharacter));
-                        }
-                        if (distSqr >= MathUtils.Pow2(otherCharacter.Params.DisableDistance)) { continue; }
-                    }
-                    else if (otherCharacter != clientCharacter)
-                    {
-                        //spectating ->
-                        //  check if the position the client is viewing
-                        //  is close enough to the other character or the entity the other character is viewing
-                        if (GetShortestDistance(c.SpectatePos.Value, otherCharacter) >= MathUtils.Pow2(otherCharacter.Params.DisableDistance)) { continue; }
-                    }
-
-                    static float GetShortestDistance(Vector2 viewPos, Character targetCharacter)
-                    {
-                        float distSqr = Vector2.DistanceSquared(viewPos, targetCharacter.WorldPosition);
-                        if (targetCharacter.ViewTarget != null && targetCharacter.ViewTarget != targetCharacter)
-                        {
-                            //if the character is viewing something (far-away turret?),
-                            //we might want to send updates about it to the spectating client even though they're far away from the actual character
-                            distSqr = Math.Min(distSqr, Vector2.DistanceSquared(viewPos, targetCharacter.ViewTarget.WorldPosition));
-                        }
-                        return distSqr;
-                    }
-
-                    float updateInterval = otherCharacter.GetPositionUpdateInterval(c);
-                    c.PositionUpdateLastSent.TryGetValue(otherCharacter, out float lastSent);
-                    if (lastSent > NetTime.Now)
-                    {
-                        //sent in the future -> can't be right, remove
-                        c.PositionUpdateLastSent.Remove(otherCharacter);
-                    }
-                    else
-                    {
-                        if (lastSent > NetTime.Now - updateInterval) { continue; }
-                    }
-                    if (!c.PendingPositionUpdates.Contains(otherCharacter)) { c.PendingPositionUpdates.Enqueue(otherCharacter); }
-                }
-
-                foreach (Submarine sub in Submarine.Loaded)
-                {
-                    //if docked to a sub with a smaller ID, don't send an update
-                    //  (= update is only sent for the docked sub that has the smallest ID, doesn't matter if it's the main sub or a shuttle)
-                    if (sub.Info.IsOutpost || sub.DockedTo.Any(s => s.ID < sub.ID)) { continue; }
-                    if (sub.PhysicsBody == null || sub.PhysicsBody.BodyType == FarseerPhysics.BodyType.Static) { continue; }
-                    if (!c.PendingPositionUpdates.Contains(sub)) { c.PendingPositionUpdates.Enqueue(sub); }
-                }
-
-                foreach (Item item in Item.ItemList)
-                {
-                    if (item.PositionUpdateInterval == float.PositiveInfinity) { continue; }
-                    if (item.DelayPositionUpdatesUntil > NetTime.Now) { continue; }
-                    float updateInterval = item.GetPositionUpdateInterval(c);
-                    c.PositionUpdateLastSent.TryGetValue(item, out float lastSent);
-                    if (lastSent > NetTime.Now)
-                    {
-                        //sent in the future -> can't be right, remove
-                        c.PositionUpdateLastSent.Remove(item);
-                    }
-                    else
-                    {
-                        if (lastSent > NetTime.Now - updateInterval) { continue; }
-                    }
-                    if (!c.PendingPositionUpdates.Contains(item)) { c.PendingPositionUpdates.Enqueue(item); }
-                }
+                try { positionUpdates.EnqueueFor(c); }
+                catch (Exception e) { DebugConsole.ThrowError($"Failed to select position updates for {c.Name}.", e); }
+                if (c.Connection.Status != NetworkConnectionStatus.Connected) { return; }
             }
 
             IWriteMessage outmsg = new WriteOnlyMessage();
@@ -2288,19 +2249,36 @@ namespace Barotrauma.Networking
                 while (!c.NeedsMidRoundSync && c.PendingPositionUpdates.Count > 0)
                 {
                     var entity = c.PendingPositionUpdates.Peek();
-                    if (entity is not IServerPositionSync entityPositionSync ||
-                        entity.Removed ||
-                        (entity is Item item && float.IsInfinity(item.PositionUpdateInterval)) ||
-                        (clientSecondsBehindOnEvents > 0.0f && entity.SpawnTime > Timing.TotalTime - clientSecondsBehindOnEvents))
+                    ReadWriteMessage tempBuffer;
+                    try
                     {
-                        c.PendingPositionUpdates.Dequeue();
+                        if (entity is not IServerPositionSync entityPositionSync ||
+                            entity.Removed ||
+                            (entity is Item item && float.IsInfinity(item.PositionUpdateInterval)) ||
+                            (clientSecondsBehindOnEvents > 0.0f && entity.SpawnTime > Timing.TotalTime - clientSecondsBehindOnEvents))
+                        {
+                            c.PendingPositionUpdates.Dequeue();
+                            continue;
+                        }
+
+                        tempBuffer = new ReadWriteMessage();
+                        tempBuffer.WriteNetSerializableStruct(EntityPositionHeader.FromEntity(entity));
+                        entityPositionSync.ServerWritePosition(tempBuffer, c);
+                    }
+                    catch (Exception e)
+                    {
+                        // A serializer may also have disconnected the client or cleared its pending queue.
+                        if (c.Connection.Status != NetworkConnectionStatus.Connected) { return; }
+                        if (c.PendingPositionUpdates.TryPeek(out var pending) && pending == entity)
+                        {
+                            c.PendingPositionUpdates.Dequeue();
+                        }
+                        DebugConsole.ThrowErrorOnce($"ServerWritePosition.{entity.GetType().Name}", $"Failed to write the position of entity {entity.ID} for {c.Name}.", e);
                         continue;
                     }
 
-                    var tempBuffer = new ReadWriteMessage();
-                    var entityPositionHeader = EntityPositionHeader.FromEntity(entity);
-                    tempBuffer.WriteNetSerializableStruct(entityPositionHeader);
-                    entityPositionSync.ServerWritePosition(tempBuffer, c);
+                    if (c.Connection.Status != NetworkConnectionStatus.Connected) { return; }
+                    if (!c.PendingPositionUpdates.TryPeek(out var head) || head != entity) { break; }
 
                     //no more room in this packet
                     if (outmsg.LengthBytes + tempBuffer.LengthBytes > MsgConstants.MTU - 100)
@@ -3892,6 +3870,7 @@ namespace Barotrauma.Networking
 
             client.Dispose();
             connectedClients.Remove(client);
+            Character.InvalidatePlayerPositions();
             serverPeer.Disconnect(client.Connection, peerDisconnectPacket);
 
             KarmaManager.OnClientDisconnected(client);

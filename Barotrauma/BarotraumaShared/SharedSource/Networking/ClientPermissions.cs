@@ -82,9 +82,9 @@ namespace Barotrauma.Networking
             }
         }
 
-        public static void LoadAll(string file) => LoadAll(file, isCustom: false);
+        public static void LoadAll(string file) => LoadPresets(file, isCustom: false);
 
-        public static void LoadAll(string file, bool isCustom = false)
+        internal static void LoadPresets(string file, bool isCustom)
         {
             if (!File.Exists(file)) { return; }
 
@@ -93,7 +93,7 @@ namespace Barotrauma.Networking
 
             foreach (XElement element in doc.Root.Elements())
             {
-                var newPermissionPreset = new PermissionPreset(element, isCustom);
+                var newPermissionPreset = isCustom ? new PermissionPreset(element, true) : new PermissionPreset(element);
                 var existingPreset = List.FirstOrDefault(p => p.Identifier == newPermissionPreset.Identifier);
                 if (existingPreset != null)
                 {

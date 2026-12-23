@@ -23,7 +23,11 @@ namespace Barotrauma.Lights
         /// </summary>
         const float ObstructLightsBehindCharactersZoomThreshold = 0.5f;
 
-        private readonly Queue<RayCastTask> pendingRayCasts = new Queue<RayCastTask>();
+        private Thread rayCastThread;
+        private static readonly object mutex = new object();
+        private volatile Queue<RayCastTask> pendingRayCasts = new Queue<RayCastTask>();
+        // A light stays in this set from enqueue until the worker finishes its calculation.
+        private readonly HashSet<LightSource> scheduledRayCasts = new(ReferenceEqualityComparer.Instance);
 
         public static Entity ViewTarget { get; set; }
 
@@ -92,7 +96,7 @@ namespace Barotrauma.Lights
 
             AmbientLight = new Color(20, 20, 20, 255);
 
-            ThreadManager.Instance.Process.StartThread("LightManager.Raycast", UpdateRayCasts);
+            rayCastThread = ThreadManager.Instance.Process.StartThread("LightManager.Raycast", RunRayCasts);
 
             visionCircle = Sprite.LoadTexture("Content/Lights/visioncircle.png");
             highlightRaster = Sprite.LoadTexture("Content/UI/HighlightRaster.png");
@@ -202,29 +206,41 @@ namespace Barotrauma.Lights
             }
         }
 
-        private static readonly object mutex = new object();
-
         public void AddRayCastTask(LightSource lightSource, Vector2 drawPos, float rotation)
         {
             lock (mutex)
             {
-                if (pendingRayCasts.Any(p => p.LightSource == lightSource)) { return; }
+                if (scheduledRayCasts.Contains(lightSource)) { return; }
+                lightSource.CaptureRayCastBounds();
+                scheduledRayCasts.Add(lightSource);
                 pendingRayCasts.Enqueue(new RayCastTask(lightSource, drawPos, rotation));
             }
         }
 
-        private void UpdateRayCasts(CancellationToken stopping)
+        internal bool HasScheduledRayCast(LightSource lightSource)
+        {
+            lock (mutex) { return scheduledRayCasts.Contains(lightSource); }
+        }
+
+        private void UpdateRayCasts() => RunRayCasts(ThreadManager.Instance.Process.Stopping);
+
+        private void RunRayCasts(CancellationToken stopping)
         {
             while (!stopping.IsCancellationRequested)
             {
-                lock (mutex)
+                RayCastTask task;
+                lock (mutex) { pendingRayCasts.TryDequeue(out task); }
+                if (task == null)
                 {
-                    while (!stopping.IsCancellationRequested && pendingRayCasts.TryDequeue(out RayCastTask task))
-                    {
-                        task.Calculate();
-                    }
+                    stopping.WaitHandle.WaitOne(10);
+                    continue;
                 }
-                stopping.WaitHandle.WaitOne(10);
+
+                try { task.Calculate(); }
+                finally
+                {
+                    lock (mutex) { scheduledRayCasts.Remove(task.LightSource); }
+                }
             }
         }
 
@@ -236,6 +252,10 @@ namespace Barotrauma.Lights
                 light.DebugDrawVertices(spriteBatch);
             }
         }
+
+        // The transformed half diagonal bounds the rotating sprite at any camera angle.
+        internal static bool GlowIntersects(Vector2 center, float radius, int width, int height) =>
+            !(center.X < -radius || center.X > width + radius || center.Y < -radius || center.Y > height + radius);
 
         /// <param name="backgroundObstructor">A render target that contains the structures that should obstruct lights in the background. If not given, damageable walls and hulls are rendered to obstruct the background lights.</param>
         public void RenderLightMap(GraphicsDevice graphics, SpriteBatch spriteBatch, Camera cam, RenderTarget2D backgroundObstructor = null)
@@ -379,20 +399,41 @@ namespace Barotrauma.Lights
             glowColorHSV.Z = Math.Max(glowColorHSV.Z, 0.4f);
             Color glowColor = ToolBoxCore.HSVToRGB(glowColorHSV.X, glowColorHSV.Y, glowColorHSV.Z);
             Vector2 glowSpriteSize = new Vector2(gapGlowTexture.Width, gapGlowTexture.Height);
+            bool cullGlows = Plugins.ModCompability.CanCapturePositions();
+            const float maxGlowScale = 2.0f;
+            float lightMapZoom = Math.Max(
+                new Vector2(spriteBatchTransform.M11, spriteBatchTransform.M21).Length(),
+                new Vector2(spriteBatchTransform.M12, spriteBatchTransform.M22).Length());
+            float maxGlowRadius = 0.5f * glowSpriteSize.Length() * maxGlowScale * lightMapZoom;
             foreach (var gap in Gap.GapList)
             {
                 if (gap.IsRoomToRoom || gap.Open <= 0.0f || gap.ConnectedWall == null) { continue; }
 
+                Vector2 drawPos = default;
+                float spriteScale = 0.0f;
+                if (cullGlows)
+                {
+                    drawPos = gap.DrawPosition;
+                    drawPos.Y = -drawPos.Y;
+                    spriteScale = Math.Max(gap.Rect.Width / glowSpriteSize.X, gap.Rect.Height / glowSpriteSize.Y);
+                    if (!GlowIntersects(Vector2.Transform(drawPos, spriteBatchTransform), spriteScale * maxGlowRadius,
+                                        LightMap.Width, LightMap.Height)) { continue; }
+                }
+
                 float a = MathHelper.Lerp(0.5f, 1.0f,
                     PerlinNoise.GetPerlin((float)Timing.TotalTime * 0.05f, gap.GlowEffectT));
 
-                float scale = MathHelper.Lerp(0.5f, 2.0f,
+                float scale = MathHelper.Lerp(0.5f, maxGlowScale,
                     PerlinNoise.GetPerlin((float)Timing.TotalTime * 0.01f, gap.GlowEffectT));
 
                 float rot = PerlinNoise.GetPerlin((float)Timing.TotalTime * 0.001f, gap.GlowEffectT) * MathHelper.TwoPi;
 
-                Vector2 spriteScale = new Vector2(gap.Rect.Width, gap.Rect.Height) / glowSpriteSize;
-                Vector2 drawPos = new Vector2(gap.DrawPosition.X, -gap.DrawPosition.Y);
+                if (!cullGlows)
+                {
+                    var scaleXY = new Vector2(gap.Rect.Width, gap.Rect.Height) / glowSpriteSize;
+                    spriteScale = Math.Max(scaleXY.X, scaleXY.Y);
+                    drawPos = new Vector2(gap.DrawPosition.X, -gap.DrawPosition.Y);
+                }
 
                 spriteBatch.Draw(gapGlowTexture,
                     drawPos,
@@ -400,7 +441,7 @@ namespace Barotrauma.Lights
                     glowColor * a,
                     rot,
                     glowSpriteSize / 2,
-                    scale: Math.Max(spriteScale.X, spriteScale.Y) * scale,
+                    scale: spriteScale * scale,
                     SpriteEffects.None,
                     layerDepth: 0);
             }
@@ -709,8 +750,10 @@ namespace Barotrauma.Lights
             return visibleHulls;
         }
         
-        private static readonly List<VertexPositionColor> ShadowVertices = new List<VertexPositionColor>(500);
-        private static readonly List<VertexPositionTexture> PenumbraVertices = new List<VertexPositionTexture>(500);
+        // Legacy staging lists. The renderer submits the batch arrays directly.
+        private static readonly List<VertexPositionColor> ShadowVertices = new List<VertexPositionColor>();
+        private static readonly List<VertexPositionTexture> PenumbraVertices = new List<VertexPositionTexture>();
+        private readonly LosGeometryBatch losGeometry = new();
 
         public void UpdateObstructVision(GraphicsDevice graphics, SpriteBatch spriteBatch, Camera cam, Vector2 lookAtPosition)
         {
@@ -804,42 +847,18 @@ namespace Barotrauma.Lights
 
                 if (convexHulls != null)
                 {
-                    ShadowVertices.Clear();
-                    PenumbraVertices.Clear();
-                    foreach (ConvexHull convexHull in convexHulls)
-                    {
-                        if (!convexHull.Intersects(camView)) { continue; }
-
-                        Vector2 relativeViewPos = pos;
-                        if (convexHull.ParentEntity?.Submarine != null)
-                        {
-                            relativeViewPos -= convexHull.ParentEntity.Submarine.DrawPosition;
-                        }
-
-                        convexHull.CalculateLosVertices(relativeViewPos);
-
-                        for (int i = 0; i < convexHull.ShadowVertexCount; i++)
-                        {
-                            ShadowVertices.Add(convexHull.ShadowVertices[i]);
-                        }
-
-                        for (int i = 0; i < convexHull.PenumbraVertexCount; i++)
-                        {
-                            PenumbraVertices.Add(convexHull.PenumbraVertices[i]);
-                        }
-                    }
-
-                    if (ShadowVertices.Count > 0)
+                    losGeometry.Build(convexHulls, camView, pos);
+                    if (losGeometry.ShadowCount > 0)
                     {
                         ConvexHull.shadowEffect.World = shadowTransform;
                         ConvexHull.shadowEffect.CurrentTechnique.Passes[0].Apply();
-                        graphics.DrawUserPrimitives(PrimitiveType.TriangleList, ShadowVertices.ToArray(), 0, ShadowVertices.Count / 3, VertexPositionColor.VertexDeclaration);
+                        graphics.DrawUserPrimitives(PrimitiveType.TriangleList, losGeometry.Shadows, 0, losGeometry.ShadowCount / 3, VertexPositionColor.VertexDeclaration);
 
-                        if (PenumbraVertices.Count > 0)
+                        if (losGeometry.PenumbraCount > 0)
                         {
                             ConvexHull.penumbraEffect.World = shadowTransform;
                             ConvexHull.penumbraEffect.CurrentTechnique.Passes[0].Apply();
-                            graphics.DrawUserPrimitives(PrimitiveType.TriangleList, PenumbraVertices.ToArray(), 0, PenumbraVertices.Count / 3, VertexPositionTexture.VertexDeclaration);
+                            graphics.DrawUserPrimitives(PrimitiveType.TriangleList, losGeometry.Penumbras, 0, losGeometry.PenumbraCount / 3, VertexPositionTexture.VertexDeclaration);
                         }
                     }
                 }

@@ -28,6 +28,10 @@ namespace Barotrauma.Networking
         }
 
         private static readonly object writerSignalLock = new object();
+        private static Thread readThread;
+        private static Thread writeThread;
+        // Kept for binary compatibility. Only writerSignal controls the pipe worker.
+        private static ManualResetEvent writeManualResetEvent;
         private static AutoResetEvent writerSignal;
 
         private enum StatusEnum
@@ -88,8 +92,8 @@ namespace Barotrauma.Networking
             });
             try
             {
-                pipeWork.StartThread("ChildServerRelay.ReadThread", _ => UpdateRead());
-                pipeWork.StartThread("ChildServerRelay.WriteThread", _ => UpdateWrite());
+                readThread = pipeWork.StartThread("ChildServerRelay.ReadThread", _ => UpdateRead());
+                writeThread = pipeWork.StartThread("ChildServerRelay.WriteThread", _ => UpdateWrite());
             }
             catch
             {
@@ -108,6 +112,7 @@ namespace Barotrauma.Networking
             if (pipeWork == null) { return; }
             pipeWork.Dispose();
             pipeWork = null;
+            readThread = writeThread = null;
             stopPipeIo.Dispose();
             lock (writerSignalLock)
             {

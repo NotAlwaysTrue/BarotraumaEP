@@ -1,4 +1,4 @@
-﻿using Barotrauma.Abilities;
+using Barotrauma.Abilities;
 using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 
 namespace Barotrauma
@@ -1638,10 +1639,32 @@ namespace Barotrauma
             return true;
         }
 
+        // Contains(string) constructs an Identifier and a lazy hash for every candidate.
+        private static class TargetNames
+        {
+            internal static readonly Identifier Powered = "powered".ToIdentifier();
+            internal static readonly Identifier JunctionBox = "junctionbox".ToIdentifier();
+            internal static readonly Identifier RelayComponent = "relaycomponent".ToIdentifier();
+            internal static readonly Identifier Structure = "structure".ToIdentifier();
+            internal static readonly Identifier ItemComponent = "itemcomponent".ToIdentifier();
+            internal static readonly Identifier Item = "item".ToIdentifier();
+            internal static readonly Identifier Character = "character".ToIdentifier();
+            internal static readonly Identifier Monster = "monster".ToIdentifier();
+        }
+
+        private NearbyItemCandidates nearbyItemFilter;
+
+        // Tiered compilation can inline the original getter at a hot interface call
+        // site before a plugin patches it. Keep the veto path dynamically dispatched.
+        [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.NoOptimization)]
+        private static Vector2 ReadLivePosition(ISpatialEntity entity) => entity.WorldPosition;
+
         public void AddNearbyTargets(Vector2 worldPosition, List<ISerializableEntity> targets)
         {
             if (Range <= 0.0f) { return; }
 
+            var state = ModCompability.Optimizations;
+            bool livePosition = (state.Blocked & Optimization.NearbyItemPosition) != 0;
             Hull thisHull = null;
             if (OnlySameHull)
             {
@@ -1663,7 +1686,8 @@ namespace Barotrauma
                 //optimization for powered components that can be easily fetched from Powered.PoweredList
                 if (TargetIdentifiers != null &&
                     TargetIdentifiers.Count == 1 &&
-                    (TargetIdentifiers.Contains("powered") || TargetIdentifiers.Contains("junctionbox") || TargetIdentifiers.Contains("relaycomponent")))
+                    (TargetIdentifiers.Contains(TargetNames.Powered) || TargetIdentifiers.Contains(TargetNames.JunctionBox) ||
+                     TargetIdentifiers.Contains(TargetNames.RelayComponent)))
                 {
                     foreach (Powered powered in Powered.PoweredList)
                     {
@@ -1678,7 +1702,26 @@ namespace Barotrauma
                 }
                 else
                 {
-                    foreach (Item item in Item.ItemList)
+                    var items = Item.ItemList;
+                    List<int> indices = null;
+                    // Keep broad searches and selectors with special semantics on the full list.
+                    if (NearbyItemCandidates.Enabled && GetType().Assembly == typeof(StatusEffect).Assembly &&
+                        NearbyItemCandidates.CanFilter(items, state) &&
+                        Range < 10000.0f && TargetIdentifiers is { Count: 1 } && !TargetIdentifiers.Contains(TargetNames.Item))
+                    {
+                        nearbyItemFilter ??= new();
+                        indices = nearbyItemFilter.Select(items, TargetIdentifiers, state);
+                    }
+                    if (indices == null)
+                    {
+                        foreach (Item item in items) { AddItem(item); }
+                    }
+                    else
+                    {
+                        foreach (int index in indices) { AddItem(items[index]); }
+                    }
+
+                    void AddItem(Item item)
                     {
                         if (!item.Removed && CheckDistance(item) && IsValidTarget(item) && (!OnlySameHull || item.CurrentHull == thisHull))
                         {
@@ -1690,9 +1733,9 @@ namespace Barotrauma
 
             bool CheckDistance(ISpatialEntity e)
             {
-                float xDiff = Math.Abs(e.WorldPosition.X - worldPosition.X);
+                float xDiff = Math.Abs((livePosition ? ReadLivePosition(e) : e.WorldPosition).X - worldPosition.X);
                 if (xDiff > Range) { return false; }
-                float yDiff = Math.Abs(e.WorldPosition.Y - worldPosition.Y);
+                float yDiff = Math.Abs((livePosition ? ReadLivePosition(e) : e.WorldPosition).Y - worldPosition.Y);
                 if (yDiff > Range) { return false; }
                 if (xDiff * xDiff + yDiff * yDiff < Range * Range)
                 {
@@ -1824,7 +1867,7 @@ namespace Barotrauma
             else if (entity is Structure structure)
             {
                 if (TargetIdentifiers == null) { return true; }
-                if (TargetIdentifiers.Contains("structure")) { return true; }
+                if (TargetIdentifiers.Contains(TargetNames.Structure)) { return true; }
                 if (TargetIdentifiers.Contains(structure.Prefab.Identifier)) { return true; }
             }
             else if (entity is Character character)
@@ -1848,7 +1891,7 @@ namespace Barotrauma
                 if (!isMatchingComponent) { return false; }
             }
             if (TargetIdentifiers == null) { return true; }
-            if (TargetIdentifiers.Contains("itemcomponent")) { return true; }
+            if (TargetIdentifiers.Contains(TargetNames.ItemComponent)) { return true; }
             if (itemComponent.Item.HasTag(TargetIdentifiers)) { return true; }
             return TargetIdentifiers.Contains(itemComponent.Item.Prefab.Identifier);
         }
@@ -1858,7 +1901,7 @@ namespace Barotrauma
             if (OnlyInside && item.CurrentHull == null) { return false; }
             if (OnlyOutside && item.CurrentHull != null) { return false; }
             if (TargetIdentifiers == null) { return true; }
-            if (TargetIdentifiers.Contains("item")) { return true; }
+            if (TargetIdentifiers.Contains(TargetNames.Item)) { return true; }
             if (item.HasTag(TargetIdentifiers)) { return true; }
             return TargetIdentifiers.Contains(item.Prefab.Identifier);
         }
@@ -1868,8 +1911,8 @@ namespace Barotrauma
             if (OnlyInside && character.CurrentHull == null) { return false; }
             if (OnlyOutside && character.CurrentHull != null) { return false; }
             if (TargetIdentifiers == null) { return true; }
-            if (TargetIdentifiers.Contains("character")) { return true; }
-            if (TargetIdentifiers.Contains("monster"))
+            if (TargetIdentifiers.Contains(TargetNames.Character)) { return true; }
+            if (TargetIdentifiers.Contains(TargetNames.Monster))
             {
                 return !character.IsHuman && character.Group != CharacterPrefab.HumanSpeciesName;
             }
@@ -1926,9 +1969,11 @@ namespace Barotrauma
             if (Duration > 0.0f && !Stackable)
             {
                 //ignore if not stackable and there's already an identical statuseffect
-                DurationListElement existingEffect = DurationList.Find(d => d.Parent == this && d.Targets.FirstOrDefault() == target);
-                if (existingEffect != null)
+                // Avoid capturing the target on every call, including rejected action types.
+                for (int i = 0; i < DurationList.Count; i++)
                 {
+                    var existingEffect = DurationList[i];
+                    if (existingEffect.Parent != this || existingEffect.Targets.FirstOrDefault() != target) { continue; }
                     if (ResetDurationWhenReapplied)
                     {
                         existingEffect.Reset(Math.Max(existingEffect.Timer, Duration), user);
@@ -1958,10 +2003,20 @@ namespace Barotrauma
             if (ShouldWaitForInterval(entity, deltaTime)) { return; }
 
             currentTargets.Clear();
-            foreach (ISerializableEntity target in targets)
+            // Use the struct enumerator for ordinary component target lists. Subclasses
+            // can implement their own enumeration order, so keep their interface dispatch.
+            if (targets is List<ISerializableEntity> list && list.GetType() == typeof(List<ISerializableEntity>))
             {
-                if (!IsValidTarget(target)) { continue; }
-                currentTargets.Add(target);
+                foreach (var target in list) { AddValidTarget(target); }
+            }
+            else
+            {
+                foreach (var target in targets) { AddValidTarget(target); }
+            }
+
+            void AddValidTarget(ISerializableEntity target)
+            {
+                if (IsValidTarget(target)) { currentTargets.Add(target); }
             }
 
             if (currentTargets.Count == 0) 
@@ -1993,10 +2048,11 @@ namespace Barotrauma
             if (Duration > 0.0f && !Stackable)
             {
                 //ignore if not stackable and there's already an identical statuseffect
-                DurationListElement existingEffect = DurationList.Find(d => d.Parent == this && d.Targets.SequenceEqual(currentTargets));
-                if (existingEffect != null)
+                for (int i = 0; i < DurationList.Count; i++)
                 {
-                    existingEffect?.Reset(Math.Max(existingEffect.Timer, Duration), user);
+                    var existingEffect = DurationList[i];
+                    if (existingEffect.Parent != this || !existingEffect.Targets.SequenceEqual(currentTargets)) { continue; }
+                    existingEffect.Reset(Math.Max(existingEffect.Timer, Duration), user);
                     return;
                 }
             }

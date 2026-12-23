@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
 using System;
@@ -229,6 +229,13 @@ namespace Barotrauma
                     }
                 }
             }
+#if SERVER
+            foreach (var cave in caves)
+            {
+                cave.MissionsToDisplayOnSonar.Remove(this);
+            }
+            caves.Clear();
+#endif
             spawnedResources.Clear();
             relevantLevelResources.Clear();
             missionClusterPositions.Clear();

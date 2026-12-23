@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
@@ -2663,7 +2663,14 @@ namespace Barotrauma
                 if (visibleHulls != null)
                 {
                     // Take the visible hulls into account too, because otherwise multi-hull rooms on several floors (with platforms) will yield unexpected results.
-                    float relativeWaterVolume = visibleHulls.Sum(s => s.WaterVolume) / visibleHulls.Sum(s => s.Volume);
+                    // Accumulate in double and round each sum to float as Enumerable.Sum does.
+                    double water = 0, volume = 0;
+                    foreach (Hull visible in visibleHulls)
+                    {
+                        water += visible.WaterVolume;
+                        volume += visible.Volume;
+                    }
+                    float relativeWaterVolume = (float)water / (float)volume;
                     waterFactor = MathHelper.Lerp(1, HULL_SAFETY_THRESHOLD / 2 / 100, relativeWaterVolume);
                 }
                 else
@@ -2682,16 +2689,26 @@ namespace Barotrauma
             float fireFactor = 1;
             if (!ignoreFire)
             {
-                float fire = CalculateFire(hull) + hull.linkedTo.Sum(e => CalculateFire(e as Hull));
+                double linkedFire = 0;
+                float localFire = CalculateFire(hull);
+                foreach (var linked in hull.linkedTo)
+                {
+                    if (linked is Hull room) { linkedFire += CalculateFire(room); }
+                }
+                float fire = localFire + (float)linkedFire;
                 fireFactor = MathHelper.Lerp(1, 0, MathHelper.Clamp(fire, 0, 1));
                 
                 float CalculateFire(Hull h)
                 {
-                    if (h is not Hull) { return 0; }
-                    bool isInDamageRange = h.FireSources.Any(fs => fs.IsInDamageRange(character, fs.DamageRange));
-                    if (isInDamageRange) { return 1; }
-                    // Even the smallest fire reduces the safety by 50%
-                    return h.FireSources.Count * 0.5f + h.FireSources.Sum(fs => fs.DamageRange) / h.Size.X;
+                    double totalRange = 0;
+                    foreach (var source in h.FireSources)
+                    {
+                        float range = source.DamageRange;
+                        if (source.IsInDamageRange(character, range)) { return 1; }
+                        totalRange += range;
+                    }
+                    // Even the smallest fire reduces the safety by 50%.
+                    return h.FireSources.Count * 0.5f + (float)totalRange / h.Size.X;
                 }
             }
             float enemyFactor = 1;
@@ -2718,6 +2735,7 @@ namespace Barotrauma
                     if (IsActive(c) && !IsFriendly(character, c) && !c.IsHandcuffed)
                     {
                         enemyCount += countModifier;
+                        if (enemyCount * 0.9f >= 1.0f) { break; }
                     }
                 }
                 // The hull safety decreases 90% per enemy up to 100%,

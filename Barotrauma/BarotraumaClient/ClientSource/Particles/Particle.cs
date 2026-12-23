@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using FarseerPhysics;
 using FarseerPhysics.Common;
 using Microsoft.Xna.Framework;
@@ -10,6 +10,13 @@ namespace Barotrauma.Particles
 {
     public class Particle
     {
+        internal readonly LinkedListNode<Particle> CreationOrderNode;
+
+        public Particle()
+        {
+            CreationOrderNode = new LinkedListNode<Particle>(this);
+        }
+
         private ParticlePrefab prefab;
         
         private string debugName = "Particle (uninitialized)";
