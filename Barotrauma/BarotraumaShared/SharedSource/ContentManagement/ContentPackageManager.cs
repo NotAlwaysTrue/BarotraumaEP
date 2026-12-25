@@ -752,15 +752,17 @@ namespace Barotrauma
 #endif
             if (regularPackagesToRemove.Count > 0)
             {
-                MutableWorkshopMenu.PromptWarnings(regularPackagesToRemove,
-                                                   onContinue: () =>
-                                                   {
-                                                       EnabledPackages.SetRegular(enabledRegularPackages);
-                                                   },
-                                                   onCancel: static () =>
-                                                   {
-                                                       // do nothing
-                                                   });
+                // Init runs on the loading thread, the prompt must be created on the main thread
+                ThreadManager.Instance.TryPostToMainThread(() =>
+                    MutableWorkshopMenu.PromptWarnings(regularPackagesToRemove,
+                                                       onContinue: () =>
+                                                       {
+                                                           EnabledPackages.SetRegular(enabledRegularPackages);
+                                                       },
+                                                       onCancel: static () =>
+                                                       {
+                                                           // do nothing
+                                                       }));
             }
             else
 #elif SERVER
