@@ -121,9 +121,10 @@ namespace Barotrauma
             }
             //update character (colliders) regardless if they're enabled or not, so that the draw position is updated
             //necessary to sync the character's position even if the character is ragdolled and the collider is disabled
+            //(enabled non-static colliders are in ActiveBodyList and already updated above)
             foreach (var character in Character.CharacterList)
             {
-                if (character.AnimController.Collider is { Enabled: false } or { BodyType: not BodyType.Static })
+                if (character.AnimController.Collider is { Enabled: false } or { BodyType: BodyType.Static })
                 {
                     character.AnimController.Collider.Update();
                 }
