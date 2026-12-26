@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using System;
 using System.Collections.Generic;
@@ -20,6 +20,8 @@ namespace Barotrauma
         public bool DialogOpened => dialogOpened;
 
         private static readonly Dictionary<Client, ConversationAction> lastActiveAction = new Dictionary<Client, ConversationAction>();
+
+        internal static void ClearLastActiveActions() => lastActiveAction.Clear();
 
         /// <summary>
         /// Clients who this Conversation prompt is being currently shown to

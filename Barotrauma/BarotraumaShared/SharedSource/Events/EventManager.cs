@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
@@ -515,6 +515,10 @@ namespace Barotrauma
             timeStamps.Clear();
 
             pathFinder = null;
+
+#if SERVER
+            ConversationAction.ClearLastActiveActions();
+#endif
         }
 
         /// <summary>

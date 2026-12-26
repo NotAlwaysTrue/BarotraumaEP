@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -103,7 +103,14 @@ namespace Barotrauma
 
         public readonly ScriptedEvent ParentEvent;
 
-        public virtual Mission ParentMission { get; set; }
+        // Mission prefabs reuse actions across missions and campaigns.
+        private WeakReference<Mission> parentMission;
+
+        public virtual Mission ParentMission
+        {
+            get => parentMission is { } reference && reference.TryGetTarget(out Mission mission) ? mission : null;
+            set => parentMission = value == null ? null : new WeakReference<Mission>(value);
+        }
 
         public EventAction(ScriptedEvent parentEvent, ContentXElement element)
         {
@@ -214,9 +221,9 @@ namespace Barotrauma
             {
                 return $"the event \"{ParentEvent.Prefab.Identifier}\"";
             }
-            else if (ParentMission != null)
+            else if (ParentMission is { } mission)
             {
-                return $"the mission \"{ParentMission.Prefab.Identifier.Value}\"";
+                return $"the mission \"{mission.Prefab.Identifier.Value}\"";
             }
             return "an unknown event";
         }
