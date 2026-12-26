@@ -173,6 +173,14 @@ namespace Barotrauma
                 MathHelper.Clamp((int)Math.Floor(strength / maxStrength * strengthTexts.Length), 0, strengthTexts.Length - 1)];
         }
 
+        // Only for persistent templates. Live afflictions need a timer for each periodic effect.
+        internal void ClearTemplateEffectReferences()
+        {
+            PeriodicEffectTimers.Clear();
+            activeEffect = null;
+            activeEffectDirty = true;
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         public AfflictionPrefab.Effect GetActiveEffect()
         {

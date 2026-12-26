@@ -1147,6 +1147,8 @@ namespace Barotrauma
         /// </summary>
         public static void LoadAllEffectsAndTreatmentSuitabilities()
         {
+            // LoadEffects also replaces definitions if the previous round skipped EndRound.
+            RagdollParams.ClearCachedAttackEffectReferences();
             foreach (var prefab in Prefabs)
             {
                 prefab.RefreshTreatmentSuitabilities();
@@ -1160,6 +1162,7 @@ namespace Barotrauma
         /// </summary>
         public static void ClearAllEffects()
         {
+            RagdollParams.ClearCachedAttackEffectReferences();
             Prefabs.ForEach(p => p.ClearEffects());
         }
         
