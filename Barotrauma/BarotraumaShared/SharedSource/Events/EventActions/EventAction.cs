@@ -113,12 +113,15 @@ namespace Barotrauma
             if (Volatile.Read(ref pendingWorldUIAction) != null) { return true; }
 
             var request = new object();
+            // Keep the mission alive only while its deferred work is queued or executing.
+            Mission mission = ParentMission;
             Volatile.Write(ref pendingWorldUIAction, request);
             if (!GameMain.TryPostWorldWork(() =>
                 {
                     if (Interlocked.CompareExchange(ref pendingWorldUIAction, null, request) == request)
                     {
                         action();
+                        GC.KeepAlive(mission);
                     }
                 }, Discard, onMainThread: true))
             {
@@ -132,7 +135,14 @@ namespace Barotrauma
         protected void CancelPendingWorldUIAction() => Interlocked.Exchange(ref pendingWorldUIAction, null);
 #endif
 
-        public virtual Mission ParentMission { get; set; }
+        // Mission prefabs reuse actions across missions and campaigns.
+        private WeakReference<Mission> parentMission;
+
+        public virtual Mission ParentMission
+        {
+            get => parentMission is { } reference && reference.TryGetTarget(out Mission mission) ? mission : null;
+            set => parentMission = value == null ? null : new WeakReference<Mission>(value);
+        }
 
         public EventAction(ScriptedEvent parentEvent, ContentXElement element)
         {
@@ -266,9 +276,9 @@ namespace Barotrauma
             {
                 return $"the event \"{ParentEvent.Prefab.Identifier}\"";
             }
-            else if (ParentMission != null)
+            else if (ParentMission is { } mission)
             {
-                return $"the mission \"{ParentMission.Prefab.Identifier.Value}\"";
+                return $"the mission \"{mission.Prefab.Identifier.Value}\"";
             }
             return "an unknown event";
         }

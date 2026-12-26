@@ -515,6 +515,10 @@ namespace Barotrauma
             timeStamps.Clear();
 
             pathFinder = null;
+
+#if SERVER
+            ConversationAction.ClearLastActiveActions();
+#endif
         }
 
         /// <summary>
