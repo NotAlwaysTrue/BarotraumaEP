@@ -1479,14 +1479,26 @@ namespace Barotrauma
                 explosionOnBroken.PlayDamageSounds = true;
                 explosionOnBroken.DisableParticles();
             }
-            explosionOnBroken.CameraShake = 25.0f;
-            explosionOnBroken.IgnoredCover = gap.ConnectedWall?.ToEnumerable();
-            explosionOnBroken.Attack.Range = explosionOnBroken.CameraShakeRange = explosionRange * gap.Open;
-            explosionOnBroken.Attack.DamageMultiplier = explosionStrength;
-            explosionOnBroken.Attack.Stun = MathHelper.Clamp(explosionStrength, 0.5f, 1.0f);
-            explosionOnBroken.IgnoredCharacters.Clear();
-            if (attacker?.AIController is EnemyAIController) { explosionOnBroken.IgnoredCharacters.Add(attacker); }           
-            explosionOnBroken?.Explode(gap.WorldPosition, damageSource: null, attacker: attacker);
+            Explosion explosion = explosionOnBroken;
+            explosion.CameraShake = 25.0f;
+            explosion.Attack.Range = explosion.CameraShakeRange = explosionRange * gap.Open;
+            explosion.Attack.DamageMultiplier = explosionStrength;
+            explosion.Attack.Stun = MathHelper.Clamp(explosionStrength, 0.5f, 1.0f);
+            try
+            {
+                // A nested breach must not reuse the explosion that is still dealing damage.
+                explosionOnBroken = null;
+                explosion.IgnoredCover = gap.ConnectedWall?.ToEnumerable();
+                if (attacker?.AIController is EnemyAIController) { explosion.IgnoredCharacters.Add(attacker); }
+                explosion.Explode(gap.WorldPosition, damageSource: null, attacker: attacker);
+            }
+            finally
+            {
+                // The shared explosion outlives the wall and attacker, even after the last breach.
+                explosion.IgnoredCover = null;
+                explosion.IgnoredCharacters.Clear();
+                explosionOnBroken = explosion;
+            }
 
             if (createProjectiles)
             {
