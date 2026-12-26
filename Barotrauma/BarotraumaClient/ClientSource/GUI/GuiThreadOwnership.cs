@@ -174,6 +174,8 @@ internal static class GuiThreadOwnership
     {
         if (ThreadManager.Current is not { } threads ||
             Thread.CurrentThread == threads.MainThread) { return; }
+        // While a campaign round loads, the main thread doesn't draw the GUI of its items, and the canvas and update lists are locked.
+        if (Environment.CurrentManagedThreadId == Rand.ThreadId) { return; }
         var stack = new StackTrace(1);
         MethodBase caller = null;
         foreach (var frame in stack.GetFrames())
