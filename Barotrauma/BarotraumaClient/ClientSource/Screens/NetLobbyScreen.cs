@@ -4465,7 +4465,6 @@ namespace Barotrauma
                 color: ((chatBox.CountChildren % 2) == 0) ? Color.Transparent : Color.Black * 0.1f,
                 wrap: true, font: GUIStyle.SmallFont)
             {
-                UserData = message,
                 CanBeFocused = false
             };
             msg.CalculateHeightFromText();
