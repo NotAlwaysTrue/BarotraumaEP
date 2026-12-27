@@ -69,16 +69,17 @@ namespace Barotrauma.Networking
         private Dictionary<Entity, List<ServerEntityEvent>> uniqueEventsByEntity = new(ReferenceEqualityComparer.Instance);
         private int replayCleanupIndex;
         private double nextReplayCleanup;
-        private static readonly ParallelPatchContract replayWriters = new(
-            originalEntries:
-            [
-                typeof(ServerEntityEvent).GetMethod(nameof(ServerEntityEvent.Write)),
-                typeof(EntitySpawner).GetMethod(nameof(EntitySpawner.ServerEventWrite)),
-                typeof(Item).GetMethod(nameof(Item.ServerEventWrite)),
-                typeof(Item).GetMethod(nameof(Item.WriteSpawnData)),
-                typeof(Character).GetMethod(nameof(Character.WriteSpawnData))
-            ],
-            reordered: [], workers: []);
+        // A hook on one writer must not pin unrelated history for the entire round.
+        private static readonly ParallelPatchContract replayWriter = new(
+            [typeof(ServerEntityEvent).GetMethod(nameof(ServerEntityEvent.Write))], [], []);
+        private static readonly ParallelPatchContract spawnerWriter = new(
+            [typeof(EntitySpawner).GetMethod(nameof(EntitySpawner.ServerEventWrite))], [], []);
+        private static readonly ParallelPatchContract statusWriter = new(
+            [typeof(Item).GetMethod(nameof(Item.ServerEventWrite))], [], []);
+        private static readonly ParallelPatchContract itemSpawnWriter = new(
+            [typeof(Item).GetMethod(nameof(Item.WriteSpawnData))], [], []);
+        private static readonly ParallelPatchContract characterSpawnWriter = new(
+            [typeof(Character).GetMethod(nameof(Character.WriteSpawnData))], [], []);
 
         private UInt16 lastSentToAll;
         private UInt16 lastSentToAnyone;
@@ -246,7 +247,14 @@ namespace Barotrauma.Networking
         // payloads after teardown, and leave patched writers on the normal per-client path.
         private void DetachRemovedEntities()
         {
-            if (Timing.TotalTime < nextReplayCleanup || !replayWriters.CanRun()) { return; }
+            if (Timing.TotalTime < nextReplayCleanup) { return; }
+            var source = HarmonyPatchTransactions.Active;
+            long revision = source?.Revision ?? 0;
+            if (!replayWriter.CanRun()) { return; }
+            bool canWriteSpawner = spawnerWriter.CanRun();
+            bool canWriteStatus = statusWriter.CanRun();
+            bool canSpawnItems = canWriteSpawner && itemSpawnWriter.CanRun();
+            bool canSpawnCharacters = canWriteSpawner && characterSpawnWriter.CanRun();
             int end = Math.Min(uniqueEvents.Count, replayCleanupIndex + 64);
             for (; replayCleanupIndex < end; replayCleanupIndex++)
             {
@@ -255,19 +263,26 @@ namespace Barotrauma.Networking
                 string description = null;
                 if (ev.Entity is EntitySpawner && ev.Data is EntitySpawner.SpawnOrRemove { Entity.Removed: true } data)
                 {
-                    if (data is not (EntitySpawner.SpawnEntity or EntitySpawner.RemoveEntity)) { continue; }
-                    if (data is EntitySpawner.SpawnEntity && data.Entity is Character character &&
-                        (server.Character == character || server.ConnectedClients.Any(c => c.Character == character)))
+                    if (!canWriteSpawner) { continue; }
+                    if (data is EntitySpawner.SpawnEntity)
                     {
-                        continue;
+                        if (data.Entity is Item && !canSpawnItems) { continue; }
+                        if (data.Entity is Character character &&
+                            (!canSpawnCharacters || server.Character == character ||
+                             server.ConnectedClients.Any(c => c.Character == character))) { continue; }
+                        if (data.Entity is not (Item or Character)) { continue; }
                     }
+                    else if (data is not EntitySpawner.RemoveEntity) { continue; }
                     description = $"{(data is EntitySpawner.RemoveEntity ? "Remove" : "Create")} {data.Entity} ({data.ID})";
                 }
-                else if (ev.Entity is not Item { Removed: true } || ev.Data is not Item.ItemStatusEventData) { continue; }
+                else if (!canWriteStatus || ev.Entity is not Item { Removed: true } || ev.Data is not Item.ItemStatusEventData) { continue; }
 
                 var msg = new WriteOnlyMessage();
                 try { ev.Write(msg, null); }
                 catch (Exception) { continue; } // Keep the original writer and its normal error reporting.
+                if (source != HarmonyPatchTransactions.Active ||
+                    (source != null && (source.IsUpdating || source.Revision != revision)) ||
+                    replayCleanupIndex >= uniqueEvents.Count || uniqueEvents[replayCleanupIndex] != ev) { return; }
                 var replay = new ServerEntityEvent.ReplayData(msg.Buffer[..msg.LengthBytes], description);
                 if (ev.Entity is EntitySpawner)
                 {
