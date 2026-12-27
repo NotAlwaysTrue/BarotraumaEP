@@ -932,6 +932,7 @@ namespace Barotrauma.Lights
 
         public void CleanUpReferences()
         {
+            visibleHulls.Clear();
             liveHullLights.Areas.Clear();
             liveHullLights.Glows.Clear();
             highlightedEntities.Clear();

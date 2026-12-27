@@ -360,6 +360,10 @@ namespace Barotrauma
                 }
             }
 
+            // A retryable mission outlives the cave and items from this round.
+            selectedCave?.MissionsToDisplayOnSonar.Remove(this);
+            selectedCave = null;
+            statusEffectOnApproach.Clear();
             items.Clear();
             failed = !completed && state > 0;
         }
