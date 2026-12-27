@@ -16,39 +16,54 @@ namespace Barotrauma
         /// </summary>
         public static List<GUIComponent> MessageBoxes = new();
 
+        // The summary screen and the campaign loader can both publish a new snapshot.
+        private static readonly object messageBoxWriteLock = new();
+
         public static void AddMessageBox(GUIComponent component)
         {
             GuiThreadOwnership.Check();
-            Volatile.Write(ref MessageBoxes, new List<GUIComponent>(MessageBoxes) { component });
+            lock (messageBoxWriteLock)
+            {
+                Volatile.Write(ref MessageBoxes, new List<GUIComponent>(MessageBoxes) { component });
+            }
         }
 
         public static void MoveMessageBoxToFront(GUIComponent component)
         {
             GuiThreadOwnership.Check();
-            var boxes = new List<GUIComponent>(MessageBoxes);
-            boxes.Remove(component);
-            boxes.Insert(0, component);
-            Volatile.Write(ref MessageBoxes, boxes);
+            lock (messageBoxWriteLock)
+            {
+                var boxes = new List<GUIComponent>(MessageBoxes);
+                boxes.Remove(component);
+                boxes.Insert(0, component);
+                Volatile.Write(ref MessageBoxes, boxes);
+            }
         }
 
         public static void RemoveMessageBox(GUIComponent component)
         {
             GuiThreadOwnership.Check();
-            var previous = MessageBoxes;
-            int index = previous.IndexOf(component);
-            if (index < 0) { return; }
-            var boxes = new List<GUIComponent>(previous);
-            boxes.RemoveAt(index);
-            Volatile.Write(ref MessageBoxes, boxes);
+            lock (messageBoxWriteLock)
+            {
+                var previous = MessageBoxes;
+                int index = previous.IndexOf(component);
+                if (index < 0) { return; }
+                var boxes = new List<GUIComponent>(previous);
+                boxes.RemoveAt(index);
+                Volatile.Write(ref MessageBoxes, boxes);
+            }
         }
 
         public static void RemoveMessageBoxes(Predicate<GUIComponent> match)
         {
             GuiThreadOwnership.Check();
-            var boxes = new List<GUIComponent>(MessageBoxes);
-            if (boxes.RemoveAll(match) > 0)
+            lock (messageBoxWriteLock)
             {
-                Volatile.Write(ref MessageBoxes, boxes);
+                var boxes = new List<GUIComponent>(MessageBoxes);
+                if (boxes.RemoveAll(match) > 0)
+                {
+                    Volatile.Write(ref MessageBoxes, boxes);
+                }
             }
         }
 
@@ -769,9 +784,12 @@ namespace Barotrauma
                 return;
             }
             GuiThreadOwnership.Check();
-            if (MessageBoxes.Count > 0)
+            lock (messageBoxWriteLock)
             {
-                Volatile.Write(ref MessageBoxes, new List<GUIComponent>());
+                if (MessageBoxes.Count > 0)
+                {
+                    Volatile.Write(ref MessageBoxes, new List<GUIComponent>());
+                }
             }
         }
 

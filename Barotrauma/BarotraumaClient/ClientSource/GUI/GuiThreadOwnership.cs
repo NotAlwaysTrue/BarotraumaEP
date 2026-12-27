@@ -174,6 +174,9 @@ internal static class GuiThreadOwnership
     {
         if (ThreadManager.Current is not { } threads ||
             Thread.CurrentThread == threads.MainThread) { return; }
+        // During StartRound the loader builds the new world's controls while the main
+        // thread draws the previous round's summary. Child tasks do not inherit this scope.
+        if (CampaignMode.IsLoadingRoundOnCurrentThread) { return; }
         var stack = new StackTrace(1);
         MethodBase caller = null;
         foreach (var frame in stack.GetFrames())

@@ -40,6 +40,9 @@ namespace Barotrauma
 
         private CancellationTokenSource startRoundCancellationToken;
 
+        [field: ThreadStatic]
+        internal static bool IsLoadingRoundOnCurrentThread { get; private set; }
+
         public bool ForceMapUI
         {
             get;
@@ -319,14 +322,19 @@ namespace Barotrauma
                 Rand.ThreadId = Environment.CurrentManagedThreadId;
                 try
                 {
+                    IsLoadingRoundOnCurrentThread = true;
                     GameMain.GameSession.StartRound(newLevel, mirrorLevel: mirror);
                 }
                 catch (Exception e)
                 {
                     roundSummaryScreen.LoadException = e;
                 }
-                Rand.ThreadId = 0;
-                startRoundCancellationToken = null;
+                finally
+                {
+                    IsLoadingRoundOnCurrentThread = false;
+                    Rand.ThreadId = 0;
+                    startRoundCancellationToken = null;
+                }
             }, roundCancellation.Token);
             TaskPool.Add("AsyncCampaignStartRound", loadTask, (t) =>
             {
