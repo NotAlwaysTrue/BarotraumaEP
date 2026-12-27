@@ -69,12 +69,15 @@ namespace Barotrauma.Networking
         private Dictionary<Entity, List<ServerEntityEvent>> uniqueEventsByEntity = new(ReferenceEqualityComparer.Instance);
         private int replayCleanupIndex;
         private double nextReplayCleanup;
-        private static readonly ParallelPatchContract replayWriters = new(
+        private static readonly ParallelPatchContract statusWriter = new(
+            [typeof(ServerEntityEvent).GetMethod(nameof(ServerEntityEvent.Write)),
+             typeof(Item).GetMethod(nameof(Item.ServerEventWrite))],
+            [typeof(Item).GetMethod(nameof(Item.ServerEventWrite))], []);
+        private static readonly ParallelPatchContract spawnerWriters = new(
             originalEntries:
             [
                 typeof(ServerEntityEvent).GetMethod(nameof(ServerEntityEvent.Write)),
                 typeof(EntitySpawner).GetMethod(nameof(EntitySpawner.ServerEventWrite)),
-                typeof(Item).GetMethod(nameof(Item.ServerEventWrite)),
                 typeof(Item).GetMethod(nameof(Item.WriteSpawnData)),
                 typeof(Character).GetMethod(nameof(Character.WriteSpawnData))
             ],
@@ -82,8 +85,7 @@ namespace Barotrauma.Networking
             [
                 typeof(Item).GetMethod(nameof(Item.WriteSpawnData)),
                 typeof(Character).GetMethod(nameof(Character.WriteSpawnData)),
-                typeof(EntitySpawner).GetMethod(nameof(EntitySpawner.ServerEventWrite)),
-                typeof(Item).GetMethod(nameof(Item.ServerEventWrite))
+                typeof(EntitySpawner).GetMethod(nameof(EntitySpawner.ServerEventWrite))
             ],
             workers: []);
 
@@ -291,20 +293,23 @@ namespace Barotrauma.Networking
                 return;
             }
             long revision = source.Revision;
-            if (!replayWriters.CanRun()) { return; }
+            bool canWriteSpawner = spawnerWriters.CanRun();
+            bool canWriteStatus = statusWriter.CanRun();
+            if (!canWriteSpawner && !canWriteStatus) { return; }
             int end = Math.Min(uniqueEvents.Count, replayCleanupIndex + 64);
             for (; replayCleanupIndex < end; replayCleanupIndex++)
             {
                 var ev = uniqueEvents[replayCleanupIndex];
                 if (ev.PluginContentPackageHash.IsSome()) { continue; }
                 string description;
-                if (ev.Entity is EntitySpawner && ev.Serializable.GetType() == typeof(EntitySpawner) &&
+                if (canWriteSpawner && ev.Entity is EntitySpawner && ev.Serializable.GetType() == typeof(EntitySpawner) &&
                     ev.Data is EntitySpawner.SpawnOrRemove { Entity.Removed: true } data &&
-                    data is (EntitySpawner.SpawnEntity or EntitySpawner.RemoveEntity) && CanDetachSpawn(data.Entity))
+                    // Removals only serialize the ID. Roster ownership matters for spawns.
+                    (data is EntitySpawner.RemoveEntity || (data is EntitySpawner.SpawnEntity && CanDetachSpawn(data.Entity))))
                 {
                     description = $"{(data is EntitySpawner.RemoveEntity ? "Remove" : "Create")} {data.Entity} ({data.ID})";
                 }
-                else if (ev.Entity is Item { Removed: true } target && target.GetType() == typeof(Item) &&
+                else if (canWriteStatus && ev.Entity is Item { Removed: true } target && target.GetType() == typeof(Item) &&
                     Item.IsStatusEvent(ev.Data))
                 {
                     description = $"Status {target} ({ev.EntityID})";
