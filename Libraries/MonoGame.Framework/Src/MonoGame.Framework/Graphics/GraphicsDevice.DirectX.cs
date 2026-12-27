@@ -58,6 +58,7 @@ namespace Microsoft.Xna.Framework.Graphics
 #if WINDOWS
 
         SwapChain _swapChain;
+        private Exception _presentationFailure;
 
 #endif
 
@@ -656,6 +657,21 @@ namespace Microsoft.Xna.Framework.Graphics
 
         internal void CreateSizeDependentResources()
         {
+            try
+            {
+                RebuildWindowResources();
+                _presentationFailure = null;
+            }
+            catch (Exception failure)
+            {
+                // A caller may handle a failed resize and attempt to present again.
+                _presentationFailure = failure;
+                throw;
+            }
+        }
+
+        private void RebuildWindowResources()
+        {
             // Clamp MultiSampleCount
             PresentationParameters.MultiSampleCount =
                 GetClampedMultisampleCount(PresentationParameters.MultiSampleCount);
@@ -708,7 +724,7 @@ namespace Microsoft.Xna.Framework.Graphics
                 wasFullScreen = _swapChain.IsFullScreen;
                 // Before releasing a swap chain, first switch to windowed mode
                 _swapChain.SetFullscreenState(false, null);
-                _swapChain.Dispose();
+                SharpDX.Utilities.Dispose(ref _swapChain);
             }
 
             // SwapChain description
@@ -911,7 +927,7 @@ namespace Microsoft.Xna.Framework.Graphics
         private void PlatformDispose()
         {
             // make sure to release full screen or this might cause issues on exit
-            if (_swapChain.IsFullScreen)
+            if (_swapChain != null && !_swapChain.IsDisposed && _swapChain.IsFullScreen)
                 _swapChain.SetFullscreenState(false, null);
 
             SharpDX.Utilities.Dispose(ref _renderTargetView);
@@ -1000,19 +1016,25 @@ namespace Microsoft.Xna.Framework.Graphics
 
 #endif
 #if WINDOWS
-
-            /*try
-            {*/
-                var syncInterval = PresentationParameters.PresentationInterval.GetSyncInterval();
-
-                // The first argument instructs DXGI to block n VSyncs before presenting.
-                lock (_d3dContext)
-                    _swapChain.Present(syncInterval, PresentFlags.None);
-            /*}
-            catch (SharpDX.SharpDXException)
+            var parameters = PresentationParameters;
+            var context = _d3dContext;
+            if (IsDisposed || context == null || context.IsDisposed) { throw new ObjectDisposedException(nameof(GraphicsDevice)); }
+            lock (context)
             {
-                // TODO: How should we deal with a device lost case here?
-            }*/
+                // A detached window has no swap chain until its next presentation change.
+                if (parameters == null || parameters.DeviceWindowHandle == IntPtr.Zero) { return; }
+                var chain = _swapChain;
+                if (_presentationFailure != null || chain == null || chain.IsDisposed)
+                {
+                    throw new InvalidOperationException(
+                        $"Cannot present DirectX frame. Window {parameters.DeviceWindowHandle}, " +
+                        $"back buffer {parameters.BackBufferWidth}x{parameters.BackBufferHeight}, " +
+                        $"swap chain {(chain == null ? "missing" : chain.IsDisposed ? "disposed" : "incomplete")}.",
+                        _presentationFailure);
+                }
+
+                chain.Present(parameters.PresentationInterval.GetSyncInterval(), PresentFlags.None);
+            }
 #endif
         }
 
