@@ -164,6 +164,7 @@ namespace Barotrauma.Networking
 
         partial void DisposeProjSpecific()
         {
+            ConversationAction.ForgetClient(this);
             PendingPositionUpdates.Clear();
             PositionSelection.Clear();
             PositionUpdateLastSent.Clear();

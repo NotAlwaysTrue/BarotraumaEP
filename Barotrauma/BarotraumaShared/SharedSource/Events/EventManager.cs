@@ -516,9 +516,7 @@ namespace Barotrauma
 
             pathFinder = null;
 
-#if SERVER
             ConversationAction.ClearLastActiveActions();
-#endif
         }
 
         /// <summary>
