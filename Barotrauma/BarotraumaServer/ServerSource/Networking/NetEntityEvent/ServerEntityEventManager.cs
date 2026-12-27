@@ -671,6 +671,8 @@ namespace Barotrauma.Networking
                 //(after the client has been synced they'll switch their lastReceivedID 
                 //to the one before this, and the EventManagers will start to function "normally")
                 client.FirstNewEventID = (UInt16)(ID + 1);
+                //the client won't receive the events before that ID, so they must not prevent creating new identical ones
+                events.ForEach(e => e.Sent = true);
             }
         }
 
