@@ -352,6 +352,29 @@ namespace Barotrauma
 
         public static void ClearCache() => allRagdolls.Clear();
 
+        internal static void ClearCachedAttackEffectReferences()
+        {
+            // Ragdoll parameters outlive the round. Runtime limbs construct their own attacks.
+            foreach (var ragdoll in allRagdolls.Values.SelectMany(variants => variants.Values))
+            {
+                foreach (var limb in ragdoll.Limbs)
+                {
+                    if (limb.Attack?.Attack is not { } attack) { continue; }
+                    foreach (var affliction in attack.Afflictions.Keys)
+                    {
+                        affliction.ClearTemplateEffectReferences();
+                    }
+                    foreach (var effect in attack.StatusEffects)
+                    {
+                        foreach (var affliction in effect.Afflictions)
+                        {
+                            affliction.ClearTemplateEffectReferences();
+                        }
+                    }
+                }
+            }
+        }
+
         protected override void UpdatePath(ContentPath fullPath)
         {
             if (SpeciesName == null)
