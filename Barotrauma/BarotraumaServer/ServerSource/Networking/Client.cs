@@ -164,6 +164,7 @@ namespace Barotrauma.Networking
 
         partial void DisposeProjSpecific()
         {
+            ConversationAction.ForgetClient(this);
             PendingPositionUpdates.Clear();
             PositionUpdateLastSent.Clear();
             GameMain.Server.VoipServer.UnregisterQueue(VoipQueue);

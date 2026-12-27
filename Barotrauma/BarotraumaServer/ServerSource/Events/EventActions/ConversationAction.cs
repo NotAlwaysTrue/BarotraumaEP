@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using System;
 using System.Collections.Generic;
@@ -21,7 +21,24 @@ namespace Barotrauma
 
         private static readonly Dictionary<Client, ConversationAction> lastActiveAction = new Dictionary<Client, ConversationAction>();
 
-        internal static void ClearLastActiveActions() => lastActiveAction.Clear();
+        internal static void ClearLastActiveActions()
+        {
+            foreach (var action in lastActiveAction.Values)
+            {
+                action.targetClients.Clear();
+                action.ignoredClients.Clear();
+            }
+            lastActiveAction.Clear();
+        }
+
+        internal static void ForgetClient(Client client)
+        {
+            if (lastActiveAction.Remove(client, out var action))
+            {
+                action.targetClients.Remove(client);
+                action.ignoredClients.Remove(client);
+            }
+        }
 
         /// <summary>
         /// Clients who this Conversation prompt is being currently shown to

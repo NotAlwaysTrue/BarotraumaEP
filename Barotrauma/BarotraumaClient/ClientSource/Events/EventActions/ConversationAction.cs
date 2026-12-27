@@ -28,6 +28,13 @@ namespace Barotrauma
 
         private static bool shouldFadeToBlack;
 
+        internal static void ClearLastActiveActions()
+        {
+            lastActiveAction = null;
+            lastMessageBox = null;
+            shouldFadeToBlack = false;
+        }
+
         /// <summary>
         /// Is a menu that should prevent conversations from starting open? Same as <see cref="GUI.InputBlockingMenuOpen"/>,
         /// except that the campaign map is allowed (the player can browse the map while in a conversation).
@@ -414,7 +421,7 @@ namespace Barotrauma
 
         public static void SelectOption(ushort actionId, int option, bool isClosingOption)
         {
-            if (lastMessageBox.UserData is Pair<string, ushort> userData)
+            if (lastMessageBox?.UserData is Pair<string, ushort> userData)
             {
                 if (userData.Second != actionId) { return; }
 
