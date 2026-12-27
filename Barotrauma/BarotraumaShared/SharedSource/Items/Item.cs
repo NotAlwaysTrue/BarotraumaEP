@@ -1478,6 +1478,8 @@ namespace Barotrauma
                         StaticBodyConfig = subElement;
                         break;
                     case "aitarget":
+                        //only one target per item, the last element takes effect
+                        aiTarget?.Remove();
                         aiTarget = new AITarget(this, subElement);
                         break;
                     default:
