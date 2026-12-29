@@ -19,6 +19,7 @@
             <div class="panel-nav-inner">
                 <nav id="pageTabs" class="page-tabs" aria-label="Pages" hidden>
                     <a id="dashboardTab" href="#dashboard">Dashboard</a>
+                    <a id="verboseLoggingTab" href="#verbose-logging">Verbose Logging</a>
                     <a id="managementTab" href="#server-management">Server Management</a>
                     <a id="modSettingsTab" href="#mod-settings">Mod Settings</a>
                 </nav>
@@ -153,6 +154,52 @@
                 </div>
             </section>
             <footer>Simulation TPS and network tick rate are separate. CPU usage is normalized by logical processor count. Game bandwidth counts message bytes after any compression, including P2P relay data. GC pauses are summed per sample. Allocation estimates cover managed memory only. Clear resets history, GC statistics, module timings and CSV export in this tab. Process totals and full recordings are unaffected.</footer>
+        </div>
+        <div id="verboseLogging" class="management-panels" hidden>
+            <section aria-labelledby="entityHeading">
+                <div class="metric-header">
+                    <h2 id="entityHeading">Entity update timings</h2>
+                    <button id="pauseEntities" type="button" class="secondary" disabled>Pause live updates</button>
+                </div>
+                <p id="entityStatus" role="status">Waiting for a full sample...</p>
+                <div class="entity-filters">
+                    <label>Find an entity
+                        <input id="entitySearch" type="search" placeholder="ID, type, identifier or room">
+                    </label>
+                    <label>Type
+                        <select id="entityType"><option value="">All types</option></select>
+                    </label>
+                    <label>Sort by
+                        <select id="entitySort">
+                            <option value="totalMicroseconds">Total time</option>
+                            <option value="maxMicroseconds">Peak time</option>
+                            <option value="mean">Mean time</option>
+                            <option value="calls">Update calls</option>
+                            <option value="id">Entity ID</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="metric-header entity-paging">
+                    <span id="entityCount" class="detail"></span>
+                    <div class="management-actions">
+                        <button id="previousEntities" type="button" class="secondary" disabled>Previous</button>
+                        <button id="nextEntities" type="button" class="secondary" disabled>Next</button>
+                    </div>
+                </div>
+                <div class="table-wrap entity-table" tabindex="0" role="region" aria-labelledby="entityHeading">
+                    <table>
+                        <thead><tr>
+                            <th scope="col">Entity ID</th><th scope="col">Type</th><th scope="col">Identifier / room</th>
+                            <th scope="col">Sub ID</th><th scope="col">Calls</th>
+                            <th scope="col">Total (ms)</th><th scope="col">Mean (&micro;s)</th><th scope="col">Peak (&micro;s)</th>
+                        </tr></thead>
+                        <tbody id="entityRows"></tbody>
+                    </table>
+                </div>
+                <p class="chart-note">Each row covers one entity in the displayed sample. A dash means no update ran.
+                    Times include nested calls and may overlap across workers. Separate animation, physics and power passes are excluded.
+                    Live profiling adds overhead and stops shortly after the last viewer leaves or pauses.</p>
+            </section>
         </div>
         <div id="serverManagement" class="management-panels" hidden>
             <section class="players-panel" aria-labelledby="playersHeading">

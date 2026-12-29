@@ -1,6 +1,7 @@
 import { moduleNames, classifyTps, chartMetrics, combineChartMetrics, historySeconds, drawHistory } from './performance.js';
 import { tokenEnabled, enableManagement, serverName as initialServerName } from './panel-config.js';
 import { createServerManagement, isTokenRejected } from './management.js';
+import { createEntityTimings } from './entities.js';
 
 const byId = id => document.getElementById(id);
 const tokenStorageKey = 'barotraumaPerformanceToken';
@@ -30,6 +31,7 @@ const managementPanel = enableManagement ? createServerManagement(
     },
     updateNavStatus
 ) : null;
+const entityPanel = createEntityTimings(() => performanceHeaders(token));
 
 try
 {
@@ -66,6 +68,7 @@ function duration(value)
 function currentPage()
 {
     const page = window.location.hash.slice(1);
+    if (page === 'verbose-logging') { return page; }
     return enableManagement && ['server-management', 'mod-settings'].includes(page) ? page : 'dashboard';
 }
 
@@ -75,9 +78,12 @@ function updatePage()
     const page = currentPage();
     byId('login').hidden = canViewPanel;
     byId('dashboard').hidden = !canViewPanel || page !== 'dashboard';
+    byId('verboseLogging').hidden = !canViewPanel || page !== 'verbose-logging';
+    entityPanel.setVisible(!byId('verboseLogging').hidden, lastData);
     byId('serverManagement').hidden = !canViewPanel || page !== 'server-management';
     byId('modSettings').hidden = !canViewPanel || page !== 'mod-settings';
-    byId('pageTabs').hidden = !canViewPanel || !enableManagement;
+    byId('pageTabs').hidden = !canViewPanel;
+    byId('managementTab').hidden = byId('modSettingsTab').hidden = !enableManagement;
     byId('panelRefresh').hidden = !canViewPanel;
     byId('logout').hidden = !tokenEnabled || !authenticated;
     byId('shutdownServer').hidden = !canViewPanel || !enableManagement;
@@ -85,6 +91,7 @@ function updatePage()
     updateNavStatus();
 
     document.title = !canViewPanel || page === 'server-management' ? 'Server Management'
+        : page === 'verbose-logging' ? 'Verbose Logging'
         : page === 'mod-settings' ? 'Mod Settings' : 'Server Performance';
 
     for (const tab of byId('pageTabs').querySelectorAll('a'))
@@ -641,10 +648,11 @@ byId('themeToggle').addEventListener('click', () => {
     applyTheme(activeTheme === 'dark' ? 'light' : 'dark', true);
 });
 byId('panelRefresh').addEventListener('click', () => {
-    if (currentPage() !== 'dashboard') { managementPanel?.refresh(); }
+    if (['server-management', 'mod-settings'].includes(currentPage())) { managementPanel?.refresh(); }
     else
     {
         if (managementPanel?.isShuttingDown()) { managementPanel.refresh(); }
+        if (currentPage() === 'verbose-logging') { entityPanel.refresh(); }
         poll();
     }
 });

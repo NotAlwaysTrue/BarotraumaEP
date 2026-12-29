@@ -431,7 +431,11 @@ namespace Barotrauma.Networking
 
             if (GameStarted)
             {
-                RespawnManager?.Update(deltaTime);
+                if (RespawnManager is { } respawnManager)
+                {
+                    using var timing = ServerEntityTimings.Measure(respawnManager);
+                    respawnManager.Update(deltaTime);
+                }
 
                 entityEventManager.Update(connectedClients);
                 bool permadeathMode = ServerSettings.RespawnMode == RespawnMode.Permadeath;

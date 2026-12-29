@@ -277,6 +277,9 @@ namespace Barotrauma
 
             foreach (Submarine sub in Submarine.Loaded)
             {
+#if SERVER
+                using var entityTiming = ServerEntityTimings.Measure(sub);
+#endif
                 sub.Update((float)deltaTime);
             }
 

@@ -174,11 +174,28 @@ namespace Barotrauma
             previousCollections = collections;
             previousPause = pause;
             previousAllocated = allocated;
+            if (http?.EntityTimingsRequested == true && server?.GameStarted == true)
+            {
+                if (ServerEntityTimings.Current is { } timings)
+                {
+                    http.PublishEntityTimings(LatestSnapshot, timings.Drain());
+                }
+                else
+                {
+                    ServerEntityTimings.Current = new ServerEntityTimings();
+                }
+            }
+            else
+            {
+                ServerEntityTimings.Current = null;
+                http?.ClearEntityTimings();
+            }
             http?.Publish(LatestSnapshot);
         }
 
         public void Dispose()
         {
+            ServerEntityTimings.Current = null;
             http?.Dispose();
             process.Dispose();
         }

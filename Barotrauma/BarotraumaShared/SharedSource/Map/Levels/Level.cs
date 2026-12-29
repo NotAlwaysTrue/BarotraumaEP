@@ -3949,6 +3949,9 @@ namespace Barotrauma
 
         public void Update(float deltaTime, Camera cam)
         {
+#if SERVER
+            using var entityTiming = ServerEntityTimings.Measure(this);
+#endif
             LevelObjectManager.Update(deltaTime, cam);
 
             foreach (LevelWall wall in ExtraWalls) { wall.Update(deltaTime); }

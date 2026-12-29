@@ -3830,6 +3830,9 @@ namespace Barotrauma
             foreach (Character character in CharacterList)
             {
                 Debug.Assert(character is { Removed: false });
+#if SERVER
+                using var entityTiming = ServerEntityTimings.Measure(character);
+#endif
                 character.Update(deltaTime, cam);
             }
         }

@@ -692,6 +692,9 @@ namespace Barotrauma
             {
                 foreach (Hull hull in Hull.HullList)
                 {
+#if SERVER
+                    using var entityTiming = ServerEntityTimings.Measure(hull);
+#endif
                     hull.Update(deltaTime, cam);
                 }
             }
@@ -701,6 +704,9 @@ namespace Barotrauma
 
             foreach (Structure structure in Structure.WallList)
             {
+#if SERVER
+                using var entityTiming = ServerEntityTimings.Measure(structure);
+#endif
                 structure.Update(deltaTime, cam);
             }
 
@@ -733,6 +739,9 @@ namespace Barotrauma
                 {
                     foreach (Gap gap in serialGaps)
                     {
+#if SERVER
+                        using var entityTiming = ServerEntityTimings.Measure(gap);
+#endif
                         gap.Update(deltaTime, cam);
                     }
                 }

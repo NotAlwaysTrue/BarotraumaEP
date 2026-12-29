@@ -684,6 +684,41 @@ th:not(:first-child), td:not(:first-child) {
     font-weight: 600;
 }
 
+.entity-filters {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr;
+    gap: var(--gap);
+}
+
+.entity-paging {
+    margin-block: var(--gap) 8px;
+}
+
+.entity-table {
+    max-height: 56vh;
+}
+
+.entity-table th {
+    position: sticky;
+    top: 0;
+    background: var(--surface);
+    white-space: nowrap;
+}
+
+.entity-table :is(th, td):is(:nth-child(2), :nth-child(3)) {
+    text-align: left;
+    overflow-wrap: anywhere;
+    min-width: 8rem;
+}
+
+.entity-table tbody tr:hover {
+    background: var(--hover);
+}
+
+.entity-table td:nth-child(6) {
+    font-weight: 600;
+}
+
 .management-panels {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -1374,6 +1409,62 @@ footer {
 }
 
 @media (max-width: 720px) {
+    .entity-table thead {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        overflow: hidden;
+    }
+
+    .entity-table :is(table, tbody) {
+        display: block;
+    }
+
+    .entity-table tbody tr {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        align-items: baseline;
+        gap: 8px 4px;
+        padding-block: 12px;
+        border-top: 1px solid var(--border);
+    }
+
+    .entity-table tbody td:nth-child(n) {
+        min-width: 0;
+        padding: 0;
+        border: none;
+        text-align: left;
+        font-size: 13px;
+        overflow-wrap: anywhere;
+    }
+
+    .entity-table td:nth-child(2) {
+        grid-column: span 2;
+        font-weight: 600;
+    }
+
+    .entity-table td:nth-child(3) {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        color: var(--muted);
+    }
+
+    .entity-table td:first-child::before {
+        content: '#';
+    }
+
+    .entity-table td:nth-child(4)::before {
+        content: 'Sub ';
+    }
+
+    .entity-table td:nth-child(n+5)::before {
+        display: block;
+        content: attr(data-label);
+        color: var(--muted);
+        font-weight: 400;
+        font-size: 12px;
+    }
+
     :root {
         --inset: 16px;
     }
@@ -1408,6 +1499,19 @@ footer {
 }
 
 @media (max-width: 599px) {
+    .page-tabs, .entity-filters {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .page-tabs a {
+        text-align: center;
+    }
+
+    .entity-filters label:first-child {
+        grid-column: 1 / -1;
+    }
+
     .gc-stats dl {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }

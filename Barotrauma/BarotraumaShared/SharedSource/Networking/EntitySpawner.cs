@@ -449,6 +449,9 @@ namespace Barotrauma
 
         public void Update(bool createNetworkEvents = true)
         {
+#if SERVER
+            using var entityTiming = ServerEntityTimings.Measure(this);
+#endif
             if (GameMain.NetworkMember is { IsClient: true }) { return; }
             ProcessAll(createNetworkEvents);
         }

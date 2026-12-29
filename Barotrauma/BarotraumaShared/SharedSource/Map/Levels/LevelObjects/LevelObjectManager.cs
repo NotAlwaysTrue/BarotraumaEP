@@ -570,6 +570,9 @@ namespace Barotrauma
 
         public void Update(float deltaTime, Camera cam)
         {
+#if SERVER
+            using var entityTiming = ServerEntityTimings.Measure(this);
+#endif
             GlobalForceDecreaseTimer += deltaTime;
             if (GlobalForceDecreaseTimer > 1000000.0f)
             {

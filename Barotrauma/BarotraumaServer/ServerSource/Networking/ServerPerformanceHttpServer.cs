@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
@@ -19,6 +20,7 @@ namespace Barotrauma
         private const HttpStatusCode RequestRejected = (HttpStatusCode)418;
         private const string TeapotMessage = "I'm a teapot";
         private const int HistorySeconds = 300;
+        private const string EntityTimingsPath = "/api/performance/entities";
         private const string RecordingPath = "/api/performance/recording";
         private const string RecordingExportPath = RecordingPath + "/export";
         private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(5);
@@ -42,6 +44,9 @@ namespace Barotrauma
         private readonly ThreadManager.WorkScope requestWork;
         private readonly Queue<ServerPerformanceSnapshot> history = new Queue<ServerPerformanceSnapshot>(HistorySeconds);
         private byte[] snapshot;
+        private long entityTimingsUntil;
+        private sealed record EntityResponse(Lazy<byte[]> Plain, Lazy<byte[]> Gzip);
+        private EntityResponse entityTimings;
         private string serverName;
         private int shutdownRequested;
         private int disposed;
@@ -95,6 +100,50 @@ namespace Barotrauma
                 requestWork.Dispose();
                 throw;
             }
+        }
+
+        // A short lease lets multiple viewers share one sample and expires even on an unclean disconnect.
+        public bool EntityTimingsRequested => Environment.TickCount64 < Volatile.Read(ref entityTimingsUntil);
+
+        public void ClearEntityTimings() => Volatile.Write(ref entityTimings, null);
+
+        public void PublishEntityTimings(ServerPerformanceSnapshot sample, List<ServerEntityTimings.Row> entities)
+        {
+            // Keep large responses out of the history queue and serialize on the requesting worker.
+            var data = new { sample.MonitorId, sample.SampleSequence, sample.SampledAtUtc, sample.SampleSeconds, entities };
+            var plain = new Lazy<byte[]>(() => JsonSerializer.SerializeToUtf8Bytes(data, JsonOptions));
+            var gzip = new Lazy<byte[]>(() =>
+            {
+                using var stream = new MemoryStream();
+                using (var compressor = new GZipStream(stream, CompressionLevel.Fastest, leaveOpen: true))
+                {
+                    JsonSerializer.Serialize(compressor, data, JsonOptions);
+                }
+                return stream.ToArray();
+            });
+            Volatile.Write(ref entityTimings, new EntityResponse(plain, gzip));
+        }
+
+        private byte[] ReadEntityTimings(HttpListenerContext context)
+        {
+            if (context.Request.Headers["X-Barotrauma-Panel"] != "1")
+            {
+                return RejectRequest(context.Response, "missing_panel_header");
+            }
+            Volatile.Write(ref entityTimingsUntil, Environment.TickCount64 + 5000);
+            var sample = Volatile.Read(ref entityTimings);
+            if (sample == null)
+            {
+                context.Response.StatusCode = 204;
+                return Array.Empty<byte>();
+            }
+            if (context.Request.Headers["Accept-Encoding"]?.Split(',', StringSplitOptions.TrimEntries)
+                .Contains("gzip", StringComparer.OrdinalIgnoreCase) == true)
+            {
+                context.Response.Headers["Content-Encoding"] = "gzip";
+                return sample.Gzip.Value;
+            }
+            return sample.Plain.Value;
         }
 
         public void Publish(ServerPerformanceSnapshot value)
@@ -344,13 +393,17 @@ namespace Barotrauma
                     response.ContentType = "text/plain; charset=utf-8";
                 }
                 else if (path is "/api/performance" or "/api/performance/history" or "/api/performance/export"
-                    or RecordingPath or RecordingExportPath)
+                    or RecordingPath or RecordingExportPath or EntityTimingsPath)
                 {
                     response.ContentType = "application/json; charset=utf-8";
                     if (tokenHash != null && !IsAuthorized(context.Request.Headers["Authorization"]))
                     {
                         response.Headers["WWW-Authenticate"] = "Bearer";
                         body = RejectRequest(response, "unauthorized");
+                    }
+                    else if (path == EntityTimingsPath)
+                    {
+                        body = ReadEntityTimings(context);
                     }
                     else if (path == RecordingPath)
                     {

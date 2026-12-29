@@ -113,12 +113,18 @@ namespace Barotrauma
             // flora excluded above, these updates do not depend on a different hull's waves.
             foreach (Hull hull in hulls)
             {
+#if SERVER
+                using var entityTiming = ServerEntityTimings.Measure(hull, beforeWater: true);
+#endif
                 hull.UpdateBeforeWater(deltaTime, cam);
             }
             work.RunParallel("Hull water simulation", 0, hullJobs.Length, index =>
             {
                 foreach (Hull hull in hullJobs[index])
                 {
+#if SERVER
+                    using var entityTiming = ServerEntityTimings.Measure(hull);
+#endif
                     hull.UpdateWater(deltaTime);
                 }
             });
@@ -253,6 +259,7 @@ namespace Barotrauma
                             particleEmissions[order] = (gap, emissionDelta, target.WaterVolume);
                         }
 #else
+                        using var entityTiming = ServerEntityTimings.Measure(gap);
                         gap.UpdateWaterAndAir(deltaTime, group.CheckedHulls, atDamageDepth);
 #endif
                     }

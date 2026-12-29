@@ -48,7 +48,14 @@ public partial class Item
     [MethodImpl(MethodImplOptions.NoInlining)]
     internal void UpdateOnSchedule(float deltaTime, Camera cam, float interval)
     {
-        if (interval == 0 && !onPassiveSchedule) { Update(deltaTime, cam); return; }
+        if (interval == 0 && !onPassiveSchedule)
+        {
+#if SERVER
+            using var immediateTiming = ServerEntityTimings.Measure(this);
+#endif
+            Update(deltaTime, cam);
+            return;
+        }
         if (interval > 0 && IsActive && !IsDisabled && !IsInRemoveQueue && !hasCustomItemComponent &&
             (!hasConfiguredStatusEffect || !passiveItemPlayers.Contains(GetRootInventoryOwner().WorldPosition)))
         {
@@ -78,6 +85,9 @@ public partial class Item
 
         deltaTime += skippedUpdateTime;
         skippedUpdateTime = 0;
+#if SERVER
+        using var scheduledTiming = ServerEntityTimings.Measure(this);
+#endif
         Update(deltaTime, cam);
     }
 }
