@@ -15,6 +15,14 @@ on:
         description: Whether this is a prerelease
         required: true
         type: boolean
+      configurations:
+        description: Space-separated build configurations to publish
+        required: true
+        type: string
+      include-workshop:
+        description: Expect Workshop servers for all three platforms
+        default: false
+        type: boolean
       description:
         description: Build description for the release notes
         required: true
@@ -39,6 +47,32 @@ jobs:
           pattern: BarotraumaEP-*
           path: packages
           merge-multiple: true
+
+      - name: Check the full release matrix before moving the tag
+        env:
+          CONFIGURATIONS: ${{ inputs.configurations }}
+          INCLUDE_WORKSHOP: ${{ inputs.include-workshop }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=()
+          for configuration in $CONFIGURATIONS; do
+            case "$configuration" in
+              Release) suffix="" ;;
+              Debug) suffix="_debug" ;;
+              *) echo "::error::Unknown configuration $configuration"; exit 1 ;;
+            esac
+            for platform in windows linux macos; do
+              base="BarotraumaEP-$platform"
+              expected+=("$base-Client-x64$suffix.tar.gz" "$base-Server-x64$suffix.tar.gz")
+              if [[ "$INCLUDE_WORKSHOP" == true ]]; then
+                expected+=("$base-Server-x64${suffix}_workshop.tar.gz")
+              fi
+            done
+          done
+          cd packages
+          diff -u <(printf '%s\n' "${expected[@]}" | sort) <(printf '%s\n' *.tar.gz | sort)
+          gzip -t -- "${expected[@]}"
 
       - name: Publish release
         env:

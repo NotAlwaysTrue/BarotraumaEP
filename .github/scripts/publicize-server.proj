@@ -11,7 +11,7 @@
     <Error Condition="'$(ServerPublishDir)' == '' or !Exists('$(ServerPublishDir)')"
            Text="ServerPublishDir must point to the dedicated server publish directory." />
     <ItemGroup>
-      <ServerAssembly Include="$(ServerPublishDir)/BarotraumaCore.dll;$(ServerPublishDir)/DedicatedServer.dll">
+      <ServerAssembly Include="$(ServerPublishDir)/BarotraumaCore.dll;$(ServerPublishDir)/DedicatedServer.dll;$(ServerPublishDir)/Farseer.NetStandard.dll">
         <Destination>$(ServerPublishDir)/Publicized/%(Filename)%(Extension)</Destination>
       </ServerAssembly>
     </ItemGroup>

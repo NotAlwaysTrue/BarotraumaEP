@@ -3,10 +3,6 @@ name: Package
 on:
   workflow_call:
     inputs:
-      target:
-        description: Commit containing the matching packaging script
-        required: true
-        type: string
       configuration:
         description: Configuration of the build artifacts to package
         required: true
@@ -30,10 +26,12 @@ jobs:
         platform: [windows, linux, macos]
         component: [Client, Server]
     steps:
-      - name: Check out packaging script
+      # Use the release workflow's packaging rules even when Nightly builds Dev.
+      - name: Check out packaging scripts
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.target }}
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/scripts
 
       - name: Download build output
         uses: actions/download-artifact@v4
@@ -59,6 +57,13 @@ jobs:
             bash .github/scripts/package-patch.sh "$RUNNER_TEMP/publish" \
               "${{ matrix.platform }}" "${{ matrix.component }}" "$RUNNER_TEMP/packages/${name}_workshop.tar.gz" workshop
           fi
+
+      - name: Verify packaged files
+        shell: bash
+        run: |
+          for archive in "$RUNNER_TEMP"/packages/*.tar.gz; do
+            python3 .github/scripts/verify-package.py "$RUNNER_TEMP/publish" "$archive"
+          done
 
       - name: Upload package
         uses: actions/upload-artifact@v4

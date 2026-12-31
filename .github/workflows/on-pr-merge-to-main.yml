@@ -57,7 +57,6 @@ jobs:
     needs: build
     uses: ./.github/workflows/package.yml
     with:
-      target: ${{ github.sha }}
       configuration: ${{ github.event_name == 'workflow_dispatch' && 'Debug' || 'Release' }}
       include-workshop: ${{ github.event_name == 'push' || inputs.include_workshop == true }}
 
@@ -73,6 +72,8 @@ jobs:
     with:
       target: ${{ github.sha }}
       tag: ${{ github.event_name == 'workflow_dispatch' && 'Debug' || 'Release' }}
+      configurations: ${{ github.event_name == 'workflow_dispatch' && 'Debug' || 'Release' }}
+      include-workshop: ${{ github.event_name == 'push' || inputs.include_workshop == true }}
       prerelease: ${{ github.event_name == 'workflow_dispatch' }}
       description: >-
         ${{ github.event_name == 'workflow_dispatch' && format('Manual test build of commit {0}.', github.sha) || format('Automated build of master commit {0} from PR #{1}.', github.sha, needs.merge.outputs.pr_number) }}

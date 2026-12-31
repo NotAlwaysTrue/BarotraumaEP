@@ -63,6 +63,10 @@ jobs:
           dotnet publish "Barotrauma/Barotrauma${{ matrix.component }}/${{ matrix.platform.project }}${{ matrix.component }}.csproj" \
             "${publish_args[@]}"
 
+      - name: Verify published HTTP panel
+        shell: bash
+        run: diff -qr Barotrauma/BarotraumaServer/HttpContent "$RUNNER_TEMP/publish/HttpContent"
+
       - name: Generate Workshop server references
         if: inputs.include-workshop && matrix.component == 'Server'
         shell: bash
