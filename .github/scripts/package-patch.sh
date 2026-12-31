@@ -29,11 +29,13 @@ case "$platform" in
   *) echo "::error::Unsupported package platform: $platform" >&2; exit 1 ;;
 esac
 
-# Both package variants serve the same HTTP panel.
-http_panel_files=(
-  HttpContent/index.html HttpContent/app.js HttpContent/management.js
-  HttpContent/performance.js HttpContent/styles.css
-)
+# Validate required assets, but ship the whole panel so new modules are included.
+for asset in index.html app.js entities.js management.js performance.js styles.css; do
+  if [[ ! -s "$publish_dir/HttpContent/$asset" ]]; then
+    echo "::error::Missing or empty HTTP panel asset: $asset" >&2
+    exit 1
+  fi
+done
 
 if [[ "$variant" == workshop ]]; then
   script_dir="$(dirname "${BASH_SOURCE[0]}")"
@@ -42,7 +44,6 @@ if [[ "$variant" == workshop ]]; then
     BarotraumaCore.dll Farseer.NetStandard.dll System.Collections.Immutable.dll System.Reflection.Metadata.dll
     Publicized/BarotraumaCore.dll Publicized/DedicatedServer.dll
     Data/campaignsettings.xml Data/permissionpresets.xml
-    "${http_panel_files[@]}"
   )
   case "$platform" in
     windows)
@@ -83,7 +84,6 @@ files=(
   Farseer.NetStandard.dll Farseer.NetStandard.pdb
   DedicatedServer.dll DedicatedServer.deps.json DedicatedServer.pdb
   System.Collections.Immutable.dll System.Reflection.Metadata.dll
-  "${http_panel_files[@]}"
 )
 
 case "$component" in
@@ -111,4 +111,4 @@ for file in "${files[@]}"; do
 done
 
 mkdir -p "$(dirname "$archive")"
-tar -czf "$archive" --owner=0 --group=0 -C "$publish_dir" -- "${files[@]}"
+tar -czf "$archive" --owner=0 --group=0 -C "$publish_dir" -- "${files[@]}" HttpContent
