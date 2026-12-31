@@ -171,16 +171,9 @@ namespace Barotrauma
         /// </summary>
         public bool IsRemotePlayer
         {
-#if EP_FIELD_KEYWORD
             get => field;
-#else
-            get => isRemotePlayer;
-#endif
             set
             {
-#if !EP_FIELD_KEYWORD
-                ref bool field = ref isRemotePlayer;
-#endif
                 if (value == field) { return; }
                 field = value;
 #if SERVER
@@ -190,9 +183,6 @@ namespace Barotrauma
                 playerPositionsDirty = true;
             }
         }
-#if !EP_FIELD_KEYWORD
-        private bool isRemotePlayer;
-#endif
 #if SERVER
         internal bool WasRemotePlayer { get; private set; }
 #endif

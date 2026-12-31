@@ -56,16 +56,9 @@ namespace Barotrauma
 
         public Submarine Submarine
         {
-#if EP_FIELD_KEYWORD
             get => field;
-#else
-            get => submarine;
-#endif
             set
             {
-#if !EP_FIELD_KEYWORD
-                ref Submarine field = ref submarine;
-#endif
                 if (field == value) { return; }
                 if (this is Hull) { Hull.InvalidateBuoyancyMembership(); }
                 var previous = field;
@@ -77,9 +70,6 @@ namespace Barotrauma
                 }
             }
         }
-#if !EP_FIELD_KEYWORD
-        private Submarine submarine;
-#endif
 
         public AITarget AiTarget => aiTarget;
 

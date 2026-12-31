@@ -965,23 +965,13 @@ namespace FarseerPhysics.Dynamics
         /// </summary>
         public bool Enabled
         {
-#if EP_FIELD_KEYWORD
             get => field;
-#else
-            get => _enabled;
-#endif
             set
             {
-#if !EP_FIELD_KEYWORD
-                ref bool field = ref _enabled;
-#endif
                 ThrowIfRayCastBatchActive();
                 field = value;
             }
         }
-#if !EP_FIELD_KEYWORD
-        private bool _enabled;
-#endif
 
         public Island Island { get; private set; }
 
