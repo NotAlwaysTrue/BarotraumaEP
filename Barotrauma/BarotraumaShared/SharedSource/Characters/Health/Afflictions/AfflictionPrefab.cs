@@ -1,4 +1,4 @@
-﻿using Barotrauma.Abilities;
+using Barotrauma.Abilities;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -430,6 +430,15 @@ namespace Barotrauma
             /// </summary>
             public readonly ImmutableDictionary<StatTypes, AppliedStatValue> AfflictionStatValues;
 
+            private readonly ImmutableDictionary<StatTypes, AppliedStatValue> indexedStatValues;
+            private readonly ulong statMask;
+
+            // Collisions only cause an extra lookup. If a plugin replaced the dictionary,
+            // its new contents take precedence over the mask built with this effect.
+            private static ulong StatBit(StatTypes type) => 1UL << ((int)type & 63);
+            internal bool MayAffectStat(StatTypes type) =>
+                (statMask & StatBit(type)) != 0 || !ReferenceEquals(indexedStatValues, AfflictionStatValues);
+
             public readonly AbilityFlags AfflictionAbilityFlags;
 
             //statuseffects applied on the character when the affliction is active
@@ -477,6 +486,8 @@ namespace Barotrauma
                     }
                 }
                 AfflictionStatValues = afflictionStatValues.ToImmutableDictionary();
+                indexedStatValues = AfflictionStatValues;
+                foreach (var stat in afflictionStatValues) { statMask |= StatBit(stat.Key); }
                 StatusEffects = statusEffects.ToImmutableArray();
             }
 
@@ -1136,6 +1147,8 @@ namespace Barotrauma
         /// </summary>
         public static void LoadAllEffectsAndTreatmentSuitabilities()
         {
+            // LoadEffects also replaces definitions if the previous round skipped EndRound.
+            RagdollParams.ClearCachedAttackEffectReferences();
             foreach (var prefab in Prefabs)
             {
                 prefab.RefreshTreatmentSuitabilities();
@@ -1149,6 +1162,7 @@ namespace Barotrauma
         /// </summary>
         public static void ClearAllEffects()
         {
+            RagdollParams.ClearCachedAttackEffectReferences();
             Prefabs.ForEach(p => p.ClearEffects());
         }
         

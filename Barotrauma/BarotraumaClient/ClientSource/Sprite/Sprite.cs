@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using System;
 using Barotrauma.IO;
@@ -72,6 +72,7 @@ namespace Barotrauma
         private bool cannotBeLoaded;
 
         protected volatile bool loadingAsync = false;
+        private bool isFinalizing;
         
         protected Texture2D texture { get; private set; }
         public Texture2D Texture
@@ -462,11 +463,19 @@ namespace Barotrauma
                     }
                 }
 
-                //if not, free the texture
-                CrossThread.RequestExecutionOnMainThread(() =>
+                if (isFinalizing)
                 {
-                    texture.Dispose();
-                });
+                    // Capture only the released texture. A closed queue means the
+                    // graphics device is already responsible for shutdown cleanup.
+                    if (!GameMain.IsExiting)
+                    {
+                        CrossThread.TryPostExecutionOnMainThread(texture.Dispose);
+                    }
+                }
+                else
+                {
+                    CrossThread.RequestExecutionOnMainThread(texture.Dispose);
+                }
                 texture = null;
             }
         }

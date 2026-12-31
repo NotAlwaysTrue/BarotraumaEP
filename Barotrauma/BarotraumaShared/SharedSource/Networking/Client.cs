@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
 
@@ -92,6 +92,9 @@ namespace Barotrauma.Networking
                         CharacterID = value.ID;
                     }
                 }
+#if SERVER
+                if (character != value) { Barotrauma.Character.InvalidatePlayerPositions(); }
+#endif
                 character = value;
                 if (character != null)
                 {
@@ -128,7 +131,11 @@ namespace Barotrauma.Networking
 
             set
             {
-                spectatePos = value.Value;
+                Vector2 position = value.Value;
+#if SERVER
+                if (spectatePos != position) { Barotrauma.Character.InvalidatePlayerPositions(); }
+#endif
+                spectatePos = position;
             }
         }
 

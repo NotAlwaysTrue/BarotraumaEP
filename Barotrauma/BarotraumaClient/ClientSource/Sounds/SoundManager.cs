@@ -45,6 +45,10 @@ namespace Barotrauma.Sounds
 
         public bool Disconnected { get; private set; }
 
+        // Preserve the old fields without giving them ownership of the scoped worker.
+        private Thread updateChannelsThread;
+        private bool needsUpdateChannels;
+        private ManualResetEvent updateChannelsMre;
         private volatile ThreadManager.WorkScope channelWork;
         private AutoResetEvent channelWake;
         private bool canStartChannelWork;
@@ -757,7 +761,7 @@ namespace Barotrauma.Sounds
                     var wake = new AutoResetEvent(false);
                     try
                     {
-                        channelWork = ThreadManager.Instance.StartScopedThread("SoundManager.UpdateChannels", stopping => UpdateChannels(stopping, wake));
+                        channelWork = ThreadManager.Instance.StartScopedThread("SoundManager.UpdateChannels", stopping => RunChannelUpdates(stopping, wake));
                     }
                     catch
                     {
@@ -766,6 +770,7 @@ namespace Barotrauma.Sounds
                     }
                     channelWake = wake;
                 }
+                needsUpdateChannels = true;
                 channelWake.Set();
             }
         }
@@ -773,8 +778,11 @@ namespace Barotrauma.Sounds
         /// <summary>
         /// Handles streaming audio and fading out and disposing channels that are no longer needed.
         /// </summary>
-        private void UpdateChannels(CancellationToken stopping, AutoResetEvent wake)
+        private void UpdateChannels() => InitUpdateChannelThread();
+
+        private void RunChannelUpdates(CancellationToken stopping, AutoResetEvent wake)
         {
+            updateChannelsThread = Thread.CurrentThread;
             Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
             var streamsToUpdate = new List<SoundChannel>();
             var signals = new WaitHandle[] { wake, stopping.WaitHandle };
@@ -855,6 +863,8 @@ namespace Barotrauma.Sounds
                 channelWake = null;
             }
             work?.Dispose();
+            needsUpdateChannels = false;
+            updateChannelsThread = null;
             wake?.Dispose();
 
             for (int i = 0; i < playingChannels.Length; i++)

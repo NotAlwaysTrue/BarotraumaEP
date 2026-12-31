@@ -44,7 +44,6 @@ jobs:
         configuration: [Release, Debug]
     uses: ./.github/workflows/package.yml
     with:
-      target: ${{ needs.resolve.outputs.sha }}
       configuration: ${{ matrix.configuration }}
       include-workshop: false
 
@@ -57,5 +56,6 @@ jobs:
     with:
       target: ${{ needs.resolve.outputs.sha }}
       tag: Nightly
+      configurations: Release Debug
       prerelease: true
       description: Release and Debug builds of Dev commit ${{ needs.resolve.outputs.sha }}.

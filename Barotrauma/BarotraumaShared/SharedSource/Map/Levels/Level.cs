@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Items.Components;
 using Barotrauma.Networking;
 using Barotrauma.RuinGeneration;
@@ -1853,9 +1853,18 @@ namespace Barotrauma
 
         private void ConnectWaypoints(Tunnel tunnel, Tunnel parentTunnel)
         {
+            WorldPositionIndex<WayPoint> parentPositions = null;
+            if (tunnel.WayPoints.Count >= 8 && parentTunnel.WayPoints.Count >= 16 && Plugins.ModCompability.CanCapturePositions())
+            {
+                // Connecting a branch adds links and intermediate points, never parent candidates.
+                parentPositions = new();
+                parentPositions.Capture(parentTunnel.WayPoints, tunnel.WayPoints.Count);
+            }
             foreach (WayPoint wayPoint in tunnel.WayPoints)
             {
-                var closestWaypoint = FindClosestWayPoint(wayPoint.WorldPosition, parentTunnel);
+                var closestWaypoint = parentPositions == null
+                    ? FindClosestWayPoint(wayPoint.WorldPosition, parentTunnel)
+                    : parentPositions.FindNearest(wayPoint.WorldPosition, out _);
                 if (closestWaypoint == null) { continue; }
                 if (Submarine.PickBody(
                     ConvertUnits.ToSimUnits(wayPoint.WorldPosition),

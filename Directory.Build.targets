@@ -1,0 +1,7 @@
+<Project>
+  <!-- C# 14 field-backed properties preserve vanilla field names with custom setters. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Farseer.NetStandard' or
+                            $([System.Text.RegularExpressions.Regex]::IsMatch('$(MSBuildProjectName)', '^(Windows|Linux|Mac)(Client|Server)$'))">
+    <LangVersion>14.0</LangVersion>
+  </PropertyGroup>
+</Project>

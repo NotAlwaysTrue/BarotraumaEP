@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using System;
@@ -809,6 +809,21 @@ namespace Barotrauma.Items.Components
 
             // Items are considered more flexible if they can be used in many different requirements
             ingredientFlexibilityCache.Clear();
+            if (fabricableItem.RequiredItems.IsEmpty) { return true; }
+            if (Plugins.ModCompability.CanUseNativeQueries())
+            {
+                // Reject an exact shortage before sorting alternatives. A derived
+                // requirement can expose other prefabs, so leave it to the full matcher.
+                foreach (var requirement in fabricableItem.RequiredItems)
+                {
+                    if (requirement.GetType() != typeof(FabricationRecipe.RequiredItemByIdentifier)) { continue; }
+                    var exact = (FabricationRecipe.RequiredItemByIdentifier)requirement;
+                    if (exact.ItemPrefab is not { } prefab ||
+                        !availableIngredients.TryGetValue(prefab.Identifier, out var items) ||
+                        items.Count < requirement.Amount) { return false; }
+                }
+            }
+
             foreach (var prefab in fabricableItem.RequiredItems.SelectMany(static r => r.ItemPrefabs))
             {
                 ingredientFlexibilityCache[prefab] = fabricableItem.RequiredItems.Count(r => r.ItemPrefabs.Contains(prefab));
@@ -957,11 +972,12 @@ namespace Barotrauma.Items.Components
             foreach (Item item in itemList)
             {
                 var itemIdentifier = item.Prefab.Identifier;
-                if (!availableIngredients.ContainsKey(itemIdentifier))
+                if (!availableIngredients.TryGetValue(itemIdentifier, out var ingredients))
                 {
-                    availableIngredients[itemIdentifier] = new List<Item>(itemList.Count);
+                    ingredients = new List<Item>();
+                    availableIngredients.Add(itemIdentifier, ingredients);
                 }
-                availableIngredients[itemIdentifier].Add(item);
+                ingredients.Add(item);
             }
             foreach (var itemId in availableIngredients.Keys)
             {

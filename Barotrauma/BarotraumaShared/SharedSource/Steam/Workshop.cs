@@ -113,7 +113,10 @@ namespace Barotrauma.Steam
 
                 private static Task<WorkshopItemSet>? currentBatch = null;
 
-                private static async Task<WorkshopItemSet> PrepareNewBatch(CancellationToken stopping)
+                private static Task<WorkshopItemSet> PrepareNewBatch() =>
+                    PrepareBatchAsync(ThreadManager.Instance.Process.Stopping);
+
+                private static async Task<WorkshopItemSet> PrepareBatchAsync(CancellationToken stopping)
                 {
                     // Wait for a bunch of requests to be made
                     await Task.Delay(delayAfterNewRequest, stopping);
@@ -150,7 +153,7 @@ namespace Barotrauma.Steam
                         if (currentBatch is not { IsCompleted: false })
                         {
                             // There is no currently pending batch, start a new one
-                            currentBatch = ThreadManager.Instance.Process.RunBackground("Workshop batch", PrepareNewBatch);
+                            currentBatch = ThreadManager.Instance.Process.RunBackground("Workshop batch", PrepareBatchAsync);
                         }
                         ourTask = currentBatch;
                     }

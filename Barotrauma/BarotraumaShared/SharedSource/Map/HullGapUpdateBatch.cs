@@ -11,7 +11,8 @@ namespace Barotrauma
         // before paying for a graph traversal and a synchronous thread-pool dispatch.
         private const int MinimumGaps = 1536;
         private const int MinimumFloodSources = 16;
-        private const int MinimumFloodWorkPerGroup = 8192;
+        // A flood step's cost grows with the number of leaking gaps.
+        private const int MinimumFloodsPerGroup = 16;
         private const int TopologyIdleLimit = 120;
         private const int MinimumHulls = 32;
         private const int MinimumHullWaveSamples = 8192;
@@ -23,7 +24,6 @@ namespace Barotrauma
         {
             public readonly List<(Gap Gap, bool AtDamageDepth, int Order)> Gaps = new List<(Gap, bool, int)>();
             public readonly HashSet<Hull> CheckedHulls = new HashSet<Hull>();
-            public int HullCount;
             public int PendingFloods;
         }
 
@@ -41,7 +41,6 @@ namespace Barotrauma
         private int cachedHullCount;
         private int groupCount;
         private int idleFrames;
-        private int framesBeforeWorkloadCheck;
         private List<Hull>[] hullJobs;
         private int hullRetryFrames;
 #if CLIENT
@@ -60,6 +59,8 @@ namespace Barotrauma
                 return false;
             }
 
+            if (!ModCompability.CanRunHullUpdatesInParallel()) { return false; }
+
             if (checkWorkload)
             {
                 if (hullRetryFrames > 0 && cachedHullCount == hulls.Count && topology.Count == hulls.Count + gaps.Count)
@@ -77,8 +78,6 @@ namespace Barotrauma
                 }
                 if (totalSamples < MinimumHullWaveSamples) { return false; }
             }
-
-            if (!ModCompability.CanRunHullUpdatesInParallel()) { return false; }
 
             foreach (Hull hull in hulls)
             {
@@ -167,11 +166,8 @@ namespace Barotrauma
                 ClearTopology();
             }
             if (gaps.Count < minimumCount) { return false; }
-            if (checkWorkload && framesBeforeWorkloadCheck > 0)
-            {
-                framesBeforeWorkloadCheck--;
-                return false;
-            }
+
+            if (!ModCompability.CanRunGapUpdatesInParallel()) { return false; }
 
             try
             {
@@ -187,8 +183,6 @@ namespace Barotrauma
                     if (pendingFloods.Count < MinimumFloodSources) { return false; }
                 }
 
-                if (!ModCompability.CanRunGapUpdatesInParallel()) { return false; }
-
                 foreach (Gap gap in gaps)
                 {
                     if (gap == null || !gap.CanUpdateInParallel) { return false; }
@@ -198,18 +192,10 @@ namespace Barotrauma
                 idleFrames = 0;
                 if (groupCount < 2 || (checkWorkload && !HasEnoughWork(hulls.Count))) { return false; }
 
+                // A reentrant water pass must invalidate the caller's thread-local
+                // flow index before any of the workers can change a gap's force.
+                HullFlowIndex.Invalidate();
                 UpdateGroups(work, hulls.Count, gaps, orderedIndices, deltaTime);
-                if (checkWorkload)
-                {
-                    // These leaks just ran. Recheck when the first one can run again.
-                    // Any newly active leak is still updated by the ordinary serial path.
-                    int framesToSkip = 7;
-                    foreach (int gap in pendingFloods)
-                    {
-                        framesToSkip = Math.Min(framesToSkip, gaps[gap].UpdatesUntilExteriorFlood - 1);
-                    }
-                    framesBeforeWorkloadCheck = framesToSkip;
-                }
                 return true;
             }
             finally
@@ -280,7 +266,7 @@ namespace Barotrauma
                 for (int index = 0; index < gaps.Count; index++)
                 {
                     var (gap, emissionDelta, waterVolume) = particleEmissions[index];
-                    gap?.EmitParticles(emissionDelta, waterVolume);
+                    gap?.EmitParticlesAtVolume(emissionDelta, waterVolume);
                 }
 #endif
             }
@@ -327,7 +313,7 @@ namespace Barotrauma
             for (int i = 0; i < groupCount; i++)
             {
                 Group group = groups[i];
-                if ((long)group.HullCount * group.PendingFloods >= MinimumFloodWorkPerGroup &&
+                if (group.PendingFloods >= MinimumFloodsPerGroup &&
                     ++substantialGroups >= 2)
                 {
                     return true;
@@ -389,14 +375,15 @@ namespace Barotrauma
                     if (unconnectedGroup == -1)
                     {
                         unconnectedGroup = groupCount++;
-                        InitializeGroup(unconnectedGroup, 0);
+                        InitializeGroup(unconnectedGroup);
                     }
                     component[index] = unconnectedGroup;
                 }
                 else
                 {
                     int group = groupCount++;
-                    InitializeGroup(group, AssignComponent(index, group, hulls.Count));
+                    InitializeGroup(group);
+                    AssignComponent(index, group);
                 }
             }
             nodeIndices.Clear();
@@ -405,10 +392,9 @@ namespace Barotrauma
             return true;
         }
 
-        private void InitializeGroup(int index, int hullCount)
+        private void InitializeGroup(int index)
         {
             if (index == groups.Count) { groups.Add(new Group()); }
-            groups[index].HullCount = hullCount;
         }
 
         private void ClearTopology()
@@ -417,7 +403,6 @@ namespace Barotrauma
             hullJobs = null;
             hullRetryFrames = 0;
             idleFrames = 0;
-            framesBeforeWorkloadCheck = 0;
             nodeIndices.Clear();
             topology.Clear();
             topologyLinks.Clear();
@@ -483,17 +468,12 @@ namespace Barotrauma
             firstEdges[second] = edges.Count - 1;
         }
 
-        private int AssignComponent(int root, int group, int hullCount)
+        private void AssignComponent(int root, int group)
         {
-            int connectedHulls = 0;
             component[root] = group;
             pending.Enqueue(root);
             while (pending.TryDequeue(out int node))
             {
-                if (node < hullCount)
-                {
-                    connectedHulls++;
-                }
                 for (int index = firstEdges[node]; index != -1; index = edges[index].Next)
                 {
                     int neighbor = edges[index].Node;
@@ -502,7 +482,6 @@ namespace Barotrauma
                     pending.Enqueue(neighbor);
                 }
             }
-            return connectedHulls;
         }
     }
 }

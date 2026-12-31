@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -121,6 +121,10 @@ namespace Barotrauma
                 FlipY = flipY;
             }
         }
+
+#if SERVER
+        internal static bool IsStatusEvent(NetEntityEvent.IData data) => data is ItemStatusEventData;
+#endif
 
         private readonly struct ItemStatusEventData : IEventData
         {

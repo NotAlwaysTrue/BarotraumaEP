@@ -33,10 +33,6 @@ If you're interested in working on the code, either to develop mods or to contri
 
 **Wiki:** https://barotraumagame.com/wiki/Main_Page
 
-## Prerequisities:
-### Windows
-- [Visual Studio](https://www.visualstudio.com/vs/community/) with C# 10 support (VS 2022 or later recommended)
-### Linux
-- [.NET 8 SDK](https://docs.microsoft.com/en-us/dotnet/core/install/linux)
-### macOS
-- [Visual Studio 2022 for Mac](https://visualstudio.microsoft.com/vs/mac/)
+## Building ProjectEP
+
+Use the .NET 10 SDK (10.0.100 or later) on Windows, Linux and macOS to compile the C# 14 field-backed properties. The game still targets .NET 8. See the [build instructions](CONTRIBUTING.md#getting-started).

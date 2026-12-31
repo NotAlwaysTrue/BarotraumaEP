@@ -1,4 +1,4 @@
-﻿using Barotrauma.Abilities;
+using Barotrauma.Abilities;
 using Barotrauma.Extensions;
 using FarseerPhysics;
 using Microsoft.Xna.Framework;
@@ -901,6 +901,9 @@ namespace Barotrauma
                     character.UniqueNameColor = null;
                 }
             }
+#if SERVER
+            level = null;
+#endif
         }
 
         protected abstract bool DetermineCompleted(CampaignMode.TransitionType transitionType);

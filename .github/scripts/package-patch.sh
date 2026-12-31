@@ -29,20 +29,22 @@ case "$platform" in
   *) echo "::error::Unsupported package platform: $platform" >&2; exit 1 ;;
 esac
 
-# Both package variants serve the same HTTP panel.
-http_panel_files=(
-  HttpContent/index.html HttpContent/app.js HttpContent/management.js
-  HttpContent/performance.js HttpContent/styles.css
-)
+# Both clients hosting locally and standalone servers load the panel from disk.
+# Keep a minimum set even if a file was removed from the source tree by mistake.
+for asset in index.html app.js management.js performance.js styles.css; do
+  if [[ ! -s "$publish_dir/HttpContent/$asset" ]]; then
+    echo "::error::Missing or empty HTTP panel asset: $asset" >&2
+    exit 1
+  fi
+done
 
 if [[ "$variant" == workshop ]]; then
   script_dir="$(dirname "${BASH_SOURCE[0]}")"
   files=(
     DedicatedServer.dll DedicatedServer.deps.json DedicatedServer.runtimeconfig.json
-    BarotraumaCore.dll Farseer.NetStandard.dll System.Collections.Immutable.dll System.Reflection.Metadata.dll
-    Publicized/BarotraumaCore.dll Publicized/DedicatedServer.dll
-    Data/campaignsettings.xml Data/permissionpresets.xml
-    "${http_panel_files[@]}"
+    BarotraumaCore.dll Farseer.NetStandard.dll XNATypes.dll
+    Publicized/BarotraumaCore.dll Publicized/DedicatedServer.dll Publicized/Farseer.NetStandard.dll
+    Data/campaignsettings.xml Data/permissionpresets.xml Data/PublicKey.dat
   )
   case "$platform" in
     windows)
@@ -68,10 +70,24 @@ if [[ "$variant" == workshop ]]; then
     fi
   done
   cp "$script_dir/workshop" "$publish_dir/"
-  # GitHub Actions artifact downloads reset the executable bits.
-  chmod +x "$publish_dir/$executable"
+  # Set modes in the tar header. Artifact downloads discard execute bits and
+  # some staging filesystems cannot restore them with chmod.
+  executables=("./$executable")
+  if [[ "$platform" == linux ]]; then
+    executables+=(./DedicatedServer.exe) # Linux launch script
+  fi
+  if [[ -f "$publish_dir/createdump" ]]; then
+    executables+=(./createdump)
+  fi
+  for entry in "${executables[@]}"; do
+    exclude+=("--exclude=$entry")
+  done
   mkdir -p "$(dirname "$archive")"
-  tar -czf "$archive" --owner=0 --group=0 "${exclude[@]}" -C "$publish_dir" -- .
+  staging="$(mktemp)"
+  trap 'rm -f -- "$staging"' EXIT
+  tar -cf "$staging" --owner=0 --group=0 --mode=0755 -C "$publish_dir" -- "${executables[@]}"
+  tar -rf "$staging" --owner=0 --group=0 "${exclude[@]}" -C "$publish_dir" -- .
+  gzip -c "$staging" > "$archive"
   exit 0
 fi
 
@@ -82,8 +98,6 @@ files=(
   BarotraumaCore.dll BarotraumaCore.pdb
   Farseer.NetStandard.dll Farseer.NetStandard.pdb
   DedicatedServer.dll DedicatedServer.deps.json DedicatedServer.pdb
-  System.Collections.Immutable.dll System.Reflection.Metadata.dll
-  "${http_panel_files[@]}"
 )
 
 case "$component" in
@@ -93,6 +107,9 @@ case "$component" in
       "MonoGame.Framework.$monogame_platform.NetStandard.dll"
       "MonoGame.Framework.$monogame_platform.NetStandard.pdb"
     )
+    if [[ "$platform" != windows ]]; then
+      files+=(MonoGame.Framework.dll.config)
+    fi
     ;;
   Server) ;;
   *) echo "::error::Unsupported package component: $component" >&2; exit 1 ;;
@@ -111,4 +128,4 @@ for file in "${files[@]}"; do
 done
 
 mkdir -p "$(dirname "$archive")"
-tar -czf "$archive" --owner=0 --group=0 -C "$publish_dir" -- "${files[@]}"
+tar -czf "$archive" --owner=0 --group=0 -C "$publish_dir" -- "${files[@]}" HttpContent

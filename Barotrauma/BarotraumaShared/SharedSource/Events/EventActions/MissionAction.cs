@@ -1,4 +1,4 @@
-﻿using Barotrauma.Extensions;
+using Barotrauma.Extensions;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -213,9 +213,9 @@ namespace Barotrauma
                     if (unlockedMission != null)
                     {
                         //if this is a mission unlocking another mission, consider the origin of this mission as the origin of the followup-mission
-                        if (ParentMission != null)
+                        if (ParentMission is { } parentMission)
                         {
-                            unlockedMission.OriginLocation = ParentMission.OriginLocation;
+                            unlockedMission.OriginLocation = parentMission.OriginLocation;
                         }
 
                         if (ExpireAfter > 0 && unlockedMission.Prefab.TimeLimitWorldSteps < 0)

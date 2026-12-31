@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
@@ -31,6 +31,13 @@ namespace Barotrauma
         }
 
         private static bool shouldFadeToBlack;
+
+        internal static void ClearLastActiveActions()
+        {
+            lastActiveAction = null;
+            lastMessageBox = null;
+            shouldFadeToBlack = false;
+        }
 
         /// <summary>
         /// Is a menu that should prevent conversations from starting open? Same as <see cref="GUI.InputBlockingMenuOpen"/>,
@@ -324,7 +331,7 @@ namespace Barotrauma
 
         public static void SelectOption(ushort actionId, int option, bool isClosingOption)
         {
-            if (lastMessageBox.UserData is Pair<string, ushort> userData)
+            if (lastMessageBox?.UserData is Pair<string, ushort> userData)
             {
                 if (userData.Second != actionId) { return; }
 

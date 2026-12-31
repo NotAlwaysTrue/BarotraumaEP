@@ -41,7 +41,10 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          # Target .NET 8 with the C# 14 compiler to preserve vanilla backing field names.
+          dotnet-version: |
+            8.0.x
+            10.0.x
 
       - name: Build binaries
         env:
@@ -59,6 +62,10 @@ jobs:
           fi
           dotnet publish "Barotrauma/Barotrauma${{ matrix.component }}/${{ matrix.platform.project }}${{ matrix.component }}.csproj" \
             "${publish_args[@]}"
+
+      - name: Verify published HTTP panel
+        shell: bash
+        run: diff -qr Barotrauma/BarotraumaServer/HttpContent "$RUNNER_TEMP/publish/HttpContent"
 
       - name: Generate Workshop server references
         if: inputs.include-workshop && matrix.component == 'Server'

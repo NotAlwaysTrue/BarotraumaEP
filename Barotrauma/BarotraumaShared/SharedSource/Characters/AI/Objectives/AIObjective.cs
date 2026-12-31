@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Xna.Framework;
@@ -478,7 +478,10 @@ namespace Barotrauma
             {
                 UpdateDevotion(deltaTime);
             }
-            subObjectives.ForEach(so => so.Update(deltaTime));
+            foreach (var subObjective in subObjectives)
+            {
+                subObjective.Update(deltaTime);
+            }
         }
 
         /// <summary>

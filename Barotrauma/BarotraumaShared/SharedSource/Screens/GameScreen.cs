@@ -13,6 +13,22 @@ namespace Barotrauma
 {
     public partial class GameScreen : Screen
     {
+        private object updateLock = new object();
+        private double physicsTime;
+
+        // Consume only explicitly queued steps. Normal updates still step the world inline.
+        private void ExecutePhysics()
+        {
+            lock (updateLock)
+            {
+                while (physicsTime >= Timing.Step)
+                {
+                    GameMain.World.Step((float)Timing.Step);
+                    physicsTime -= Timing.Step;
+                }
+            }
+        }
+
         public double GameTime { get; private set; }
 
 #if CLIENT

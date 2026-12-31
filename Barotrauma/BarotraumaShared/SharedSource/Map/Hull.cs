@@ -1,4 +1,4 @@
-﻿using Barotrauma.Networking;
+using Barotrauma.Networking;
 using FarseerPhysics;
 using FarseerPhysics.Dynamics;
 using Microsoft.Xna.Framework;
@@ -113,6 +113,9 @@ namespace Barotrauma
 
     public partial class Hull : MapEntity, ISerializableEntity, IServerSerializable
     {
+        internal static uint BuoyancyMembershipRevision { get; private set; }
+        internal static void InvalidateBuoyancyMembership() => BuoyancyMembershipRevision++;
+
         public readonly static List<Hull> HullList = new List<Hull>();
         public readonly static List<EntityGrid> EntityGrids = new List<EntityGrid>();
 
@@ -518,6 +521,7 @@ namespace Barotrauma
             }
 
             HullList.Add(this);
+            InvalidateBuoyancyMembership();
 
             if (submarine == null || !submarine.Loading)
             {
@@ -678,6 +682,7 @@ namespace Barotrauma
         {
             base.Remove();
             HullList.Remove(this);
+            InvalidateBuoyancyMembership();
             InvalidateHullGapTopology();
 
             if (Submarine == null || (!Submarine.Loading && !Submarine.Unloading))
@@ -708,6 +713,7 @@ namespace Barotrauma
         {
             base.Remove();
             HullList.Remove(this);
+            InvalidateBuoyancyMembership();
             InvalidateHullGapTopology();
             BallastFlora?.Remove();
 
@@ -1101,8 +1107,9 @@ namespace Barotrauma
             {
                 return;
             }
-            foreach (var gap in ConnectedGaps.Where(gap => gap.Open > 0))
+            foreach (var gap in ConnectedGaps)
             {
+                if (!(gap.Open > 0)) { continue; }
                 var distance = MathHelper.Max(Vector2.DistanceSquared(item.Position, gap.Position) / 1000, 1f);
                 Vector2 force = (gap.LerpedFlowForce / distance) * deltaTime;
                 if (force.LengthSquared() > 0.01f)

@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using Barotrauma.Extensions;
 using System;
 using System.Collections;
@@ -753,14 +753,8 @@ namespace Barotrauma
             if (regularPackagesToRemove.Count > 0)
             {
                 MutableWorkshopMenu.PromptWarnings(regularPackagesToRemove,
-                                                   onContinue: () =>
-                                                   {
-                                                       EnabledPackages.SetRegular(enabledRegularPackages);
-                                                   },
-                                                   onCancel: static () =>
-                                                   {
-                                                       // do nothing
-                                                   });
+                    onContinue: () => EnabledPackages.SetRegular(enabledRegularPackages),
+                    onCancel: () => EnablePackagesAfterDecliningCodeMods(enabledRegularPackages, regularPackagesToRemove));
             }
             else
 #elif SERVER
@@ -777,6 +771,23 @@ namespace Barotrauma
 
             yield return LoadProgress.Progress(1.0f);
         }
+
+#if CLIENT
+        private static void EnablePackagesAfterDecliningCodeMods(
+            IEnumerable<RegularPackage> selected, IReadOnlyCollection<RegularPackage> declined)
+        {
+            // Keep the configured order. A missing required dependency can invalidate other dependents too.
+            var remaining = selected.Where(p => !declined.Contains(p) && p.FatalLoadErrors.IsEmpty).ToArray();
+            while (true)
+            {
+                var resolved = remaining.Where(p => p.Dependencies.All(d =>
+                    d.IsOptional || d.TryResolve(remaining, out _))).ToArray();
+                if (resolved.Length == remaining.Length) { break; }
+                remaining = resolved;
+            }
+            EnabledPackages.SetRegular(remaining);
+        }
+#endif
 
         public static void LogEnabledRegularPackageErrors()
         {

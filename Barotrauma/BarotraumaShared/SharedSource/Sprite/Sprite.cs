@@ -1,4 +1,4 @@
-﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
 using System.Xml.Linq;
 using System.Linq;
 using Barotrauma.Extensions;
@@ -249,6 +249,10 @@ namespace Barotrauma
 
         ~Sprite()
         {
+#if CLIENT
+            // Keep the public removal hook, but never block the finalizer on the main queue.
+            isFinalizing = true;
+#endif
             Remove();
         }
 

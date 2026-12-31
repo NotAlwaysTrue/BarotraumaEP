@@ -15,13 +15,12 @@ If you've encountered a bug, you can report it in the [issue tracker](https://gi
 Before you start doing modifications to the code or submitting pull requests to the repository, it is important that you've read and understood (at least the human-readable summary part) of [our EULA](https://github.com/Regalis11/Barotrauma/blob/master/EULA.txt). To sum it up, Barotrauma is not an open source project in the sense of free, open source software that you can freely distribute or reuse. Even though the early versions of the game have been available for free, current versions of the game have a price tag. If you're not comfortable with your contributions potentially being used in a commercial product, do not submit pull requests to the repository.
 
 ### Getting started
-#### Windows and macOS
-You need a version of Visual Studio that supports C# 10 to compile game. If you don't have a compatible version of Visual Studio installed, you can get the latest version of Visual Studio from the following link: https://visualstudio.microsoft.com/
+Install the .NET 10 SDK (10.0.100 or later) on Windows, Linux or macOS. Run `dotnet --version` in the checkout to check the selected SDK. ProjectEP uses C# 14 to preserve the backing field names used by mods. The client and server still target .NET 8.
 
-When installing on Windows, make sure you select ".NET desktop development" during the install process to make sure you have the required features to work with Barotrauma.
+#### Windows
+If you use Visual Studio, select a version with C# 14 support and install the ".NET desktop development" workload.
 
 #### Linux
-You will need to install the .NET 8 SDK according to the instructions laid out on Microsoft's docs: https://docs.microsoft.com/en-us/dotnet/core/install/linux
 
 To edit the source code, we recommend using [Visual Studio Code](https://code.visualstudio.com/) with [Microsoft's C# extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode.csharp).
 

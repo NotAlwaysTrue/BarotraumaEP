@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -348,7 +348,8 @@ namespace Barotrauma.Items.Components
             {
                 Connection recipient = wire.OtherConnection(this);
                 if (recipient == null) { continue; }
-                if (recipient.item == this.item || signal.source?.LastSentSignalRecipients.LastOrDefault() == recipient) { continue; }
+                if (recipient.item == this.item) { continue; }
+                if (signal.source?.LastSentSignalRecipients is { Count: > 0 } sent && sent[^1] == recipient) { continue; }
 
                 signal.source?.LastSentSignalRecipients.Add(recipient);
 #if CLIENT

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Threading;
 using Barotrauma.Plugins;
 
 namespace Barotrauma
@@ -7,9 +8,49 @@ namespace Barotrauma
     {
         public delegate void TaskDelegate();
 
+        // Keep the original task and queue available for plugins that enqueue directly.
+        private sealed class Task
+        {
+            public TaskDelegate Deleg;
+            public ManualResetEvent Mre;
+            public bool Done;
+
+            public Task(TaskDelegate d)
+            {
+                Deleg = d;
+                Mre = new ManualResetEvent(false);
+                Done = false;
+            }
+
+            public void PerformWait()
+            {
+                if (!Done) { Mre.WaitOne(); }
+            }
+        }
+        private static readonly List<Task> enqueuedTasks;
+
+        static CrossThread() { enqueuedTasks = new List<Task>(); }
+
         public static void ProcessTasks()
         {
             ThreadManager.Current?.ProcessMainThreadTasks();
+            // Leave unprocessed requests queued if a legacy callback throws.
+            while (true)
+            {
+                Task task;
+                lock (enqueuedTasks)
+                {
+                    if (enqueuedTasks.Count == 0) { return; }
+                    task = enqueuedTasks[0];
+                    enqueuedTasks.RemoveAt(0);
+                }
+                try { task.Deleg(); }
+                finally
+                {
+                    task.Mre.Set();
+                    task.Done = true;
+                }
+            }
         }
 
         /// <summary>Queues work for the main thread without waiting for it.</summary>
